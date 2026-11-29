@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- A generated project no longer depends on `@ai-sdk/provider-utils-v5` and
+  `zod-from-json-schema-v3`. `@mastra/core` stopped importing the first in
+  1.64.0 and `@mastra/schema-compat` the second in 1.3.6, and all they still
+  did was pull in `undici` 5, `@fastify/busboy` 2 and `zod` 3, which carry
+  seven high-severity advisories between them and have no fixed release on
+  those majors. Existing projects lose both via `battlestack pull`, as long as
+  the Mastra they have installed no longer depends on them; a project on an
+  older Mastra keeps them until `battlestack bump` moves it forward and the
+  next `pull` runs. An entry whose spec you edited by hand is left alone.
+- `battlestack pull` now applies the `nuxt-auth-utils` `^0.5.34` pin to
+  existing projects. It reached new scaffolds only, so a project created while
+  0.6 was the latest release kept `0.6.2` and a failing type-check after `pull`.
+- Plugin authors: `collectDeps()` may return `retired`, a list of specs the
+  feature used to declare. `battlestack pull` removes such a dependency from
+  `package.json` while it still carries exactly that spec and no enabled
+  feature declares the name, and `battlestack remove` strips it with the
+  feature.
 - Generated projects ignore `.claude/worktrees/`, where Claude Code agents
   create their git worktrees. Each is a full checkout, so git, editors and file
   search treated it as part of the project, and `nuxt dev` and `vitest --watch`
