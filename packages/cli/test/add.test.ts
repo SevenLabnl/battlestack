@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -50,7 +50,7 @@ function feature(id: string, extra: Partial<Feature> = {}): Feature {
  * Ids are authored BARE; `buildRegistries` finalizes them into namespaced fqids. That
  * divergence is what `add` must get right, and what a hand-written fixture cannot fake.
  */
-function fixtures(): { registries: BattlestackRegistries, warnings: string[] } {
+function fixtures(optExtra: Partial<Feature> = {}): { registries: BattlestackRegistries, warnings: string[] } {
     return buildRegistries({
         namespace: NS,
         frameworks: [{
@@ -69,7 +69,7 @@ function fixtures(): { registries: BattlestackRegistries, warnings: string[] } {
         }],
         features: [
             feature('add:base'),
-            feature('add:opt'),
+            feature('add:opt', optExtra),
             feature('add:owning', {
                 structuralFiles: () => ['add-owning.txt'],
             }),
@@ -260,6 +260,32 @@ describe('battlestack add: accepts the ids the CLI itself reports', () => {
         )
 
         expect((await p.manifest()).features.map((f) => f.id)).not.toContain(`${NS}:add:opt`)
+    })
+})
+
+describe('battlestack remove: dependencies leave with the feature', () => {
+    it('strips what the feature declares and what it retired, and nothing else', async () => {
+        const p = await project(fixtures({
+            collectDeps: () => ({ prod: ['declared-dep@^1'], retired: ['retired-dep@^1'] }),
+        }))
+        const pkgPath = path.join(p.dir, 'package.json')
+        await writeFile(pkgPath, JSON.stringify({ dependencies: {} }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        // A project from before the feature retired the dep still lists it.
+        await writeFile(pkgPath, JSON.stringify({
+            dependencies: { 'declared-dep': '^1', 'retired-dep': '^1', 'unrelated-dep': '^2' },
+        }))
+
+        await withCwd(p.dir, () =>
+            removeCommand(
+                defaultArgs({ projectName: 'add:opt', skipInstall: true }),
+                undefined as never,
+                p.registries,
+            ),
+        )
+
+        const pkg = JSON.parse(await readFile(pkgPath, 'utf8')) as { dependencies: Record<string, string> }
+        expect(pkg.dependencies).toEqual({ 'unrelated-dep': '^2' })
     })
 })
 

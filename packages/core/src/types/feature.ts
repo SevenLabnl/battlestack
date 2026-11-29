@@ -13,6 +13,12 @@ import type { GatewayPreset } from '../constants/ai.js'
 export interface FeatureDeps {
     prod?: string[]
     dev?: string[]
+    /**
+     * Specs this feature used to declare and no longer needs. `shared:install` removes an
+     * entry from package.json while it still carries exactly this spec and no enabled
+     * feature declares the name, so a hand-edited or shared dependency survives.
+     */
+    retired?: string[]
 }
 
 export interface InstalledFeatureRecord {
