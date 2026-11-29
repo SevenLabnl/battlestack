@@ -541,6 +541,11 @@ function computeRemovedOnlyDeps(
     const removedDev = new Set<string>()
     for (const d of removedDeps.prod ?? []) removedProd.add(splitSpec(d)[0])
     for (const d of removedDeps.dev ?? []) removedDev.add(splitSpec(d)[0])
+    // A retired dep the project still lists leaves with the feature that once declared it.
+    for (const d of removedDeps.retired ?? []) {
+        removedProd.add(splitSpec(d)[0])
+        removedDev.add(splitSpec(d)[0])
+    }
 
     const keptProd = new Set<string>()
     const keptDev = new Set<string>()

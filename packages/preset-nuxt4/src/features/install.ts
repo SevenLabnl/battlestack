@@ -50,13 +50,15 @@ async function applyInstall(
     notes: string[] = [],
 ): Promise<boolean> {
     const pm = String(ctx.state.packageManager ?? 'pnpm') as PackageManager
-    const { prod, dev } = collectDeclaredDeps(ctx)
+    const { prod, dev, retired } = collectDeclaredDeps(ctx)
 
     const pkgPath = path.join(ctx.projectDir, 'package.json')
     const pkg = await readJson<Record<string, unknown>>(pkgPath)
     const beforeSnapshot = JSON.stringify(pkg)
 
     reconcileDependencyBuckets(pkg, Object.fromEntries(prod), Object.fromEntries(dev))
+    const dropped = dropRetiredDeps(pkg, retired, new Set([...prod.keys(), ...dev.keys()]))
+    if (dropped.length > 0) ui.dim(`  Removed ${dropped.join(', ')}: no enabled feature needs ${dropped.length === 1 ? 'it' : 'them'} any more.`)
     // No `packageManager` pin: generated projects float their PM. Node 24 LTS is the floor.
     pkg.engines = { ...(pkg.engines as Record<string, string> | undefined), node: '>=24' }
     await migrateLegacyBuildAllowlist(ctx.projectDir, pkg)
@@ -85,9 +87,11 @@ async function applyInstall(
 function collectDeclaredDeps(ctx: RunContext): {
     prod: Map<string, string>
     dev: Map<string, string>
+    retired: Map<string, string>
 } {
     const prod = new Map<string, string>()
     const dev = new Map<string, string>()
+    const retired = new Map<string, string>()
     const seenBy = new Map<string, { feature: string, version: string }>()
 
     const record = (
@@ -119,8 +123,34 @@ function collectDeclaredDeps(ctx: RunContext): {
             const [name, version] = splitSpec(d)
             record(dev, name, version, id)
         }
+        for (const d of deps?.retired ?? []) {
+            const [name, version] = splitSpec(d)
+            retired.set(name, version)
+        }
     }
-    return { prod, dev }
+    return { prod, dev, retired }
+}
+
+/**
+ * Removes dependencies a feature retired, in place, and returns their names.
+ * Only an entry still carrying the retired spec goes, and only while no enabled feature declares the name.
+ */
+export function dropRetiredDeps(
+    pkg: Record<string, unknown>,
+    retired: Map<string, string>,
+    declared: Set<string>,
+): string[] {
+    const dropped = new Set<string>()
+    for (const bucket of ['dependencies', 'devDependencies'] as const) {
+        const entries = pkg[bucket] as Record<string, string> | undefined
+        if (!entries) continue
+        for (const [name, version] of retired) {
+            if (declared.has(name) || entries[name] !== version) continue
+            delete entries[name]
+            dropped.add(name)
+        }
+    }
+    return [...dropped]
 }
 
 /** Merges declared deps into package.json buckets in place. A user pin moves with it and survives a bare spec, as in `mergeDeps`. */

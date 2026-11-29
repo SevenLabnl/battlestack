@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keepsHigherFloor, reconcileDependencyBuckets } from '../src/features/install.js'
+import { dropRetiredDeps, keepsHigherFloor, reconcileDependencyBuckets } from '../src/features/install.js'
 
 it('keeps an existing pin when a bare dependency moves buckets', () => {
     const pkg: Record<string, unknown> = { dependencies: { typescript: '^5.9.0' }, devDependencies: {} }
@@ -34,4 +34,35 @@ describe('keepsHigherFloor', () => {
         expect(keepsHigherFloor('^0.4.5', '^0.4.2')).toBe(true)
         expect(keepsHigherFloor('^0.5.0', '^0')).toBe(true)
     })
+})
+
+const V5 = '@ai-sdk/provider-utils-v5'
+const V5_VERSION = 'npm:@ai-sdk/provider-utils@^3'
+
+it('drops a retired dependency that still carries the spec the feature wrote', () => {
+    const pkg: Record<string, unknown> = {
+        dependencies: { [V5]: V5_VERSION, nuxt: '^4' },
+        devDependencies: { [V5]: V5_VERSION },
+    }
+    const dropped = dropRetiredDeps(pkg, new Map([[V5, V5_VERSION]]), new Set())
+    expect(dropped).toEqual([V5])
+    expect(pkg).toEqual({ dependencies: { nuxt: '^4' }, devDependencies: {} })
+})
+
+it('keeps a retired dependency whose spec was edited by hand', () => {
+    const pkg: Record<string, unknown> = { dependencies: { [V5]: 'npm:@ai-sdk/provider-utils@3.0.48' } }
+    expect(dropRetiredDeps(pkg, new Map([[V5, V5_VERSION]]), new Set())).toEqual([])
+    expect(pkg.dependencies).toEqual({ [V5]: 'npm:@ai-sdk/provider-utils@3.0.48' })
+})
+
+it('keeps a retired dependency another enabled feature still declares', () => {
+    const pkg: Record<string, unknown> = { dependencies: { [V5]: V5_VERSION } }
+    expect(dropRetiredDeps(pkg, new Map([[V5, V5_VERSION]]), new Set([V5]))).toEqual([])
+    expect(pkg.dependencies).toEqual({ [V5]: V5_VERSION })
+})
+
+it('leaves a package.json without dependency buckets alone', () => {
+    const pkg: Record<string, unknown> = { name: 'x' }
+    expect(dropRetiredDeps(pkg, new Map([[V5, V5_VERSION]]), new Set())).toEqual([])
+    expect(pkg).toEqual({ name: 'x' })
 })
