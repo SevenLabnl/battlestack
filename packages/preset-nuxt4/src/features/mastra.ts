@@ -5,6 +5,7 @@ import prompts from 'prompts'
 import { ui } from '@battlestack/tui'
 import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { resolveMastraAliases } from '../utils/mastra-aliases.js'
 import { describeGatewayError, fetchGatewayModelsDetailed } from '@battlestack/core/utils/ai-gateway.js'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
 import {
@@ -37,7 +38,8 @@ export const mastraFeature: Feature = {
     failureIsNonFatal: true,
     requires: ['nuxt4:database'],
 
-    collectDeps() {
+    collectDeps(ctx) {
+        const aliases = resolveMastraAliases(ctx.projectDir)
         return {
             prod: [
                 '@mastra/core',
@@ -49,17 +51,11 @@ export const mastraFeature: Feature = {
                 '@ai-sdk/provider',
                 '@ai-sdk/vue',
                 'ai',
-                // Root aliases, forcing in npm-aliased deps Nitro's tracer cannot copy.
-                // Which alias Mastra imports moves between minor versions; the Dockerfile
-                // fails the build when the output imports one that is missing here.
-                '@ai-sdk/provider-utils-v5@npm:@ai-sdk/provider-utils@^3',
-                '@ai-sdk/provider-utils-v6@npm:@ai-sdk/provider-utils@^4',
-                '@ai-sdk/provider-utils-v7@npm:@ai-sdk/provider-utils@^5',
-                '@ai-sdk/provider-v7@npm:@ai-sdk/provider@^4',
-                'zod-from-json-schema-v3@npm:zod-from-json-schema@^0.0.5',
+                ...aliases.prod,
             ],
             // Dev-only: the `mastra` CLI ships Mastra Studio and is never imported by the build.
             dev: ['mastra'],
+            retired: aliases.retired,
         }
     },
 
