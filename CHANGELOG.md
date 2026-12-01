@@ -63,7 +63,7 @@
   with `v-html`. Existing projects get this via `battlestack pull`.
 - The generated Dockerfile pins the latest `node:24-alpine` image
   (`sha256:8a32c8c`).
-- `@battlestack/theme` requires `@nuxt/kit` `^4.6.4`, in step with Nuxt 4.6.4.
+- `@battlestack/theme` requires `@nuxt/kit` `^4.7.0`, in step with Nuxt 4.7.
 - `pull` merges upstream changes into files you edited instead of only staging
   them. Edited files get a three-way merge against the version battlestack last
   wrote, with diff3 conflict markers where both sides changed the same lines.
