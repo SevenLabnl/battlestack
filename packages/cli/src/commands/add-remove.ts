@@ -601,6 +601,9 @@ function computeStaleEnvKeys(ctx: RunContext, removedId: string): string[] {
 }
 
 function splitSpec(spec: string): [string, string] {
+    // An npm alias (`name@npm:pkg@range`) has more than one `@` after the name.
+    const aliasAt = spec.indexOf('@npm:')
+    if (aliasAt > 0) return [spec.slice(0, aliasAt), spec.slice(aliasAt + 1)]
     const lastAt = spec.lastIndexOf('@')
     if (lastAt > 0) return [spec.slice(0, lastAt), spec.slice(lastAt + 1)]
     return [spec, 'latest']

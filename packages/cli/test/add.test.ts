@@ -291,6 +291,34 @@ describe('battlestack remove: dependencies leave with the feature', () => {
         const pkg = JSON.parse(await readFile(pkgPath, 'utf8')) as { dependencies: Record<string, string> }
         expect(pkg.dependencies).toEqual({ 'unrelated-dep': '^2' })
     })
+
+    it('reads an npm alias by its alias name, on add and on remove', async () => {
+        const p = await project(fixtures({}, [], {
+            collectDeps: () => ({
+                prod: ['kept-v2@npm:kept@^2'],
+                retired: ['gone-v1@npm:gone@^1'],
+            }),
+        }))
+        const pkgPath = path.join(p.dir, 'package.json')
+        await writeFile(pkgPath, JSON.stringify({ dependencies: {} }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        const added = JSON.parse(await readFile(pkgPath, 'utf8')) as { dependencies: Record<string, string> }
+        expect(added.dependencies).toEqual({ 'kept-v2': 'npm:kept@^2' })
+
+        await writeFile(pkgPath, JSON.stringify({
+            dependencies: { 'kept-v2': 'npm:kept@^2', 'gone-v1': 'npm:gone@^1', 'unrelated-dep': '^2' },
+        }))
+        await withCwd(p.dir, () =>
+            removeCommand(
+                defaultArgs({ projectName: 'add:opt', skipInstall: true }),
+                undefined as never,
+                p.registries,
+            ),
+        )
+
+        const pkg = JSON.parse(await readFile(pkgPath, 'utf8')) as { dependencies: Record<string, string> }
+        expect(pkg.dependencies).toEqual({ 'unrelated-dep': '^2' })
+    })
 })
 
 /**
