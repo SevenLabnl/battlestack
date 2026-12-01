@@ -45,7 +45,7 @@ function findInstalled(name: string, fromDir: string): string | null {
     }
 }
 
-/** Dependencies of each installed Mastra package that may import a legacy alias; null when it is not installed. */
+/** Dependencies of each installed Mastra package that may import a legacy alias; null when Mastra is not installed. */
 function installedDependents(projectDir: string): Record<string, Dependencies | null> {
     const core = findInstalled('@mastra/core', projectDir)
     if (!core) return { '@mastra/core': null, '@mastra/schema-compat': null }
@@ -53,7 +53,8 @@ function installedDependents(projectDir: string): Record<string, Dependencies | 
     const schemaCompat = findInstalled('@mastra/schema-compat', realpathSync(core))
     return {
         '@mastra/core': readDependencies(core),
-        '@mastra/schema-compat': schemaCompat ? readDependencies(schemaCompat) : null,
+        // With core installed, a missing schema-compat means nothing is left to import the alias.
+        '@mastra/schema-compat': schemaCompat ? readDependencies(schemaCompat) : {},
     }
 }
 

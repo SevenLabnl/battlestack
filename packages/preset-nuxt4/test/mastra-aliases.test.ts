@@ -97,6 +97,14 @@ describe('resolveMastraAliases', () => {
         expect(retired).toContain(ZOD_V3_SPEC)
     })
 
+    it('retires the zod alias when the installed @mastra/core has no schema-compat beside it', async () => {
+        await writeProject({ '@mastra/core': '^1.90.0', [ZOD_V3]: 'npm:zod-from-json-schema@^0.0.5' })
+        await writePackage(path.join(projectDir, 'node_modules', '@mastra', 'core'), { name: '@mastra/core', version: '1.0.0', dependencies: {} })
+        const { prod, retired } = resolveMastraAliases(projectDir)
+        expect(prod).not.toContain(ZOD_V3_SPEC)
+        expect(retired).toContain(ZOD_V3_SPEC)
+    })
+
     it('ignores an alias that is only a devDependency of the installed package', async () => {
         await writeProject({ '@mastra/core': '^1.86.0' })
         const scope = path.join(projectDir, 'node_modules', '@mastra')
