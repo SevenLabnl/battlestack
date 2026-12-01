@@ -115,3 +115,15 @@ describe('.mcp.json server gating', () => {
         expect(Object.keys(await mcpServers())).toContain('nuxt')
     })
 })
+
+describe('REVIEW.md', () => {
+    it('lands at the project root, where /code-review reads it, and is recorded for pull', async () => {
+        const { ctx } = ctxWith([aiToolConfigFeature])
+        await aiToolConfigFeature.execute(ctx)
+
+        const review = await readFile(path.join(projectDir, 'REVIEW.md'), 'utf8')
+        expect(review).toMatch(/^# Reviewing changes to this project/)
+        const recorded = ctx.state['files:shared:ai-tool-config'] as Record<string, string> | undefined
+        expect(Object.keys(recorded ?? {})).toContain('REVIEW.md')
+    })
+})
