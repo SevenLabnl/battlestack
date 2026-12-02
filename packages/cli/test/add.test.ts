@@ -292,6 +292,29 @@ describe('battlestack remove: dependencies leave with the feature', () => {
         expect(pkg.dependencies).toEqual({ 'unrelated-dep': '^2' })
     })
 
+    it('keeps a retired dep whose spec was edited by hand', async () => {
+        const p = await project(fixtures({}, [], {
+            collectDeps: () => ({ prod: ['declared-dep@^1'], retired: ['retired-dep@^1'] }),
+        }))
+        const pkgPath = path.join(p.dir, 'package.json')
+        await writeFile(pkgPath, JSON.stringify({ dependencies: {} }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        await writeFile(pkgPath, JSON.stringify({
+            dependencies: { 'declared-dep': '^1', 'retired-dep': '1.4.2' },
+        }))
+
+        await withCwd(p.dir, () =>
+            removeCommand(
+                defaultArgs({ projectName: 'add:opt', skipInstall: true }),
+                undefined as never,
+                p.registries,
+            ),
+        )
+
+        const pkg = JSON.parse(await readFile(pkgPath, 'utf8')) as { dependencies: Record<string, string> }
+        expect(pkg.dependencies).toEqual({ 'retired-dep': '1.4.2' })
+    })
+
     it('reads an npm alias by its alias name, on add and on remove', async () => {
         const p = await project(fixtures({}, [], {
             collectDeps: () => ({

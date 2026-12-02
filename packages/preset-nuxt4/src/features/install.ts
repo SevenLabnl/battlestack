@@ -87,11 +87,11 @@ async function applyInstall(
 function collectDeclaredDeps(ctx: RunContext): {
     prod: Map<string, string>
     dev: Map<string, string>
-    retired: Map<string, string>
+    retired: Map<string, Set<string>>
 } {
     const prod = new Map<string, string>()
     const dev = new Map<string, string>()
-    const retired = new Map<string, string>()
+    const retired = new Map<string, Set<string>>()
     const seenBy = new Map<string, { feature: string, version: string }>()
 
     const record = (
@@ -125,7 +125,8 @@ function collectDeclaredDeps(ctx: RunContext): {
         }
         for (const d of deps?.retired ?? []) {
             const [name, version] = splitSpec(d)
-            retired.set(name, version)
+            const specs = retired.get(name) ?? new Set<string>()
+            retired.set(name, specs.add(version))
         }
     }
     return { prod, dev, retired }
@@ -137,20 +138,35 @@ function collectDeclaredDeps(ctx: RunContext): {
  */
 export function dropRetiredDeps(
     pkg: Record<string, unknown>,
-    retired: Map<string, string>,
+    retired: Map<string, Set<string>>,
     declared: Set<string>,
 ): string[] {
     const dropped = new Set<string>()
     for (const bucket of ['dependencies', 'devDependencies'] as const) {
         const entries = pkg[bucket] as Record<string, string> | undefined
         if (!entries) continue
-        for (const [name, version] of retired) {
-            if (declared.has(name) || entries[name] !== version) continue
+        for (const [name, specs] of retired) {
+            if (declared.has(name) || !specs.has(entries[name])) continue
             delete entries[name]
             dropped.add(name)
         }
     }
     return [...dropped]
+}
+
+/**
+ * Drops retired dependencies from the project's package.json without installing.
+ * `battlestack bump` calls it after upgrading, because a retirement can depend on the
+ * installed version and `pull` skips `shared:install` until its version moves again.
+ */
+export async function dropRetiredFromProject(ctx: RunContext): Promise<string[]> {
+    const { prod, dev, retired } = collectDeclaredDeps(ctx)
+    if (retired.size === 0) return []
+    const pkgPath = path.join(ctx.projectDir, 'package.json')
+    const pkg = await readJson<Record<string, unknown>>(pkgPath)
+    const dropped = dropRetiredDeps(pkg, retired, new Set([...prod.keys(), ...dev.keys()]))
+    if (dropped.length > 0) await writeJson(pkgPath, pkg)
+    return dropped
 }
 
 /** Merges declared deps into package.json buckets in place. A user pin moves with it and survives a bare spec, as in `mergeDeps`. */

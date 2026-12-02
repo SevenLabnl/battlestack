@@ -31,7 +31,7 @@ import {
     type InstalledFeatureRecord,
     type ProjectManifest,
 } from '@battlestack/core'
-import { applyEnv, collectEnvForFeature } from '@battlestack/preset-nuxt4'
+import { applyEnv, collectEnvForFeature, dropRetiredDeps } from '@battlestack/preset-nuxt4'
 import { ui } from '@battlestack/tui'
 import { formatAndReconcile } from './format-project.js'
 import { needsAttention, NEEDS_ATTENTION_EXIT_CODE, renderReport, REPORT_PATH, writeReport, type PullSummary } from './pull-safety.js'
@@ -529,22 +529,30 @@ async function mergeAndInstallDeps(
     await run(pm, installArgs(pm), { cwd: ctx.projectDir, inherit: ctx.debug })
 }
 
+interface RemovedDeps {
+    prod: string[]
+    dev: string[]
+    /** Leave only while they carry exactly a retired spec, like on `pull`. */
+    retired: Map<string, Set<string>>
+    kept: Set<string>
+}
+
 function computeRemovedOnlyDeps(
     ctx: RunContext,
     removedId: string,
     registries: BattlestackRegistries,
-): { prod: string[], dev: string[] } {
-    if (!registries.features.has(removedId)) return { prod: [], dev: [] }
+): RemovedDeps {
+    const retired = new Map<string, Set<string>>()
+    if (!registries.features.has(removedId)) return { prod: [], dev: [], retired, kept: new Set() }
     const removed = registries.features.get(removedId)
     const removedDeps = removed.collectDeps?.(ctx) ?? {}
     const removedProd = new Set<string>()
     const removedDev = new Set<string>()
     for (const d of removedDeps.prod ?? []) removedProd.add(splitSpec(d)[0])
     for (const d of removedDeps.dev ?? []) removedDev.add(splitSpec(d)[0])
-    // A retired dep the project still lists leaves with the feature that once declared it.
     for (const d of removedDeps.retired ?? []) {
-        removedProd.add(splitSpec(d)[0])
-        removedDev.add(splitSpec(d)[0])
+        const [name, version] = splitSpec(d)
+        retired.set(name, (retired.get(name) ?? new Set<string>()).add(version))
     }
 
     const keptProd = new Set<string>()
@@ -560,15 +568,17 @@ function computeRemovedOnlyDeps(
     return {
         prod: [...removedProd].filter((p) => !keptProd.has(p)),
         dev: [...removedDev].filter((p) => !keptDev.has(p)),
+        retired,
+        kept: new Set([...keptProd, ...keptDev]),
     }
 }
 
 async function stripDepsAndInstall(
     ctx: RunContext,
-    deps: { prod: string[], dev: string[] },
+    deps: RemovedDeps,
     pm: PackageManager,
 ): Promise<void> {
-    if (deps.prod.length === 0 && deps.dev.length === 0) return
+    if (deps.prod.length === 0 && deps.dev.length === 0 && deps.retired.size === 0) return
 
     const pkgPath = path.join(ctx.projectDir, 'package.json')
     if (!(await exists(pkgPath))) return
@@ -581,6 +591,8 @@ async function stripDepsAndInstall(
     pkg.devDependencies = Object.fromEntries(
         Object.entries(dev).filter(([name]) => !deps.dev.includes(name)),
     )
+    const dropped = dropRetiredDeps(pkg, deps.retired, deps.kept)
+    if (deps.prod.length === 0 && deps.dev.length === 0 && dropped.length === 0) return
     await writeJson(pkgPath, pkg)
 
     if (ctx.state.skipInstall) return

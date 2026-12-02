@@ -14,9 +14,9 @@ export interface FeatureDeps {
     prod?: string[]
     dev?: string[]
     /**
-     * Specs this feature used to declare and no longer needs. `shared:install` removes an
-     * entry from package.json while it still carries exactly this spec and no enabled
-     * feature declares the name, so a hand-edited or shared dependency survives.
+     * Specs this feature used to declare and no longer needs. `pull`, `bump` and `remove`
+     * delete an entry from package.json only while it carries exactly this spec and no
+     * enabled feature declares the name, so a hand-edited or shared dependency survives.
      */
     retired?: string[]
 }

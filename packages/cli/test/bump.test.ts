@@ -1,10 +1,11 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     addArgs,
     BattlestackRegistries,
+    installArgs,
     type Feature,
     type Provenance,
 } from '@battlestack/core'
@@ -234,5 +235,30 @@ describe('bumpCommand', () => {
         expect(text).toContain('would: pnpm')
         expect(text).toContain('dry-pkg@latest')
         expect(text).toContain('dry-dev-pkg@latest')
+    })
+
+    it('drops a dependency that became retired once the upgrade landed', async () => {
+        // Stands in for an alias the installed Mastra stops importing after the upgrade.
+        registerFeature({
+            id: 'feat:retires',
+            label: 'x',
+            version: '1.0.0',
+            stage: 'FINALIZE',
+            async execute() {},
+            collectDeps: () => run.mock.calls.length > 0
+                ? { prod: ['core-pkg'], retired: ['legacy-alias@npm:legacy@^1'] }
+                : { prod: ['core-pkg', 'legacy-alias@npm:legacy@^1'] },
+        })
+        await writeManifestFile(['feat:retires'])
+        const pkgPath = path.join(projectDir, 'package.json')
+        await writeFile(pkgPath, JSON.stringify({
+            dependencies: { 'core-pkg': '^1', 'legacy-alias': 'npm:legacy@^1', 'pinned-alias': 'npm:legacy@1.0.3' },
+        }))
+
+        await runBump()
+
+        const pkg = JSON.parse(await readFile(pkgPath, 'utf8')) as { dependencies: Record<string, string> }
+        expect(pkg.dependencies).toEqual({ 'core-pkg': '^1', 'pinned-alias': 'npm:legacy@1.0.3' })
+        expect(run).toHaveBeenLastCalledWith('pnpm', installArgs('pnpm'), { cwd: projectDir, inherit: true })
     })
 })

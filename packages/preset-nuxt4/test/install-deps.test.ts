@@ -44,25 +44,31 @@ it('drops a retired dependency that still carries the spec the feature wrote', (
         dependencies: { [V5]: V5_VERSION, nuxt: '^4' },
         devDependencies: { [V5]: V5_VERSION },
     }
-    const dropped = dropRetiredDeps(pkg, new Map([[V5, V5_VERSION]]), new Set())
+    const dropped = dropRetiredDeps(pkg, new Map([[V5, new Set([V5_VERSION])]]), new Set())
     expect(dropped).toEqual([V5])
     expect(pkg).toEqual({ dependencies: { nuxt: '^4' }, devDependencies: {} })
 })
 
 it('keeps a retired dependency whose spec was edited by hand', () => {
     const pkg: Record<string, unknown> = { dependencies: { [V5]: 'npm:@ai-sdk/provider-utils@3.0.48' } }
-    expect(dropRetiredDeps(pkg, new Map([[V5, V5_VERSION]]), new Set())).toEqual([])
+    expect(dropRetiredDeps(pkg, new Map([[V5, new Set([V5_VERSION])]]), new Set())).toEqual([])
     expect(pkg.dependencies).toEqual({ [V5]: 'npm:@ai-sdk/provider-utils@3.0.48' })
 })
 
 it('keeps a retired dependency another enabled feature still declares', () => {
     const pkg: Record<string, unknown> = { dependencies: { [V5]: V5_VERSION } }
-    expect(dropRetiredDeps(pkg, new Map([[V5, V5_VERSION]]), new Set([V5]))).toEqual([])
+    expect(dropRetiredDeps(pkg, new Map([[V5, new Set([V5_VERSION])]]), new Set([V5]))).toEqual([])
     expect(pkg.dependencies).toEqual({ [V5]: V5_VERSION })
 })
 
 it('leaves a package.json without dependency buckets alone', () => {
     const pkg: Record<string, unknown> = { name: 'x' }
-    expect(dropRetiredDeps(pkg, new Map([[V5, V5_VERSION]]), new Set())).toEqual([])
+    expect(dropRetiredDeps(pkg, new Map([[V5, new Set([V5_VERSION])]]), new Set())).toEqual([])
     expect(pkg).toEqual({ name: 'x' })
+})
+
+it('drops a dependency carrying any of the specs retired under its name', () => {
+    const pkg: Record<string, unknown> = { dependencies: { x: '^1' }, devDependencies: { x: '^2' } }
+    expect(dropRetiredDeps(pkg, new Map([['x', new Set(['^1', '^2'])]]), new Set())).toEqual(['x'])
+    expect(pkg).toEqual({ dependencies: {}, devDependencies: {} })
 })

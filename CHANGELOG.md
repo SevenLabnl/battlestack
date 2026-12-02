@@ -8,14 +8,14 @@
   did was pull in `undici` 5, `@fastify/busboy` 2 and `zod` 3, which carry
   seven high-severity advisories between them and have no fixed release on
   those majors. Existing projects lose both via `battlestack pull`, as long as
-  the Mastra they have installed no longer depends on them; a project on an
-  older Mastra keeps them until `battlestack bump` moves it forward and the
-  next `pull` runs. An entry whose spec you edited by hand is left alone.
+  the Mastra they have installed no longer depends on them. A project on an
+  older Mastra keeps them until `battlestack bump` moves it forward, which
+  then removes them. An entry whose spec you edited by hand is left alone.
 - Plugin authors: `collectDeps()` may return `retired`, a list of specs the
   feature used to declare. `battlestack pull` removes such a dependency from
   `package.json` while it still carries exactly that spec and no enabled
-  feature declares the name, and `battlestack remove` strips it with the
-  feature.
+  feature declares the name. `battlestack bump` applies the same rule after
+  upgrading, and `battlestack remove` applies it to the feature it removes.
 - Generated projects ignore `.claude/worktrees/`, where Claude Code agents
   create their git worktrees. Each is a full checkout, so git, editors and file
   search treated it as part of the project, and `nuxt dev` and `vitest --watch`

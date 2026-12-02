@@ -24,33 +24,40 @@ const LEGACY_ALIASES = [
 
 type Dependencies = Record<string, string>
 
-function readDependencies(packageDir: string): Dependencies | null {
+function readDependencies(packageDir: string, withDev = false): Dependencies | null {
     try {
-        const pkg = JSON.parse(readFileSync(path.join(packageDir, 'package.json'), 'utf8')) as { dependencies?: Dependencies }
-        return pkg.dependencies ?? {}
+        const pkg = JSON.parse(readFileSync(path.join(packageDir, 'package.json'), 'utf8')) as {
+            dependencies?: Dependencies
+            devDependencies?: Dependencies
+        }
+        return withDev ? { ...pkg.devDependencies, ...pkg.dependencies } : pkg.dependencies ?? {}
     } catch {
         return null
     }
 }
 
-/** Node's own lookup: the nearest `node_modules/<name>` at or above `fromDir`. */
-function findInstalled(name: string, fromDir: string): string | null {
+/** Node's own lookup: the nearest `node_modules/<name>` at or above `fromDir`, and not above `stopDir`. */
+function findInstalled(name: string, fromDir: string, stopDir?: string): string | null {
     let dir = fromDir
     for (;;) {
         const candidate = path.join(dir, 'node_modules', name)
         if (existsSync(path.join(candidate, 'package.json'))) return candidate
         const parent = path.dirname(dir)
-        if (parent === dir) return null
+        if (parent === dir || dir === stopDir) return null
         dir = parent
     }
 }
 
 /** Dependencies of each installed Mastra package that may import a legacy alias; null when Mastra is not installed. */
 function installedDependents(projectDir: string): Record<string, Dependencies | null> {
-    const core = findInstalled('@mastra/core', projectDir)
+    // A Mastra in a parent folder is not this project's, so the lookup stays inside it.
+    const core = findInstalled('@mastra/core', projectDir, projectDir)
     if (!core) return { '@mastra/core': null, '@mastra/schema-compat': null }
     // pnpm keeps a package's own deps beside it in the store, so the lookup starts from the real path.
-    const schemaCompat = findInstalled('@mastra/schema-compat', realpathSync(core))
+    const coreReal = realpathSync(core)
+    const projectReal = realpathSync(projectDir)
+    const insideProject = coreReal.startsWith(projectReal + path.sep)
+    const schemaCompat = findInstalled('@mastra/schema-compat', coreReal, insideProject ? projectReal : undefined)
     return {
         '@mastra/core': readDependencies(core),
         // With core installed, a missing schema-compat means nothing is left to import the alias.
@@ -64,7 +71,7 @@ function installedDependents(projectDir: string): Record<string, Dependencies | 
  * checked for a project that already lists it.
  */
 export function resolveMastraAliases(projectDir: string): { prod: string[], retired: string[] } {
-    const listed = readDependencies(projectDir) ?? {}
+    const listed = readDependencies(projectDir, true) ?? {}
     const dependents = installedDependents(projectDir)
     const prod = [...CURRENT_ALIASES]
     const retired: string[] = []

@@ -126,6 +126,30 @@ describe('resolveMastraAliases', () => {
         expect(retired).not.toContain(V5_SPEC)
     })
 
+    it('keeps an alias it cannot check that is listed as a devDependency', async () => {
+        await writePackage(projectDir, { name: 'fixture', devDependencies: { [V5]: 'npm:@ai-sdk/provider-utils@^3' } })
+        expect(resolveMastraAliases(projectDir).retired).not.toContain(V5_SPEC)
+    })
+
+    it('ignores a Mastra installed in a folder above the project', async () => {
+        await installHoisted({ [V5]: 'npm:@ai-sdk/provider-utils@3.0.20' }, { [ZOD_V3]: 'npm:zod-from-json-schema@^0.0.5' })
+        const nested = path.join(projectDir, 'app')
+        await writePackage(nested, { name: 'fixture', dependencies: {} })
+        expect(resolveMastraAliases(nested).retired).toEqual([V5_SPEC, ZOD_V3_SPEC])
+    })
+
+    it('ignores a schema-compat above the project when core has none beside it', async () => {
+        await writePackage(path.join(projectDir, 'node_modules', '@mastra', 'schema-compat'), {
+            name: '@mastra/schema-compat',
+            version: '1.0.0',
+            dependencies: { [ZOD_V3]: 'npm:zod-from-json-schema@^0.0.5' },
+        })
+        const nested = path.join(projectDir, 'app')
+        await writePackage(nested, { name: 'fixture', dependencies: {} })
+        await writePackage(path.join(nested, 'node_modules', '@mastra', 'core'), { name: '@mastra/core', version: '1.0.0', dependencies: {} })
+        expect(resolveMastraAliases(nested).retired).toContain(ZOD_V3_SPEC)
+    })
+
     it('never throws on a project without a package.json', () => {
         expect(resolveMastraAliases(path.join(projectDir, 'missing')).prod).toEqual(ALWAYS)
     })
