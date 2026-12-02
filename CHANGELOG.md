@@ -10,11 +10,12 @@
   those majors. Existing projects lose both via `battlestack pull`, as long as
   the Mastra they have installed no longer depends on them. A project on an
   older Mastra keeps them until `battlestack bump` moves it forward, which
-  then removes them. An entry whose spec you edited by hand is left alone.
+  then removes them. A range `pnpm update` raised, such as `^3.0.44`, still
+  counts as the original; an exact pin you set by hand is left alone.
 - Plugin authors: `collectDeps()` may return `retired`, a list of specs the
   feature used to declare. `battlestack pull` removes such a dependency from
-  `package.json` while it still carries exactly that spec and no enabled
-  feature declares the name. `battlestack bump` applies the same rule after
+  `package.json` while it carries that spec, or a `^` or `~` range inside it,
+  and no enabled feature declares the name. `battlestack bump` applies the same rule after
   upgrading, and `battlestack remove` applies it to the feature it removes.
 - Generated projects ignore `.claude/worktrees/`, where Claude Code agents
   create their git worktrees. Each is a full checkout, so git, editors and file

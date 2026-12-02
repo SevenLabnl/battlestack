@@ -15,8 +15,9 @@ export interface FeatureDeps {
     dev?: string[]
     /**
      * Specs this feature used to declare and no longer needs. `pull`, `bump` and `remove`
-     * delete an entry from package.json only while it carries exactly this spec and no
-     * enabled feature declares the name, so a hand-edited or shared dependency survives.
+     * delete an entry from package.json while it carries this spec, or a `^`/`~` range inside
+     * it as `pnpm update` leaves one, and no enabled feature declares the name. An exact pin,
+     * another target or a shared dependency survives.
      */
     retired?: string[]
 }

@@ -132,9 +132,46 @@ function collectDeclaredDeps(ctx: RunContext): {
     return { prod, dev, retired }
 }
 
+const RANGE_RE = /^([\^~]?)(\d+)(?:\.(\d+))?(?:\.(\d+))?$/
+
+/** Splits `npm:<target>@<range>` into target and range; a plain range has no target. */
+function splitTarget(spec: string): [string, string] {
+    if (!spec.startsWith('npm:')) return ['', spec]
+    const at = spec.lastIndexOf('@')
+    return at > 'npm:'.length ? [spec.slice(0, at), spec.slice(at + 1)] : [spec, '']
+}
+
+/**
+ * True when `entry` is a retired spec, or a `^`/`~` range on the same target that stays
+ * inside one, as `pnpm update` leaves it (`^3` becomes `^3.0.44`). An exact pin is a hand edit.
+ */
+export function matchesRetired(entry: string | undefined, retired: Set<string>): boolean {
+    if (entry === undefined) return false
+    if (retired.has(entry)) return true
+    const [entryTarget, entryRange] = splitTarget(entry)
+    const found = RANGE_RE.exec(entryRange)
+    if (!found?.[1]) return false
+    const version = [found[2], found[3], found[4]].map((n) => Number(n ?? 0))
+    for (const spec of retired) {
+        const [target, range] = splitTarget(spec)
+        const floor = RANGE_RE.exec(range)
+        if (target !== entryTarget || floor?.[1] !== '^') continue
+        const given = [floor[2], floor[3], floor[4]].filter((n) => n !== undefined).map(Number)
+        // A caret range fixes every component up to the first non-zero one.
+        const firstNonZero = given.findIndex((n) => n !== 0)
+        const locked = firstNonZero === -1 ? given.length : firstNonZero + 1
+        const sameLock = given.slice(0, locked).every((n, i) => version[i] === n)
+        const floorVersion = [0, 1, 2].map((i) => given[i] ?? 0)
+        const differsAt = version.findIndex((n, i) => n !== floorVersion[i])
+        const atOrAboveFloor = differsAt === -1 || version[differsAt]! > floorVersion[differsAt]!
+        if (sameLock && atOrAboveFloor) return true
+    }
+    return false
+}
+
 /**
  * Removes dependencies a feature retired, in place, and returns their names.
- * Only an entry still carrying the retired spec goes, and only while no enabled feature declares the name.
+ * Only an entry that `matchesRetired` goes, and only while no enabled feature declares the name.
  */
 export function dropRetiredDeps(
     pkg: Record<string, unknown>,
@@ -146,7 +183,7 @@ export function dropRetiredDeps(
         const entries = pkg[bucket] as Record<string, string> | undefined
         if (!entries) continue
         for (const [name, specs] of retired) {
-            if (declared.has(name) || !specs.has(entries[name])) continue
+            if (declared.has(name) || !matchesRetired(entries[name], specs)) continue
             delete entries[name]
             dropped.add(name)
         }

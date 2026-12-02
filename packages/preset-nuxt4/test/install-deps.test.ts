@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dropRetiredDeps, keepsHigherFloor, reconcileDependencyBuckets } from '../src/features/install.js'
+import { dropRetiredDeps, keepsHigherFloor, matchesRetired, reconcileDependencyBuckets } from '../src/features/install.js'
 
 it('keeps an existing pin when a bare dependency moves buckets', () => {
     const pkg: Record<string, unknown> = { dependencies: { typescript: '^5.9.0' }, devDependencies: {} }
@@ -49,6 +49,11 @@ it('drops a retired dependency that still carries the spec the feature wrote', (
     expect(pkg).toEqual({ dependencies: { nuxt: '^4' }, devDependencies: {} })
 })
 
+it('drops a retired dependency whose range `pnpm update` raised', () => {
+    const pkg: Record<string, unknown> = { dependencies: { [V5]: 'npm:@ai-sdk/provider-utils@^3.0.44' } }
+    expect(dropRetiredDeps(pkg, new Map([[V5, new Set([V5_VERSION])]]), new Set())).toEqual([V5])
+})
+
 it('keeps a retired dependency whose spec was edited by hand', () => {
     const pkg: Record<string, unknown> = { dependencies: { [V5]: 'npm:@ai-sdk/provider-utils@3.0.48' } }
     expect(dropRetiredDeps(pkg, new Map([[V5, new Set([V5_VERSION])]]), new Set())).toEqual([])
@@ -71,4 +76,25 @@ it('drops a dependency carrying any of the specs retired under its name', () => 
     const pkg: Record<string, unknown> = { dependencies: { x: '^1' }, devDependencies: { x: '^2' } }
     expect(dropRetiredDeps(pkg, new Map([['x', new Set(['^1', '^2'])]]), new Set())).toEqual(['x'])
     expect(pkg).toEqual({ dependencies: {}, devDependencies: {} })
+})
+
+describe('matchesRetired', () => {
+    const retired = new Set(['npm:@ai-sdk/provider-utils@^3', 'npm:zod-from-json-schema@^0.0.5', '^1.2'])
+    it.each([
+        ['npm:@ai-sdk/provider-utils@^3', true],
+        ['npm:@ai-sdk/provider-utils@^3.0.44', true],
+        ['npm:@ai-sdk/provider-utils@~3.1.0', true],
+        ['npm:@ai-sdk/provider-utils@3.0.48', false],
+        ['npm:@ai-sdk/provider-utils@^4.0.1', false],
+        ['npm:@ai-sdk/other@^3.0.44', false],
+        ['npm:zod-from-json-schema@^0.0.5', true],
+        ['npm:zod-from-json-schema@^0.0.6', false],
+        ['^1.5.0', true],
+        ['^1.1.9', false],
+        ['^2.0.0', false],
+        ['npm:@ai-sdk/provider-utils@^3.0.0-beta.1', false],
+        [undefined, false],
+    ])('%s -> %s', (entry, expected) => {
+        expect(matchesRetired(entry, retired)).toBe(expected)
+    })
 })

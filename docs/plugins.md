@@ -204,7 +204,7 @@ the feature that owns it.
 
 | Hook | Aggregated by | Purpose |
 | --- | --- | --- |
-| `collectDeps` | the install feature | npm dependencies, prod and dev, plus `retired`: specs the feature once declared, removed from projects that still carry them unchanged. |
+| `collectDeps` | the install feature | npm dependencies, prod and dev, plus `retired`: specs the feature once declared, removed from projects that still carry them or a `^`/`~` range inside them. |
 | `collectModules` | the scaffold feature | Nuxt module identifiers. |
 | `collectEnv` | the env feature | `.env` entries. Features must never write env files themselves. |
 | `collectDocs` | the docs feature | Sections written to `docs/battlestack/<feature>.md`, with one pointer line each in `AGENTS.md`. |

@@ -532,7 +532,7 @@ async function mergeAndInstallDeps(
 interface RemovedDeps {
     prod: string[]
     dev: string[]
-    /** Leave only while they carry exactly a retired spec, like on `pull`. */
+    /** Leave only while they still match a retired spec, like on `pull`. */
     retired: Map<string, Set<string>>
     kept: Set<string>
 }
