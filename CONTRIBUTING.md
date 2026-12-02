@@ -81,6 +81,12 @@ a file, not the one that contributed the text. Changing your feature's
 `collectDocs` output and bumping only your own version therefore reaches new
 scaffolds and no existing project. Bump the writing feature too.
 
+**`collectDeps` needs it as well.** `shared:install` owns `package.json`, so a
+dependency you add, re-pin or retire reaches existing projects only when
+`shared:install`'s version moves with yours. To take a dependency away again,
+list its old spec under `retired`; dropping it from `prod` or `dev` alone leaves
+it in every project that already has it.
+
 ## Changes that ship need a changelog entry
 
 Add a line under `## Unreleased` in `CHANGELOG.md` for any change under

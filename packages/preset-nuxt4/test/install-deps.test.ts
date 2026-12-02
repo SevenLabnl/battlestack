@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keepsHigherFloor, reconcileDependencyBuckets } from '../src/features/install.js'
+import { dropRetiredDeps, keepsHigherFloor, matchesRetired, reconcileDependencyBuckets } from '../src/features/install.js'
 
 it('keeps an existing pin when a bare dependency moves buckets', () => {
     const pkg: Record<string, unknown> = { dependencies: { typescript: '^5.9.0' }, devDependencies: {} }
@@ -33,5 +33,68 @@ describe('keepsHigherFloor', () => {
         expect(keepsHigherFloor('^0.0.4', '^0.0.3')).toBe(false)
         expect(keepsHigherFloor('^0.4.5', '^0.4.2')).toBe(true)
         expect(keepsHigherFloor('^0.5.0', '^0')).toBe(true)
+    })
+})
+
+const V5 = '@ai-sdk/provider-utils-v5'
+const V5_VERSION = 'npm:@ai-sdk/provider-utils@^3'
+
+it('drops a retired dependency that still carries the spec the feature wrote', () => {
+    const pkg: Record<string, unknown> = {
+        dependencies: { [V5]: V5_VERSION, nuxt: '^4' },
+        devDependencies: { [V5]: V5_VERSION },
+    }
+    const dropped = dropRetiredDeps(pkg, new Map([[V5, new Set([V5_VERSION])]]), new Set())
+    expect(dropped).toEqual([V5])
+    expect(pkg).toEqual({ dependencies: { nuxt: '^4' }, devDependencies: {} })
+})
+
+it('drops a retired dependency whose range `pnpm update` raised', () => {
+    const pkg: Record<string, unknown> = { dependencies: { [V5]: 'npm:@ai-sdk/provider-utils@^3.0.44' } }
+    expect(dropRetiredDeps(pkg, new Map([[V5, new Set([V5_VERSION])]]), new Set())).toEqual([V5])
+})
+
+it('keeps a retired dependency whose spec was edited by hand', () => {
+    const pkg: Record<string, unknown> = { dependencies: { [V5]: 'npm:@ai-sdk/provider-utils@3.0.48' } }
+    expect(dropRetiredDeps(pkg, new Map([[V5, new Set([V5_VERSION])]]), new Set())).toEqual([])
+    expect(pkg.dependencies).toEqual({ [V5]: 'npm:@ai-sdk/provider-utils@3.0.48' })
+})
+
+it('keeps a retired dependency another enabled feature still declares', () => {
+    const pkg: Record<string, unknown> = { dependencies: { [V5]: V5_VERSION } }
+    expect(dropRetiredDeps(pkg, new Map([[V5, new Set([V5_VERSION])]]), new Set([V5]))).toEqual([])
+    expect(pkg.dependencies).toEqual({ [V5]: V5_VERSION })
+})
+
+it('leaves a package.json without dependency buckets alone', () => {
+    const pkg: Record<string, unknown> = { name: 'x' }
+    expect(dropRetiredDeps(pkg, new Map([[V5, new Set([V5_VERSION])]]), new Set())).toEqual([])
+    expect(pkg).toEqual({ name: 'x' })
+})
+
+it('drops a dependency carrying any of the specs retired under its name', () => {
+    const pkg: Record<string, unknown> = { dependencies: { x: '^1' }, devDependencies: { x: '^2' } }
+    expect(dropRetiredDeps(pkg, new Map([['x', new Set(['^1', '^2'])]]), new Set())).toEqual(['x'])
+    expect(pkg).toEqual({ dependencies: {}, devDependencies: {} })
+})
+
+describe('matchesRetired', () => {
+    const retired = new Set(['npm:@ai-sdk/provider-utils@^3', 'npm:zod-from-json-schema@^0.0.5', '^1.2'])
+    it.each([
+        ['npm:@ai-sdk/provider-utils@^3', true],
+        ['npm:@ai-sdk/provider-utils@^3.0.44', true],
+        ['npm:@ai-sdk/provider-utils@~3.1.0', true],
+        ['npm:@ai-sdk/provider-utils@3.0.48', false],
+        ['npm:@ai-sdk/provider-utils@^4.0.1', false],
+        ['npm:@ai-sdk/other@^3.0.44', false],
+        ['npm:zod-from-json-schema@^0.0.5', true],
+        ['npm:zod-from-json-schema@^0.0.6', false],
+        ['^1.5.0', true],
+        ['^1.1.9', false],
+        ['^2.0.0', false],
+        ['npm:@ai-sdk/provider-utils@^3.0.0-beta.1', false],
+        [undefined, false],
+    ])('%s -> %s', (entry, expected) => {
+        expect(matchesRetired(entry, retired)).toBe(expected)
     })
 })
