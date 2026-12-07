@@ -10,7 +10,9 @@
   The SSO part stays off until the `NUXT_SSO_*` variables are set and
   `NUXT_PUBLIC_SSO_ENABLED=true`. Projects with `nuxt4:oauth` get new files
   and tables on `battlestack pull`: run `battlestack db:generate` afterwards.
-- `nuxt4:oauth` no longer links a first GitHub or Google sign-in to an existing
+  Until SSO is configured nothing reads those tables, so an unmigrated
+  project keeps working.
+- **Breaking:** `nuxt4:oauth` no longer links a first GitHub or Google sign-in to an existing
   local account with the same email; it shows `email_in_use` instead. Set
   `NUXT_OAUTH_LINK_BY_EMAIL=true` for the old behaviour, but only when no
   provider lets users set an email they do not own. Provider links are now
