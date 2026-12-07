@@ -22,7 +22,12 @@ export function toH3Event(event: H3Event | RequestEvent): H3Event {
 }
 
 /** Create a server-side session row and return its id. */
-export async function createDbSession(userId: string, event: H3Event | RequestEvent): Promise<string> {
+export async function createDbSession(
+    userId: string,
+    event: H3Event | RequestEvent,
+    opts: { method?: string } = {},
+): Promise<string> {
+    await useNitroApp().hooks.callHook('auth:session-create', { event: toH3Event(event), userId, method: opts.method ?? null })
     const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_MS)
     const userAgent = getRequestHeader(toH3Event(event), 'user-agent') ?? null
     const ip = getRequestIP(toH3Event(event), { xForwardedFor: true }) ?? null

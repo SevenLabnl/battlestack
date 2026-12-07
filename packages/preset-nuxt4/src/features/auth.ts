@@ -32,7 +32,7 @@ function titleCase(slug: string): string {
 /** Session auth on `nuxt-auth-utils`. The sealed cookie carries an opaque sessionId. */
 export const authFeature: Feature = {
     id: 'nuxt4:auth',
-    version: '1.11.2',
+    version: '1.12.0',
     label: 'Session-based auth (argon2id)',
     frameworks: ['nuxt4'],
     stage: STAGE.AUTH,
@@ -274,7 +274,7 @@ export const APP_SECRET_ACTION = 'nuxt-auth-utils 0.6 seals sessions with a key 
     + '`NUXT_SESSION_PASSWORD` value works) in every deployed environment and CI secret, and remove '
     + '`NUXT_SESSION_PASSWORD`. Production refuses to boot without it. Every user is logged out once.'
 
-function versionBelow(version: string, floor: string): boolean {
+export function versionBelow(version: string, floor: string): boolean {
     const parts = (v: string) => v.split('-')[0]!.split('.').map(Number)
     const [a, b] = [parts(version), parts(floor)]
     for (let i = 0; i < 3; i++) {

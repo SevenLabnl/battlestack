@@ -151,6 +151,11 @@ Only the variables for features you enabled appear in your `.env`.
 | `NUXT_WEBAUTHN_RP_ID`, `NUXT_WEBAUTHN_RP_NAME` | Passkey relying-party identity. |
 | `OAUTH_GITHUB_CLIENT_ID`, `OAUTH_GITHUB_CLIENT_SECRET` | From your GitHub OAuth app. |
 | `OAUTH_GOOGLE_CLIENT_ID`, `OAUTH_GOOGLE_CLIENT_SECRET` | From your Google OAuth client. |
+| `NUXT_SSO_ISSUER`, `NUXT_SSO_CLIENT_ID`, `NUXT_SSO_CLIENT_SECRET` | From the Authentik provider (`nuxt4:authentik`). The issuer is `https://<authentik host>/application/o/<application slug>/`. |
+| `NUXT_SSO_REDIRECT_URL` | `<app url>/api/auth/sso/callback`, registered at the provider. |
+| `NUXT_SSO_ROLE_MAP` | Ordered `group=role` rules, comma separated. The first group the user has decides the role; no match means no access. |
+| `NUXT_PUBLIC_SSO_ENABLED`, `NUXT_PUBLIC_SSO_LABEL` | Show the sign-in button on `/login`, and its label. |
+| `NUXT_SSO_POST_LOGOUT_REDIRECT_URL`, `NUXT_SSO_REVALIDATE_MINUTES` | Optional. Where Authentik sends the browser after logout (default `<app url>/login`), and how often a session is re-checked (default 15). |
 
 ### Storage, from `nuxt4:storage`
 

@@ -52,6 +52,7 @@
     },
     "devDependencies": {
         "@battlestack/core": "workspace:*",
-        "@types/prompts": "^2.4.9"
+        "@types/prompts": "^2.4.9",
+        "jose": "^6.2.19"
     }
 }

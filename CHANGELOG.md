@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- New opt-in feature `nuxt4:authentik`: sign-in through an Authentik instance
+  with OpenID Connect, next to password login. It uses the authorization code
+  flow with PKCE, takes the user's role from Authentik groups
+  (`NUXT_SSO_ROLE_MAP`), re-checks access every 15 minutes, and logs out in
+  both directions: logging out in the app ends the Authentik session, and
+  logging out in Authentik ends the app session. The first sign-in links to
+  the account with the same verified email; from then on that account signs
+  in through Authentik only. It is off by default. Add it with
+  `battlestack add nuxt4:authentik`, run `battlestack db:generate`, fill in the
+  `NUXT_SSO_*` variables and set `NUXT_PUBLIC_SSO_ENABLED=true`. A project has
+  to `battlestack pull` first, because the feature needs the new login hooks.
+- `nuxt4:auth` gains server hooks that other features can use:
+  `auth:password-login` can refuse a password login, `auth:session-create`
+  can refuse any new session (password, passkey, magic link, OAuth),
+  `auth:logout` can send the browser elsewhere after logout, and
+  `auth:session-live` lets the chat WebSocket apply the same session checks
+  as the server middleware, which never runs for a WebSocket. The login page
+  shows a single sign-on button when `runtimeConfig.public.sso.enabled` is on.
+  Without a feature using them, login, logout and chat behave as before.
+  Existing projects get these files via `battlestack pull`; if you changed
+  `login.vue`, `useAuth.ts`, `login.post.ts`, `logout.post.ts`,
+  `server/utils/auth.ts`, `01.origin-check.ts` or `server/routes/_ws.ts`, you
+  merge them.
+
 ## v1.5.0 (2026-12-02)
 
 - A generated project no longer depends on `@ai-sdk/provider-utils-v5` and

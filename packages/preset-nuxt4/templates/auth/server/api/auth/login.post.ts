@@ -22,6 +22,8 @@ export default defineEventHandler(async (event) => {
         throw createError({ statusCode: 401, statusMessage: 'Invalid credentials' })
     }
 
+    await useNitroApp().hooks.callHook('auth:password-login', { event, user: { id: user.id, email: user.email } })
+
     const ok = await verifyUserPassword(user.passwordHash, body.password)
     if (!ok) {
         await tryLogAudit(event, 'user.login.fail', user.id, { email: body.email })
