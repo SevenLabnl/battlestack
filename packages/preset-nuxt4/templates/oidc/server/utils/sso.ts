@@ -6,7 +6,6 @@ import { db } from '#server/database/client'
 import { users, Role } from '#server/database/schema/users'
 import { ssoIdentities, ssoLogins, ssoLogoutTokens } from '#server/database/schema/sso-identities'
 import { sessions } from '#server/database/schema/sessions'
-import { oauthLinkByEmail } from '#server/utils/oauth-link'
 import { parseSsoRoleMap, resolveSsoRole, ssoGroupsClaim } from '#server/utils/sso-roles'
 import { openSsoToken, sealSsoToken } from '#server/utils/sso-tokens'
 import { sameString, verifySsoIdToken, verifySsoLogoutToken } from '#server/utils/sso-jwt'
@@ -58,7 +57,7 @@ const DISCOVERY_TTL_MS = 10 * 60_000
 
 /** The SSO settings from `NUXT_SSO_*`, or null when SSO is not configured. */
 export function ssoConfig(event?: H3Event): SsoConfig | null {
-    const c = useRuntimeConfig(event).sso as Partial<Record<keyof SsoConfig, string | number>> | undefined
+    const c = useRuntimeConfig(event).sso as Partial<Record<keyof SsoConfig, string | number | boolean>> | undefined
     const s = (v: unknown) => (typeof v === 'string' ? v : '')
     if (!s(c?.issuer) || !s(c?.clientId) || !s(c?.clientSecret) || !s(c?.redirectUrl)) return null
     const issuer = s(c!.issuer)
@@ -73,7 +72,7 @@ export function ssoConfig(event?: H3Event): SsoConfig | null {
         scopes: s(c!.scopes) || 'openid email profile offline_access',
         roleMap: s(c!.roleMap),
         revalidateMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 15,
-        linkByEmail: oauthLinkByEmail(event),
+        linkByEmail: c!.linkByEmail === true || c!.linkByEmail === 'true',
     }
 }
 

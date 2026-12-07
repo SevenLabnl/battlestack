@@ -42,7 +42,8 @@ Session auth, and the pieces that build on it.
 | `nuxt4:auth-recovery` | Forgot-password and reset flows, with one-time hashed tokens. |
 | `nuxt4:auth-2fa` | Authenticator-app two-factor over TOTP. Secrets are encrypted at rest. |
 | `nuxt4:auth-passkeys` | Passwordless login and registration via platform passkeys (WebAuthn). |
-| `nuxt4:oauth` | Social sign-in through GitHub and Google, and single sign-on through an OpenID Connect provider such as Authentik, with roles from provider groups and logout in both directions. Off by default, because it needs OAuth apps or a provider set up first. |
+| `nuxt4:oauth` | Social sign-in through GitHub and Google. Off by default, because it needs OAuth apps registered first. |
+| `nuxt4:oidc` | Single sign-on through an OpenID Connect provider such as Authentik, with roles from provider groups and logout in both directions. Off by default, because it needs a provider set up first. |
 | `nuxt4:user-admin` | Admin-only `/dashboard/users` for listing, creating, editing and deleting users. |
 
 `nuxt4:auth` also contributes `battlestack login` (alias `uli`), which opens a

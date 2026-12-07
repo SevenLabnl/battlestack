@@ -5,10 +5,10 @@
         </h1>
 
         <p
-            v-if="ssoError && step === 'credentials'"
+            v-if="signInError && step === 'credentials'"
             class="text-sm text-error"
         >
-            {{ ssoError }}
+            {{ signInError }}
         </p>
 
         <div
@@ -272,6 +272,13 @@ const ssoError = computed(() => {
     const key = `auth.login.sso.errors.${code}`
     return te(key) ? t(key, { label: ssoLabel }) : t('auth.login.sso.errors.provider_error', { label: ssoLabel })
 })
+const oauthErrorCode = typeof route.query.oauth_error === 'string' ? route.query.oauth_error : null
+const oauthError = computed(() => {
+    if (!oauthErrorCode) return null
+    const key = `auth.login.oauth.errors.${oauthErrorCode}`
+    return te(key) ? t(key) : t('auth.login.oauth.errors.provider_error')
+})
+const signInError = computed(() => ssoError.value ?? oauthError.value)
 
 // `usePasskey` wraps `useWebAuthn`, which calls `onMounted` internally; invoking it from inside an async button
 // handler throws "no active component instance" and loses WebAuthn ceremony state, so resolve it once here at setup time.

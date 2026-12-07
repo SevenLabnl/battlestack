@@ -12,8 +12,9 @@ import {
     type RunContext,
 } from '@battlestack/core'
 import presetNuxt4 from '../src/index.js'
-import { AUTH_HOOKS_VERSION, oauthFeature } from '../src/features/oauth.js'
+import { AUTH_HOOKS_VERSION, oidcFeature } from '../src/features/oidc.js'
 import { authFeature } from '../src/features/auth.js'
+import { oauthFeature } from '../src/features/oauth.js'
 import { mockRunContext } from './test-utils.js'
 
 let registries: BattlestackRegistries
@@ -26,7 +27,7 @@ beforeAll(() => {
 })
 
 beforeEach(async () => {
-    projectDir = await mkdtemp(path.join(os.tmpdir(), 'battlestack-oauth-sso-test-'))
+    projectDir = await mkdtemp(path.join(os.tmpdir(), 'battlestack-oidc-test-'))
     await writeFile(path.join(projectDir, 'nuxt.config.ts'), 'export default defineNuxtConfig({})\n', 'utf8')
 })
 
@@ -35,7 +36,7 @@ afterEach(async () => {
 })
 
 function ctx(): RunContext {
-    return mockRunContext({ projectDir, registries, enabledFeatures: new Set(['nuxt4:auth', 'nuxt4:oauth']) })
+    return mockRunContext({ projectDir, registries, enabledFeatures: new Set(['nuxt4:auth', 'nuxt4:oidc']) })
 }
 
 async function withAuthRecord(version: string): Promise<void> {
@@ -54,9 +55,9 @@ async function withAuthRecord(version: string): Promise<void> {
     await writeFile(file, JSON.stringify(manifest), 'utf8')
 }
 
-describe('nuxt4:oauth SSO', () => {
+describe('nuxt4:oidc', () => {
     it('is opt-in: offered by the templates with auth, enabled by default in none', () => {
-        const id = registries.features.get('nuxt4:oauth').fqid
+        const id = registries.features.get('nuxt4:oidc').fqid
         const offering = registries.templates.all().filter((t) => t.optionalFeatures.includes(id))
         expect(offering.map((t) => t.id).sort()).toEqual(['nuxt4-ai', 'nuxt4-fullstack'])
         for (const t of registries.templates.all()) {
@@ -67,7 +68,7 @@ describe('nuxt4:oauth SSO', () => {
     })
 
     it('emits the SSO server code and leaves the button off in nuxt.config', async () => {
-        await oauthFeature.execute(ctx())
+        await oidcFeature.execute(ctx())
         for (const rel of [
             'server/utils/sso.ts',
             'server/api/auth/sso/callback.get.ts',
@@ -75,30 +76,40 @@ describe('nuxt4:oauth SSO', () => {
             'server/plugins/sso-auth-hooks.ts',
             'server/middleware/00.sso-backchannel.ts',
             'server/database/schema/sso-identities.ts',
-            'server/utils/oauth-link.ts',
-            'server/api/auth/oauth/github.get.ts',
         ]) {
             await expect(access(path.join(projectDir, rel))).resolves.toBeUndefined()
         }
         const config = await readFile(path.join(projectDir, 'nuxt.config.ts'), 'utf8')
         expect(config).toMatch(/sso:\s*\{[^}]*issuer: ''/)
         expect(config).toMatch(/sso:\s*\{\s*enabled: false/)
-        expect(config).toMatch(/oauth:\s*\{\s*linkByEmail: false/)
+        expect(config).toMatch(/linkByEmail: false/)
+        await expect(access(path.join(projectDir, 'server/api/auth/oauth/github.get.ts'))).rejects.toThrow()
     })
 
     it('refuses a project whose nuxt4:auth predates the login hooks', async () => {
         await withAuthRecord('1.11.2')
-        await expect(oauthFeature.execute(ctx())).rejects.toThrow(CLIError)
+        await expect(oidcFeature.execute(ctx())).rejects.toThrow(CLIError)
         await expect(access(path.join(projectDir, 'server/utils/sso.ts'))).rejects.toThrow()
     })
 
     it('accepts a project on the hooks version', async () => {
         await withAuthRecord(AUTH_HOOKS_VERSION)
-        await oauthFeature.execute(ctx())
+        await oidcFeature.execute(ctx())
         await expect(access(path.join(projectDir, 'server/utils/sso.ts'))).resolves.toBeUndefined()
     })
 
     it('the hooks version is the nuxt4:auth version that ships them', () => {
         expect(authFeature.version).toBe(AUTH_HOOKS_VERSION)
+    })
+})
+
+describe('nuxt4:oauth next to nuxt4:oidc', () => {
+    it('ships no SSO code and its own linking setting, off by default', async () => {
+        await oauthFeature.execute(ctx())
+        await expect(access(path.join(projectDir, 'server/api/auth/oauth/github.get.ts'))).resolves.toBeUndefined()
+        await expect(access(path.join(projectDir, 'server/utils/sso.ts'))).rejects.toThrow()
+        const config = await readFile(path.join(projectDir, 'nuxt.config.ts'), 'utf8')
+        expect(config).toMatch(/oauth:\s*\{\s*linkByEmail: false/)
+        expect(config).not.toMatch(/issuer/)
     })
 })
