@@ -44,6 +44,12 @@ export const authentikFeature: Feature = {
                 description: 'Ordered group=role rules; the first group the user has decides the role, no match means no access.',
             },
             {
+                key: 'NUXT_SSO_LINK_BY_EMAIL',
+                value: 'false',
+                group: 'Authentik SSO',
+                description: 'Link a first SSO sign-in to an existing local account with the same email. Only when users cannot change their email in Authentik.',
+            },
+            {
                 key: 'NUXT_PUBLIC_SSO_ENABLED',
                 value: 'false',
                 group: 'Authentik SSO',
@@ -68,7 +74,8 @@ export const authentikFeature: Feature = {
                     '',
                     'Behaviour:',
                     '- Roles come from `NUXT_SSO_ROLE_MAP` at every sign-in and every re-check (`NUXT_SSO_REVALIDATE_MINUTES`, default 15) through the refresh token. A user without a mapped group is refused or signed out.',
-                    '- The first sign-in links to the account with the same verified email, or creates a passwordless one. A linked account is SSO-only: its password is cleared, its other sessions end, and password login answers `SSO_REQUIRED`.',
+                    '- The first sign-in creates a passwordless account. If a local account with the same email exists, sign-in is refused (`account_conflict`) unless `NUXT_SSO_LINK_BY_EMAIL=true`; then it links to that account. Turn that on only if users cannot change their own email in Authentik (remove the email field from the user settings flow): Authentik\'s default email mapping always sends `email_verified: true`, so otherwise anyone can claim a local account.',
+                    '- A linked account is SSO-only: its password is cleared, its other sessions end, and password login is refused.',
                     '- Logging out in the app ends the Authentik session too (end-session endpoint, back to `NUXT_SSO_POST_LOGOUT_REDIRECT_URL`, default `/login`). Logging out in Authentik ends the app session through back-channel logout.',
                     '- The provider tokens are stored sealed with a key derived from `NUXT_SSO_CLIENT_SECRET`; rotating the secret signs SSO users out at their next re-check.',
                     '- The app\'s own two-factor step is skipped after SSO; enforce MFA in Authentik.',
@@ -119,6 +126,7 @@ async function configure(projectDir: string): Promise<void> {
                 scopes: 'openid email profile offline_access',
                 roleMap: '',
                 revalidateMinutes: 15,
+                    linkByEmail: false,
             },
         })
         c.mergeRuntimePublic({ sso: { enabled: false, label: '' } })

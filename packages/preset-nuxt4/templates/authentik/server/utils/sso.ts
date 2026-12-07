@@ -19,6 +19,7 @@ export interface SsoConfig {
     scopes: string
     roleMap: string
     revalidateMinutes: number
+    linkByEmail: boolean
 }
 
 interface Discovery {
@@ -56,7 +57,7 @@ const DISCOVERY_TTL_MS = 10 * 60_000
 
 /** The SSO settings from `NUXT_SSO_*`, or null when SSO is not configured. */
 export function ssoConfig(event?: H3Event): SsoConfig | null {
-    const c = useRuntimeConfig(event).sso as Partial<Record<keyof SsoConfig, string | number>> | undefined
+    const c = useRuntimeConfig(event).sso as Partial<Record<keyof SsoConfig, string | number | boolean>> | undefined
     const s = (v: unknown) => (typeof v === 'string' ? v : '')
     if (!s(c?.issuer) || !s(c?.clientId) || !s(c?.clientSecret) || !s(c?.redirectUrl)) return null
     const issuer = s(c!.issuer)
@@ -71,6 +72,7 @@ export function ssoConfig(event?: H3Event): SsoConfig | null {
         scopes: s(c!.scopes) || 'openid email profile offline_access',
         roleMap: s(c!.roleMap),
         revalidateMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 15,
+        linkByEmail: c!.linkByEmail === true || c!.linkByEmail === 'true',
     }
 }
 
@@ -199,7 +201,7 @@ export function ssoRoleFor(cfg: SsoConfig, groups: string[]): Role {
 }
 
 /**
- * Find the account for this identity: by (issuer, sub), else by email (linked on first SSO login), else a new
+ * Find the account for this identity: by (issuer, sub), else by email when `linkByEmail` is on, else a new
  * passwordless account. The role is re-synced from the provider on every login.
  */
 export async function upsertSsoUser(cfg: SsoConfig, claims: SsoClaims, role: Role) {
@@ -220,6 +222,8 @@ export async function upsertSsoUser(cfg: SsoConfig, claims: SsoClaims, role: Rol
                 .where(sql`lower(${users.email}) = ${claims.email}`)
                 .limit(1)
             if (byEmail) {
+                // Off by default: Authentik's default mappings mark every email verified and let users change it.
+                if (!cfg.linkByEmail) throw new SsoError('account_conflict')
                 const [other] = await tx
                     .select({ id: ssoIdentities.id })
                     .from(ssoIdentities)

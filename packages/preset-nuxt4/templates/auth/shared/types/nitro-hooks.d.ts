@@ -17,7 +17,7 @@ declare module 'nitropack/types' {
         }) => void | Promise<void>
 
         /**
-         * Fired before a password is checked. A listener throws to refuse password login for the account,
+         * Fired after a password checked out, before the session is made. A listener throws to refuse password login for the account,
          * e.g. one that signs in through an identity provider.
          */
         'auth:password-login': (ctx: {

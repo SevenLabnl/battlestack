@@ -154,6 +154,7 @@ Only the variables for features you enabled appear in your `.env`.
 | `NUXT_SSO_ISSUER`, `NUXT_SSO_CLIENT_ID`, `NUXT_SSO_CLIENT_SECRET` | From the Authentik provider (`nuxt4:authentik`). The issuer is `https://<authentik host>/application/o/<application slug>/`. |
 | `NUXT_SSO_REDIRECT_URL` | `<app url>/api/auth/sso/callback`, registered at the provider. |
 | `NUXT_SSO_ROLE_MAP` | Ordered `group=role` rules, comma separated. The first group the user has decides the role; no match means no access. |
+| `NUXT_SSO_LINK_BY_EMAIL` | Default `false`: a first SSO sign-in whose email matches an existing local account is refused. `true` links it; only safe when users cannot change their email in Authentik. |
 | `NUXT_PUBLIC_SSO_ENABLED`, `NUXT_PUBLIC_SSO_LABEL` | Show the sign-in button on `/login`, and its label. |
 | `NUXT_SSO_POST_LOGOUT_REDIRECT_URL`, `NUXT_SSO_REVALIDATE_MINUTES` | Optional. Where Authentik sends the browser after logout (default `<app url>/login`), and how often a session is re-checked (default 15). |
 

@@ -7,9 +7,10 @@
   flow with PKCE, takes the user's role from Authentik groups
   (`NUXT_SSO_ROLE_MAP`), re-checks access every 15 minutes, and logs out in
   both directions: logging out in the app ends the Authentik session, and
-  logging out in Authentik ends the app session. The first sign-in links to
-  the account with the same verified email; from then on that account signs
-  in through Authentik only. It is off by default. Add it with
+  logging out in Authentik ends the app session. A first sign-in whose email
+  matches an existing local account is refused unless
+  `NUXT_SSO_LINK_BY_EMAIL=true`; a linked account then signs in through
+  Authentik only. It is off by default. Add it with
   `battlestack add nuxt4:authentik`, run `battlestack db:generate`, fill in the
   `NUXT_SSO_*` variables and set `NUXT_PUBLIC_SSO_ENABLED=true`. A project has
   to `battlestack pull` first, because the feature needs the new login hooks.
