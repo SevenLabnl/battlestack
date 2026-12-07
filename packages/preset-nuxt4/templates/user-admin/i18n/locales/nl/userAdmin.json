@@ -60,7 +60,8 @@
             "makeUser": "Maak gebruiker",
             "roleChanged": "Rol gewijzigd",
             "roleChangeFailed": "Rol wijzigen mislukt",
-            "delete": "Verwijderen"
+            "delete": "Verwijderen",
+            "copyFailed": "Kopiëren mislukt"
         },
         "filters": {
             "role": "Rol",

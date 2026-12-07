@@ -60,6 +60,7 @@
                     :status="chatStatus"
                     :label="t('chat.send')"
                     size="lg"
+                    @stop="stop"
                 />
             </UChatPrompt>
         </div>
@@ -70,7 +71,7 @@
 defineOptions({ name: 'ChatPanel' })
 
 const { t } = useI18n()
-const { messages, input, handleSubmit, status, error } = useChatAgent()
+const { messages, input, handleSubmit, status, error, stop } = useChatAgent()
 const inputRef = useTemplateRef<{ textareaRef?: HTMLTextAreaElement | null }>('inputRef')
 
 // UChatMessages expects AI SDK message parts; the empty assistant placeholder is left out so the
@@ -86,7 +87,10 @@ const assistantActions = computed(() => [{
     icon: 'i-lucide-copy',
     onClick: (_e: MouseEvent, message: { parts: { type: string, text?: string }[] }) => {
         const text = message.parts.map((p) => p.text ?? '').join('')
-        navigator.clipboard.writeText(text).then(() => toast.add({ title: t('chat.copied'), color: 'success' }))
+        navigator.clipboard.writeText(text).then(
+            () => toast.add({ title: t('chat.copied'), color: 'success' }),
+            () => toast.add({ title: t('chat.copyFailed'), color: 'error' }),
+        )
     },
 }])
 

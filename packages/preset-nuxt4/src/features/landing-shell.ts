@@ -56,7 +56,7 @@ async function suggestHeaderActions(ctx: RunContext, fromVersion: string | undef
     updateLedger(ctx).suggestions.push(
         'To let a page add an action to the app header with `<Teleport to="#header-actions" defer>`, add '
         + '`<div id="header-actions" class="contents" />` inside `<UHeader>` in `app/layouts/default.vue`, and '
-        + '`:ui="{ center: \'flex\' }"` on `<UHeader>` so it shows on mobile (give the `UNavigationMenu` there `class="hidden lg:flex"`). '
+        + '`:ui="{ center: \'flex\' }"` on `<UHeader>` so it shows on mobile (a `UNavigationMenu` in that same default slot then needs `class="hidden lg:flex"`). '
         + 'Pull leaves the layout alone because it is yours.',
     )
 }
@@ -99,7 +99,7 @@ async function applyVariants(ctx: RunContext, featureId: string): Promise<void> 
 
     await writeFile(file, content, 'utf8')
     const hash = await hashFile(file)
-    recordFile(ctx, featureId, rel, hash)
+    recordFile(ctx, featureId, path.join(rel), hash)
     // `nuxt4:nuxt-ui` ships (and records) its own `default.vue` that this feature's
     // template just overwrote; the patch above changes the bytes again, so every
     // tracking feature's baseline has to move with them.

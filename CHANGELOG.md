@@ -64,6 +64,10 @@
   email, change role, delete). `GET /api/users` takes `role`, `created`,
   `sort` and `order`. The users and prompts pages keep their titles outside
   the card, like the other pages.
+- On Windows, `battlestack pull` no longer deletes `app/layouts/default.vue`
+  when `nuxt4:landing-shell` updates. The layout patch recorded the file under
+  a `/` path next to the `\` one the template writes, and the update then took
+  the `/` entry for a file that is no longer shipped.
 - Existing projects get the new templates via `battlestack pull`, which
   stages the new version under `.battlestack/pull/` for any file you have
   changed instead of overwriting it.

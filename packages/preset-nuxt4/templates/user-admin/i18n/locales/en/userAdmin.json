@@ -60,7 +60,8 @@
             "makeUser": "Make user",
             "roleChanged": "Role changed",
             "roleChangeFailed": "Changing role failed",
-            "delete": "Delete"
+            "delete": "Delete",
+            "copyFailed": "Copy failed"
         },
         "filters": {
             "role": "Role",

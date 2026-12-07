@@ -56,8 +56,11 @@
                 :ui="{ body: 'items-center' }"
                 @submit="onSubmit"
             >
+                <!-- `ready`, not `chatStatus`: the WebSocket transport cannot cancel a reply, so no Stop button. -->
                 <UChatPromptSubmit
-                    :status="chatStatus"
+                    status="ready"
+                    :loading="chatStatus !== 'ready'"
+                    :disabled="chatStatus !== 'ready'"
                     :label="t('chat.send')"
                     size="lg"
                 />
@@ -86,7 +89,10 @@ const assistantActions = computed(() => [{
     icon: 'i-lucide-copy',
     onClick: (_e: MouseEvent, message: { parts: { type: string, text?: string }[] }) => {
         const text = message.parts.map((p) => p.text ?? '').join('')
-        navigator.clipboard.writeText(text).then(() => toast.add({ title: t('chat.copied'), color: 'success' }))
+        navigator.clipboard.writeText(text).then(
+            () => toast.add({ title: t('chat.copied'), color: 'success' }),
+            () => toast.add({ title: t('chat.copyFailed'), color: 'error' }),
+        )
     },
 }])
 

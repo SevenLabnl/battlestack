@@ -156,10 +156,14 @@ async function onSignOut() {
     await logout()
 }
 
-const accountLinks = computed<NavigationMenuItem[]>(() => [
-    { label: t('shell.profile'), to: '/dashboard/profile', icon: 'i-lucide-user' },
-    { label: t('shell.security'), to: '/dashboard/security', icon: 'i-lucide-shield' },
-])
+const accountLinks = computed<NavigationMenuItem[]>(() =>
+    session.loggedIn.value
+        ? [
+                { label: t('shell.profile'), to: '/dashboard/profile', icon: 'i-lucide-user' },
+                { label: t('shell.security'), to: '/dashboard/security', icon: 'i-lucide-shield' },
+            ]
+        : [],
+)
 
 const avatarMenu = computed(() => [
     accountLinks.value.map(({ label, to, icon }) => ({ label, to, icon })),

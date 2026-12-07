@@ -24,8 +24,17 @@ interface UserList {
 }
 
 const { t } = useI18n()
+const toast = useToast()
 const PAGE_SIZE = 10
 const search = ref('')
+// The query follows the search field 300ms after the last keystroke, not on every one.
+const searchQuery = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (value) => {
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => (searchQuery.value = value), 300)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
 // 1-based, matching UPagination.
 const page = ref(1)
 // Sorted by the API, not by the table: the table only holds one page of rows.
@@ -39,7 +48,7 @@ const { data, status, refresh } = await useAsyncData<UserList>(
     () =>
         $fetch<UserList>('/api/users', {
             query: {
-                search: search.value || undefined,
+                search: searchQuery.value || undefined,
                 limit: PAGE_SIZE,
                 offset: (page.value - 1) * PAGE_SIZE,
                 sort: sorting.value[0]?.id,
@@ -49,9 +58,10 @@ const { data, status, refresh } = await useAsyncData<UserList>(
             },
             headers,
         }),
-    { watch: [search, page, sorting, roleFilter, createdFilter] },
+    { watch: [searchQuery, page, sorting, roleFilter, createdFilter] },
 )
-watch([search, sorting, roleFilter, createdFilter], () => (page.value = 1))
+// `sync`: the page resets in the same tick as the filter, so the list refetches once, not twice.
+watch([searchQuery, sorting, roleFilter, createdFilter], () => (page.value = 1), { flush: 'sync' })
 
 function filterChip<T extends string>(name: string, current: Ref<T | undefined>, options: { label: string, value: T }[]) {
     return {
@@ -143,8 +153,12 @@ function rowActions(row: UserRow) {
 }
 
 async function copyEmail(email: string) {
-    await navigator.clipboard.writeText(email)
-    toast.add({ title: t('userAdmin.actions.emailCopied'), color: 'success' })
+    try {
+        await navigator.clipboard.writeText(email)
+        toast.add({ title: t('userAdmin.actions.emailCopied'), color: 'success' })
+    } catch {
+        toast.add({ title: t('userAdmin.actions.copyFailed'), color: 'error' })
+    }
 }
 
 async function setRole(row: UserRow, role: UserRow['role']) {
@@ -184,7 +198,6 @@ const roleItems = computed(() => [
     { label: t('userAdmin.roles.admin'), value: 'admin' },
 ])
 
-const toast = useToast()
 const showCreate = ref(false)
 const newUser = reactive({ email: '', password: '', name: '', role: 'user' as 'admin' | 'user' })
 const createError = ref('')
@@ -294,7 +307,7 @@ async function createUser() {
                 </template>
                 <template #role-cell="{ row }">
                     <UBadge :color="row.original.role === 'admin' ? 'primary' : 'neutral'">
-                        {{ row.original.role }}
+                        {{ t(`userAdmin.roles.${row.original.role}`) }}
                     </UBadge>
                 </template>
                 <template #createdAt-cell="{ row }">

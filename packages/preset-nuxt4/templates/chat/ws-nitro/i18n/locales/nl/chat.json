@@ -12,6 +12,7 @@
             "summary": "Vat een tekst samen"
         },
         "copy": "Kopiëren",
-        "copied": "Antwoord gekopieerd"
+        "copied": "Antwoord gekopieerd",
+        "copyFailed": "Kopiëren mislukt"
     }
 }

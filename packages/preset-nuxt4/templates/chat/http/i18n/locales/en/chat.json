@@ -12,6 +12,7 @@
             "summary": "Summarize a text"
         },
         "copy": "Copy",
-        "copied": "Answer copied"
+        "copied": "Answer copied",
+        "copyFailed": "Copy failed"
     }
 }
