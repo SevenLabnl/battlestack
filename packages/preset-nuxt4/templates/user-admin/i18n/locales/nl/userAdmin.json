@@ -49,6 +49,27 @@
             "deleteFailed": "Verwijderen mislukt",
             "deleteConfirmAction": "Verwijderen",
             "cancel": "Annuleren"
+        },
+        "actions": {
+            "label": "Acties voor {email}",
+            "header": "Acties",
+            "edit": "Bewerken",
+            "copyEmail": "E-mail kopiëren",
+            "emailCopied": "E-mailadres gekopieerd",
+            "makeAdmin": "Maak beheerder",
+            "makeUser": "Maak gebruiker",
+            "roleChanged": "Rol gewijzigd",
+            "roleChangeFailed": "Rol wijzigen mislukt",
+            "delete": "Verwijderen"
+        },
+        "filters": {
+            "role": "Rol",
+            "created": "Aangemaakt",
+            "today": "Vandaag",
+            "last7Days": "Afgelopen 7 dagen",
+            "last30Days": "Afgelopen 30 dagen",
+            "value": "{name}: {value}",
+            "clear": "Filter {name} wissen"
         }
     }
 }

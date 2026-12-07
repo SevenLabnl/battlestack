@@ -15,6 +15,9 @@
         "security": "Beveiliging",
         "signOut": "Uitloggen",
         "accountMenu": "Accountmenu",
-        "dashboard": "Dashboard"
+        "dashboard": "Dashboard",
+        "search": "Zoeken…",
+        "searchPlaceholder": "Zoek een pagina…",
+        "goTo": "Ga naar"
     }
 }

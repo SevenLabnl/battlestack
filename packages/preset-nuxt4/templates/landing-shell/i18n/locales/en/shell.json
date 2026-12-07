@@ -15,6 +15,9 @@
         "security": "Security",
         "signOut": "Sign out",
         "accountMenu": "Account menu",
-        "dashboard": "Dashboard"
+        "dashboard": "Dashboard",
+        "search": "Search…",
+        "searchPlaceholder": "Search for a page…",
+        "goTo": "Go to"
     }
 }

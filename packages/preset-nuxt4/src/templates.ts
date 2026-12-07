@@ -3,14 +3,9 @@ import type { BattlestackPluginContext } from '@battlestack/core'
 /**
  * No template hardcodes a private deploy feature. A private plugin adds one via `extendTemplate`.
  *
- * `nuxt4:battlestack-theme` is optional and default-OFF in all three templates.
- * `@battlestack/theme` is not on a registry yet and this preset is published, so any
- * path that pulls the dependency in by default (required *or* default-on) makes
- * `battlestack create` fail at install time for everyone accepting the defaults.
- * Opting in is a deliberate act by someone who can point the dependency at a local
- * checkout. The package is publishable as of 1.2.0 and its first publish is manual;
- * flip to required once it is on npm: it is the house standard, so required is the
- * right default then. The only reason it is not is distribution, not design.
+ * `nuxt4:battlestack-theme` is default-on in the two app templates: it is the house style,
+ * and `@battlestack/theme` is on npm. It stays optional so a client project can opt out;
+ * `nuxt4-minimal` keeps it off, being bare Nuxt UI.
  */
 export function registerNuxtTemplates(battlestack: BattlestackPluginContext): void {
     battlestack.addTemplate({
@@ -64,6 +59,7 @@ export function registerNuxtTemplates(battlestack: BattlestackPluginContext): vo
             'shared:playwright',
         ],
         defaultEnabledOptional: [
+            'nuxt4:battlestack-theme',
             'nuxt4:pwa',
             'shared:ci',
             'nuxt4:audit-log',
@@ -130,6 +126,7 @@ export function registerNuxtTemplates(battlestack: BattlestackPluginContext): vo
             'shared:playwright',
         ],
         defaultEnabledOptional: [
+            'nuxt4:battlestack-theme',
             'nuxt4:pwa',
             'shared:ci',
             'nuxt4:audit-log',

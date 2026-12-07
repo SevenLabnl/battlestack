@@ -99,140 +99,139 @@ async function destroy() {
 </script>
 
 <template>
-    <UCard>
-        <template #header>
-            <div class="flex items-center justify-between">
-                <h1 class="text-lg font-medium">
-                    {{ t('userAdmin.edit.title') }}
-                </h1>
-                <UButton
-                    variant="ghost"
-                    icon="i-lucide-arrow-left"
-                    to="/dashboard/users"
-                >
-                    {{
-                        t('userAdmin.edit.back')
-                    }}
-                </UButton>
-            </div>
-        </template>
-
-        <UForm
-            v-if="user"
-            :state="form"
-            :schema="editSchema"
-            novalidate
-            class="space-y-3"
-            @submit="save"
-        >
-            <UFormField
-                :label="t('userAdmin.create.email')"
-                name="email"
-                :help="t('auth.signup.emailHint')"
-                eager-validation
-                required
+    <div class="space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h1 class="text-2xl font-bold tracking-tight">
+                {{ t('userAdmin.edit.title') }}
+            </h1>
+            <UButton
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-arrow-left"
+                to="/dashboard/users"
             >
-                <UInput
-                    v-model="form.email"
-                    type="email"
-                    autocomplete="email"
+                {{ t('userAdmin.edit.back') }}
+            </UButton>
+        </div>
+
+        <UCard>
+            <UForm
+                v-if="user"
+                :state="form"
+                :schema="editSchema"
+                novalidate
+                class="space-y-3"
+                @submit="save"
+            >
+                <UFormField
+                    :label="t('userAdmin.create.email')"
+                    name="email"
+                    :help="t('auth.signup.emailHint')"
+                    eager-validation
                     required
-                    class="w-full"
-                />
-            </UFormField>
-            <UFormField
-                :label="t('userAdmin.create.name')"
-                name="name"
-                eager-validation
-            >
-                <UInput
-                    v-model="form.name"
-                    class="w-full"
-                />
-            </UFormField>
-            <UFormField
-                :label="t('userAdmin.edit.passwordPlaceholder')"
-                name="password"
-                :help="t('auth.signup.passwordHint', { min: PASSWORD_MIN_LENGTH })"
-                eager-validation
-            >
-                <UInput
-                    v-model="form.password"
-                    type="password"
-                    autocomplete="new-password"
-                    class="w-full"
-                />
-            </UFormField>
-            <UFormField :label="t('userAdmin.create.role')">
-                <USelect
-                    v-model="form.role"
-                    :items="roleItems"
-                />
-            </UFormField>
-            <p
-                v-if="formError"
-                role="alert"
-                class="text-sm text-error"
-            >
-                {{ formError }}
-            </p>
-            <div class="flex gap-2 justify-between">
-                <UButton
-                    v-if="!isSelf"
-                    color="error"
-                    variant="ghost"
-                    icon="i-lucide-trash-2"
-                    @click="showDelete = true"
                 >
-                    {{ t('userAdmin.edit.delete') }}
-                </UButton>
-                <span v-else />
-                <UButton
-                    type="submit"
-                    color="primary"
-                    loading-auto
+                    <UInput
+                        v-model="form.email"
+                        type="email"
+                        autocomplete="email"
+                        required
+                        class="w-full"
+                    />
+                </UFormField>
+                <UFormField
+                    :label="t('userAdmin.create.name')"
+                    name="name"
+                    eager-validation
                 >
-                    {{ t('userAdmin.edit.save') }}
-                </UButton>
-            </div>
-        </UForm>
-
-        <UModal v-model:open="showDelete">
-            <template #content>
-                <UCard>
-                    <template #header>
-                        {{ t('userAdmin.edit.deleteTitle') }}
-                    </template>
-                    <i18n-t
-                        keypath="userAdmin.edit.deleteConfirm"
-                        tag="p"
+                    <UInput
+                        v-model="form.name"
+                        class="w-full"
+                    />
+                </UFormField>
+                <UFormField
+                    :label="t('userAdmin.edit.passwordPlaceholder')"
+                    name="password"
+                    :help="t('auth.signup.passwordHint', { min: PASSWORD_MIN_LENGTH })"
+                    eager-validation
+                >
+                    <UInput
+                        v-model="form.password"
+                        type="password"
+                        autocomplete="new-password"
+                        class="w-full"
+                    />
+                </UFormField>
+                <UFormField :label="t('userAdmin.create.role')">
+                    <USelect
+                        v-model="form.role"
+                        :items="roleItems"
+                    />
+                </UFormField>
+                <p
+                    v-if="formError"
+                    role="alert"
+                    class="text-sm text-error"
+                >
+                    {{ formError }}
+                </p>
+                <div class="flex gap-2 justify-between">
+                    <UButton
+                        v-if="!isSelf"
+                        color="error"
+                        variant="ghost"
+                        icon="i-lucide-trash-2"
+                        @click="showDelete = true"
                     >
-                        <template #email>
-                            <b>{{ user?.email }}</b>
+                        {{ t('userAdmin.edit.delete') }}
+                    </UButton>
+                    <span v-else />
+                    <UButton
+                        type="submit"
+                        color="primary"
+                        loading-auto
+                    >
+                        {{ t('userAdmin.edit.save') }}
+                    </UButton>
+                </div>
+            </UForm>
+
+            <UModal v-model:open="showDelete">
+                <template #content>
+                    <UCard>
+                        <template #header>
+                            {{ t('userAdmin.edit.deleteTitle') }}
                         </template>
-                    </i18n-t>
-                    <div class="mt-4 flex gap-2 justify-end">
-                        <UButton
-                            color="neutral"
-                            variant="ghost"
-                            @click="showDelete = false"
+                        <i18n-t
+                            keypath="userAdmin.edit.deleteConfirm"
+                            tag="p"
                         >
-                            {{
-                                t('userAdmin.edit.cancel')
-                            }}
-                        </UButton>
-                        <UButton
-                            color="error"
-                            loading-auto
-                            @click="destroy"
-                        >
-                            {{
-                                t('userAdmin.edit.deleteConfirmAction')
-                            }}
-                        </UButton>
-                    </div>
-                </UCard>
-            </template>
-        </UModal>
-    </UCard>
+                            <template #email>
+                                <b>{{ user?.email }}</b>
+                            </template>
+                        </i18n-t>
+                        <div class="mt-4 flex gap-2 justify-end">
+                            <UButton
+                                color="neutral"
+                                variant="ghost"
+                                @click="showDelete = false"
+                            >
+                                {{
+                                    t('userAdmin.edit.cancel')
+                                }}
+                            </UButton>
+                            <UButton
+                                color="error"
+                                loading-auto
+                                @click="destroy"
+                            >
+                                {{
+                                    t('userAdmin.edit.deleteConfirmAction')
+                                }}
+                            </UButton>
+                        </div>
+                    </UCard>
+                </template>
+            </UModal>
+        </UCard>
+    </div>
 </template>

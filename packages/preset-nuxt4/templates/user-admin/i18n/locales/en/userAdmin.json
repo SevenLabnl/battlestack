@@ -49,6 +49,27 @@
             "deleteFailed": "Delete failed",
             "deleteConfirmAction": "Delete",
             "cancel": "Cancel"
+        },
+        "actions": {
+            "label": "Actions for {email}",
+            "header": "Actions",
+            "edit": "Edit",
+            "copyEmail": "Copy email",
+            "emailCopied": "Email address copied",
+            "makeAdmin": "Make admin",
+            "makeUser": "Make user",
+            "roleChanged": "Role changed",
+            "roleChangeFailed": "Changing role failed",
+            "delete": "Delete"
+        },
+        "filters": {
+            "role": "Role",
+            "created": "Created",
+            "today": "Today",
+            "last7Days": "Last 7 days",
+            "last30Days": "Last 30 days",
+            "value": "{name}: {value}",
+            "clear": "Clear {name} filter"
         }
     }
 }

@@ -1,26 +1,27 @@
 <template>
-    <div class="min-h-screen flex flex-col">
+    <div class="min-h-screen flex flex-col bg-muted">
         <!-- Column layout: the footer sits at the bottom of a short page instead of under the fold of a long one.
              The comment lives inside the root element on purpose: `vue/no-multiple-template-root` counts one at
              the template root as a second root node. -->
         <!-- The centre slot shows at every width, so page actions teleported into #header-actions stay visible on mobile. -->
-        <UHeader :ui="{ center: 'flex' }">
+        <UHeader :ui="{ root: 'bg-default', left: 'gap-6', center: 'flex' }">
             <template #left>
                 <!-- `/`, not `/dashboard`: this feature emits `app/pages/index.vue`, so `/` always exists while `/dashboard` only exists
                      when `nuxt4:dashboard-shell` is installed; also avoids the brand and first nav item pointing at the same destination. -->
-                <UButton
-                    variant="ghost"
+                <NuxtLink
                     to="/"
-                    class="font-bold text-lg"
+                    class="flex shrink-0 items-center text-base text-highlighted"
                 >
-                    {{ appName }}
-                </UButton>
+                    <AppLogo />
+                </NuxtLink>
+
+                <UNavigationMenu
+                    :items="menuNav"
+                    content-orientation="vertical"
+                    class="hidden lg:flex"
+                />
             </template>
 
-            <UNavigationMenu
-                :items="nav"
-                class="hidden lg:flex"
-            />
             <!-- A page adds actions here with `<Teleport to="#header-actions" defer>`, rendered client-side only. -->
             <div
                 id="header-actions"
@@ -28,6 +29,22 @@
             />
 
             <template #right>
+                <UButton
+                    icon="i-lucide-search"
+                    color="neutral"
+                    variant="outline"
+                    :aria-label="t('shell.search')"
+                    class="lg:w-60"
+                    @click="searchOpen = true"
+                >
+                    <span class="hidden lg:inline text-dimmed font-normal">{{ t('shell.search') }}</span>
+                    <template #trailing>
+                        <span class="hidden lg:flex items-center gap-0.5 ms-auto">
+                            <UKbd value="meta" />
+                            <UKbd value="K" />
+                        </span>
+                    </template>
+                </UButton>
                 <!-- `v-if`: an empty `topbar` still renders a real <nav>, so `#right`'s
                      `gap-1.5` gap gets spent on an element that draws nothing. -->
                 <UNavigationMenu
@@ -42,7 +59,7 @@
                     <button
                         type="button"
                         :aria-label="t('shell.accountMenu')"
-                        class="flex items-center justify-center w-9 h-9 rounded-full bg-primary-500 text-white text-sm font-semibold overflow-hidden focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+                        class="flex items-center justify-center size-8 rounded-full bg-primary/10 text-primary text-xs font-semibold ring ring-primary/20 overflow-hidden focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                         <!-- Decorative: the button already carries the accessible name via `aria-label`. `users.name` is nullable, so binding
                              `:alt` to it could leave the control with an empty accessible name for exactly the users who uploaded an avatar. -->
@@ -52,7 +69,7 @@
                             alt=""
                             class="h-full w-full object-cover"
                         />
-                        <span v-else>{{ userInitial }}</span>
+                        <span v-else>{{ userInitials }}</span>
                     </button>
                 </UDropdownMenu>
                 <!-- /battlestack:auth -->
@@ -60,12 +77,28 @@
 
             <template #body>
                 <UNavigationMenu
-                    :items="nav"
+                    :items="menuNav"
                     orientation="vertical"
                     class="-mx-2.5"
                 />
             </template>
         </UHeader>
+
+        <UModal
+            v-model:open="searchOpen"
+            :title="t('shell.search')"
+            :description="t('shell.searchPlaceholder')"
+        >
+            <template #content>
+                <UCommandPalette
+                    :groups="searchGroups"
+                    :placeholder="t('shell.searchPlaceholder')"
+                    close
+                    class="h-80"
+                    @update:open="searchOpen = $event"
+                />
+            </template>
+        </UModal>
 
         <UMain class="flex-1 p-4 sm:p-6">
             <UContainer>
@@ -84,22 +117,20 @@
 </template>
 
 <script setup lang="ts">
+import type { CommandPaletteGroup, NavigationMenuItem } from '@nuxt/ui'
+
 const config = useAppConfig()
 const runtimeConfig = useRuntimeConfig()
 const { t } = useI18n()
 const topbar = computed(() => config.topbar ?? [])
-// Read from `runtimeConfig.public.appName`, not `useAppConfig()`: the scaffolder writes the project name to the former
-// (`features/nuxt-ui.ts`); reading from `useAppConfig()` fell through to the literal fallback, showing "App" in the header.
-const appName = computed(
-    () => (runtimeConfig.public.appName as string | undefined) || 'App',
-)
 
 // battlestack:auth
 const session = useUserSession()
 const showAvatar = computed(() => !!session.loggedIn.value)
-const userInitial = computed(() => {
-    const name = session.user.value?.name ?? session.user.value?.email ?? '?'
-    return String(name).charAt(0).toUpperCase()
+const userInitials = computed(() => {
+    const name = String(session.user.value?.name || session.user.value?.email || '?')
+    const words = name.split(/[\s@.]+/).filter(Boolean)
+    return ((words[0]?.charAt(0) ?? '') + (words.length > 1 ? (words.at(-1)?.charAt(0) ?? '') : '')).toUpperCase() || '?'
 })
 
 // Shared with `dashboard/profile.vue` via the `battlestack-avatar-url` useState key; upload/delete writes it, we read it here.
@@ -125,11 +156,13 @@ async function onSignOut() {
     await logout()
 }
 
+const accountLinks = computed<NavigationMenuItem[]>(() => [
+    { label: t('shell.profile'), to: '/dashboard/profile', icon: 'i-lucide-user' },
+    { label: t('shell.security'), to: '/dashboard/security', icon: 'i-lucide-shield' },
+])
+
 const avatarMenu = computed(() => [
-    [
-        { label: t('shell.profile'), to: '/dashboard/profile', icon: 'i-lucide-user' },
-        { label: t('shell.security'), to: '/dashboard/security', icon: 'i-lucide-shield' },
-    ],
+    accountLinks.value.map(({ label, to, icon }) => ({ label, to, icon })),
     [
         { label: t('shell.signOut'), onSelect: onSignOut, icon: 'i-lucide-log-out' },
     ],
@@ -213,5 +246,40 @@ const nav = computed(() => {
             children,
         },
     ]
+})
+
+// Descriptions only feed the search; in the dropdown they wrap under every label.
+const menuNav = computed(() =>
+    nav.value.map((item) =>
+        Array.isArray(item.children)
+            ? { ...item, children: (item.children as NavigationMenuItem[]).map(({ description: _description, ...child }) => child) }
+            : item,
+    ),
+)
+
+const searchOpen = ref(false)
+defineShortcuts({
+    meta_k: () => {
+        searchOpen.value = !searchOpen.value
+    },
+})
+
+const searchGroups = computed<CommandPaletteGroup[]>(() => {
+    const links = nav.value.flatMap((item) =>
+        Array.isArray(item.children) ? (item.children as NavigationMenuItem[]) : [item as NavigationMenuItem],
+    )
+    return [{
+        id: 'links',
+        label: t('shell.goTo'),
+        items: [...links, ...accountLinks.value].map(({ label, to, icon, description }) => ({
+            label,
+            to,
+            icon,
+            suffix: description,
+            onSelect: () => {
+                searchOpen.value = false
+            },
+        })),
+    }]
 })
 </script>

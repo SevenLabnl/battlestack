@@ -69,15 +69,15 @@ async function reset(p: PromptRow) {
 </script>
 
 <template>
-    <UCard>
-        <template #header>
-            <h1 class="text-lg font-medium">
+    <div class="space-y-6">
+        <div>
+            <h1 class="text-2xl font-bold tracking-tight">
                 {{ t('prompts.title') }}
             </h1>
-            <p class="text-sm text-muted">
+            <p class="mt-1 text-muted">
                 {{ t('prompts.subtitle') }}
             </p>
-        </template>
+        </div>
 
         <div v-if="pending">
             {{ t('prompts.loading') }}
@@ -89,7 +89,6 @@ async function reset(p: PromptRow) {
             <UCard
                 v-for="p in data?.rows ?? []"
                 :key="p.id"
-                variant="subtle"
             >
                 <template #header>
                     <div class="flex items-center justify-between">
@@ -144,7 +143,7 @@ async function reset(p: PromptRow) {
 
                 <p
                     v-if="errors[p.id]"
-                    class="mt-2 text-sm text-red-600"
+                    class="mt-2 text-sm text-error"
                 >
                     {{ errors[p.id] }}
                 </p>
@@ -171,5 +170,5 @@ async function reset(p: PromptRow) {
                 </template>
             </UCard>
         </div>
-    </UCard>
+    </div>
 </template>

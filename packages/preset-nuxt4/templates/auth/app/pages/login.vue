@@ -1,8 +1,16 @@
 <template>
     <div class="space-y-6">
-        <h1 class="text-xl font-semibold">
-            {{ step === 'mfa' ? t('auth.login.mfaTitle') : t('auth.login.title') }}
-        </h1>
+        <div class="space-y-1">
+            <h1 class="text-2xl font-semibold text-highlighted">
+                {{ step === 'mfa' ? t('auth.login.mfaTitle') : t('auth.login.title') }}
+            </h1>
+            <p
+                v-if="step === 'credentials'"
+                class="text-sm text-muted"
+            >
+                {{ t('auth.login.description') }}
+            </p>
+        </div>
 
         <p
             v-if="signInError && step === 'credentials'"
@@ -40,6 +48,7 @@
             <UFormField
                 :label="t('auth.login.email')"
                 name="email"
+                required
             >
                 <!-- data-allow-mismatch: password managers (LastPass, 1Password, etc.) inject sibling DOM into credential
                          inputs after SSR lands and before hydration, which otherwise prints cascading mismatch warnings. -->
@@ -48,6 +57,8 @@
                         v-model="state.email"
                         type="email"
                         autocomplete="email"
+                        :placeholder="t('auth.login.emailPlaceholder')"
+                        size="lg"
                         class="w-full"
                     />
                 </div>
@@ -55,12 +66,14 @@
             <UFormField
                 :label="t('auth.login.password')"
                 name="password"
+                required
             >
                 <div data-allow-mismatch>
                     <UInput
                         v-model="state.password"
                         :type="showPassword ? 'text' : 'password'"
                         autocomplete="current-password"
+                        size="lg"
                         class="w-full"
                     >
                         <template #trailing>
@@ -80,9 +93,21 @@
                     </UInput>
                 </div>
             </UFormField>
+            <div
+                v-if="recoveryEnabled"
+                class="flex justify-end"
+            >
+                <ULink
+                    to="/forgot-password"
+                    class="text-sm font-medium text-primary"
+                >
+                    {{ t('auth.login.forgotPassword') }}
+                </ULink>
+            </div>
             <UButton
                 type="submit"
                 :loading="loading"
+                size="lg"
                 block
             >
                 {{ t('auth.login.submit') }}
@@ -112,15 +137,15 @@
 
             <div
                 v-if="passkeysEnabled || anyOauthEnabled"
-                class="space-y-2 pt-2"
+                class="space-y-4 pt-2"
             >
-                <div class="flex items-center gap-3 text-xs text-muted">
-                    <div class="h-px flex-1 bg-default" />
-                    <span>{{ t('auth.login.orSeparator') }}</span>
-                    <div class="h-px flex-1 bg-default" />
-                </div>
+                <USeparator
+                    :label="t('auth.login.orSeparator')"
+                    :ui="{ label: 'text-xs text-muted' }"
+                />
                 <UButton
                     v-if="passkeysEnabled"
+                    size="lg"
                     block
                     color="neutral"
                     variant="outline"
@@ -191,24 +216,23 @@
             </p>
         </UForm>
 
-        <div class="flex items-center justify-between gap-4">
-            <NuxtLink
-                v-if="registrationEnabled"
-                to="/signup"
-                class="text-sm text-muted hover:text-primary"
-            >
-                {{ t('auth.login.noAccount') }} {{ t('auth.login.signup') }}
-            </NuxtLink>
-            <span v-else />
-
-            <NuxtLink
-                v-if="recoveryEnabled"
-                to="/forgot-password"
-                class="text-sm text-muted hover:text-primary"
-            >
-                {{ t('auth.login.forgotPassword') }}
-            </NuxtLink>
-        </div>
+        <p
+            v-if="step === 'credentials'"
+            class="text-xs text-muted"
+        >
+            <template v-if="registrationEnabled">
+                {{ t('auth.login.noAccount') }}
+                <ULink
+                    to="/signup"
+                    class="font-medium text-primary"
+                >
+                    {{ t('auth.login.signup') }}
+                </ULink>
+            </template>
+            <template v-else>
+                {{ t('auth.login.inviteOnly') }}
+            </template>
+        </p>
     </div>
 </template>
 

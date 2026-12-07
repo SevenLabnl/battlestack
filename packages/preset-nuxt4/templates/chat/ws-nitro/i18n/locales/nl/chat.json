@@ -5,6 +5,13 @@
         "errorTitle": "Chat niet beschikbaar",
         "errorGeneric": "Er ging iets mis. Probeer het opnieuw.",
         "errorMissingKey": "NUXT_AI_GATEWAY_KEY ontbreekt in .env. Stel de sleutel in en herstart de dev-server.",
-        "errorMissingUrl": "NUXT_AI_GATEWAY_URL ontbreekt in .env. Stel de gateway-URL in en herstart de dev-server."
+        "errorMissingUrl": "NUXT_AI_GATEWAY_URL ontbreekt in .env. Stel de gateway-URL in en herstart de dev-server.",
+        "suggestions": {
+            "email": "Schrijf een nieuwe e-mail",
+            "haiku": "Schrijf een haiku",
+            "summary": "Vat een tekst samen"
+        },
+        "copy": "Kopiëren",
+        "copied": "Antwoord gekopieerd"
     }
 }
