@@ -2,20 +2,21 @@
 
 ## Unreleased
 
-- New opt-in feature `nuxt4:authentik`: sign-in through an Authentik instance
-  with OpenID Connect, next to password login. It uses the authorization code
-  flow with PKCE, takes the user's role from Authentik groups
+- `nuxt4:oauth` adds single sign-on through an OpenID Connect provider such as
+  Authentik, next to GitHub and Google. It uses the authorization code flow
+  with PKCE and nonce, takes the user's role from provider groups
   (`NUXT_SSO_ROLE_MAP`), re-checks access every 15 minutes, and logs out in
-  both directions: logging out in the app ends the Authentik session, and
-  logging out in Authentik ends the app session. A first sign-in whose email
-  matches an existing local account is refused unless
-  `NUXT_SSO_LINK_BY_EMAIL=true`; a linked account then signs in through
-  Authentik only. It is off by default. Add it with
-  `battlestack add nuxt4:authentik`, run `battlestack db:generate`, fill in the
-  `NUXT_SSO_*` variables and set `NUXT_PUBLIC_SSO_ENABLED=true`. A project has
-  to `battlestack pull` first, because the feature needs the new login hooks.
+  both directions. An account with an SSO identity signs in through SSO only.
+  The SSO part stays off until the `NUXT_SSO_*` variables are set and
+  `NUXT_PUBLIC_SSO_ENABLED=true`. Projects with `nuxt4:oauth` get new files
+  and tables on `battlestack pull`: run `battlestack db:generate` afterwards.
+- `nuxt4:oauth` no longer links a first GitHub or Google sign-in to an existing
+  local account with the same email; it shows `email_in_use` instead. Set
+  `NUXT_OAUTH_LINK_BY_EMAIL=true` for the old behaviour, but only when no
+  provider lets users set an email they do not own. Provider links are now
+  looked up per provider.
 - `nuxt4:auth` gains server hooks that other features can use:
-  `auth:password-login` can refuse a password login, `auth:session-create`
+  `auth:password-login` can refuse a password login after the password check, `auth:session-create`
   can refuse any new session (password, passkey, magic link, OAuth),
   `auth:logout` can send the browser elsewhere after logout, and
   `auth:session-live` lets the chat WebSocket apply the same session checks

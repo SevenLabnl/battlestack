@@ -1,9 +1,10 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { sendRedirect } from 'nuxt/server'
 import { db } from '#server/database/client'
 import { users, Role, type Role as RoleT } from '#server/database/schema/users'
 import { oauthAccounts } from '#server/database/schema/oauth-accounts'
 import { createDbSession } from '#server/utils/auth'
+import { oauthLinkByEmail } from '#server/utils/oauth-link'
 import { tryLogAudit } from '#server/utils/audit-bridge'
 
 export default defineOAuthGoogleEventHandler({
@@ -20,7 +21,7 @@ export default defineOAuthGoogleEventHandler({
         const [link] = await db
             .select()
             .from(oauthAccounts)
-            .where(eq(oauthAccounts.providerUserId, providerUserId))
+            .where(and(eq(oauthAccounts.provider, 'google'), eq(oauthAccounts.providerUserId, providerUserId)))
             .limit(1)
 
         let user
@@ -29,6 +30,7 @@ export default defineOAuthGoogleEventHandler({
         } else {
             const [existing] = await db.select().from(users).where(eq(users.email, email)).limit(1)
             if (existing) {
+                if (!oauthLinkByEmail()) return sendRedirect(event, '/login?sso_error=email_in_use')
                 user = existing
             } else {
                 ;[user] = await db
@@ -52,7 +54,7 @@ export default defineOAuthGoogleEventHandler({
             throw createError({ statusCode: 500, statusMessage: 'Failed to resolve user' })
         }
 
-        const sessionId = await createDbSession(user.id, event)
+        const sessionId = await createDbSession(user.id, event, { method: 'google' })
         await setUserSession(event, {
             user: {
                 id: user.id,

@@ -64,7 +64,7 @@ Optional, off by default:
 
 | Feature | Why it is off |
 | --- | --- |
-| `nuxt4:oauth` | Needs GitHub or Google OAuth apps registered before it does anything. |
+| `nuxt4:oauth` | Needs GitHub or Google OAuth apps, or an OpenID Connect provider, registered before it does anything. |
 | `nuxt4:chat` | Streaming chat is the point of `nuxt4-ai`, not of a general full-stack app. |
 | `nuxt4:redis` | Postgres alone is already correct for rate limiting. Redis is headroom, not a fix. |
 | `nuxt4:rag` | Meaningful only once you have documents to ingest. |

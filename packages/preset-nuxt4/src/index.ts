@@ -23,7 +23,6 @@ import { authRecoveryFeature } from './features/auth-recovery.js'
 import { auth2faFeature } from './features/auth-2fa.js'
 import { authPasskeysFeature } from './features/auth-passkeys.js'
 import { oauthFeature } from './features/oauth.js'
-import { authentikFeature } from './features/authentik.js'
 import { userAdminFeature } from './features/user-admin.js'
 import { auditLogFeature } from './features/audit-log.js'
 import { nuxtUiFeature } from './features/nuxt-ui.js'
@@ -80,7 +79,6 @@ export default defineBattlestackPlugin({
                 'nuxt4:auth-recovery',
                 'nuxt4:auth-2fa',
                 'nuxt4:oauth',
-                'nuxt4:authentik',
                 'nuxt4:dashboard-shell',
                 'nuxt4:mastra',
                 'nuxt4:chat',
@@ -134,7 +132,6 @@ export default defineBattlestackPlugin({
         battlestack.addFeature(auth2faFeature)
         battlestack.addFeature(authPasskeysFeature)
         battlestack.addFeature(oauthFeature)
-        battlestack.addFeature(authentikFeature)
         battlestack.addFeature(userAdminFeature)
         battlestack.addFeature(auditLogFeature)
         battlestack.addFeature(nuxtUiFeature)

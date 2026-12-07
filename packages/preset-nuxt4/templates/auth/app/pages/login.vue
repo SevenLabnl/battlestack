@@ -4,6 +4,13 @@
             {{ step === 'mfa' ? t('auth.login.mfaTitle') : t('auth.login.title') }}
         </h1>
 
+        <p
+            v-if="ssoError && step === 'credentials'"
+            class="text-sm text-error"
+        >
+            {{ ssoError }}
+        </p>
+
         <div
             v-if="ssoEnabled && step === 'credentials'"
             class="space-y-2"
@@ -16,12 +23,6 @@
             >
                 {{ t('auth.login.sso.button', { label: ssoLabel }) }}
             </UButton>
-            <p
-                v-if="ssoError"
-                class="text-sm text-error"
-            >
-                {{ ssoError }}
-            </p>
             <div class="flex items-center gap-3 pt-2 text-xs text-muted">
                 <div class="h-px flex-1 bg-default" />
                 <span>{{ t('auth.login.orSeparator') }}</span>
