@@ -42,7 +42,7 @@ import { isDatabaseSeeded, markDatabaseSeeded } from './database.js'
 /** Single-shot `nuxi init` with the union of every enabled feature's modules. */
 export const scaffoldFeature: Feature = {
     id: 'nuxt4:scaffold',
-    version: '1.3.0',
+    version: '1.3.1',
     label: 'Scaffold Nuxt project',
     frameworks: ['nuxt4'],
     stage: STAGE.SCAFFOLD,

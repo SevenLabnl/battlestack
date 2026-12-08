@@ -1,12 +1,10 @@
-import type { Composer } from 'vue-i18n'
-
 /**
  * Syncs the user's preferred locale (set via /api/auth/profile) into vue-i18n's active locale on every session change.
  * Plugins run outside a Vue setup scope, so `useI18n()` isn't available here; read the Composer via `nuxtApp.$i18n` instead.
  */
 export default defineNuxtPlugin((nuxtApp) => {
     const { user } = useUserSession()
-    const i18n = nuxtApp.$i18n as Composer
+    const i18n = nuxtApp.$i18n
 
     const apply = async (next: string | null | undefined): Promise<void> => {
         if (!next) return
