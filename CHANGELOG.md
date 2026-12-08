@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `@battlestack/theme` requires `@nuxt/kit` `^4.7.1`.
 - New opt-in feature `nuxt4:oidc`: single sign-on through an OpenID Connect
   provider such as Authentik, next to password login. It uses the
   authorization code flow with PKCE and nonce, takes the user's role from
