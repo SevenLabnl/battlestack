@@ -5,7 +5,7 @@ import { toPosixRel } from '@battlestack/core/manifest.js'
 import { type BattlestackRegistries } from '@battlestack/core/registry.js'
 import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
 import { type RunContext } from '@battlestack/core/types/run-context.js'
-import { formatProject } from '@battlestack/preset-nuxt4/features/install.js'
+import { formatProject } from '@battlestack/preset-nuxt4/utils/format-project.js'
 
 /** Runs `eslint --fix` over the project and re-records tracked files that were pristine before it. */
 export async function formatAndReconcile(

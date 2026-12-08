@@ -1,6 +1,6 @@
 import type { Ora } from 'ora'
 import * as ui from '@battlestack/tui/ui.js'
-import { dropRetiredFromProject } from '@battlestack/preset-nuxt4/features/install.js'
+import { dropRetiredFromProject } from '@battlestack/preset-nuxt4/utils/declared-deps.js'
 import { addArgs, installArgs } from '@battlestack/core/utils/package-manager.js'
 import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
 import { findProjectRoot } from '@battlestack/core/project-root.js'

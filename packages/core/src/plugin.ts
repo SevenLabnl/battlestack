@@ -2,7 +2,7 @@ import type { DeployTarget, TemplateExtension, BattlestackCommand } from './type
 import type { Feature } from './types/feature.js'
 import type { Framework } from './types/framework.js'
 import type { Template } from './types/template.js'
-import type { BattlestackRegistries } from './registry.js'
+import type { BattlestackRegistries, Registered } from './registry.js'
 
 export const BATTLESTACK_PLUGIN_API_VERSION = 1
 
@@ -187,148 +187,173 @@ function assertFeatureIdsCanonical<T>(
     }
 }
 
-/** Applies extensions, canonicalizes id fields per `IdRole`, seals. Unresolvable ids warn. */
-export function finalizeRegistries(
+function errorMessage(err: unknown): string {
+    return err instanceof Error ? err.message : String(err)
+}
+
+/** Resolves `id` to its fqid, or warns that it was dropped from the template and returns null. */
+function resolveFeatureOrWarn(
     registries: BattlestackRegistries,
-    extensions: PendingExtension[],
+    warnings: string[],
+    id: string,
+    requestedBy: string,
+    templateFqid: string,
+): string | null {
+    try {
+        return registries.features.get(id).fqid
+    } catch (err) {
+        warnings.push(
+            `${requestedBy}: feature "${id}" in template "${templateFqid}" dropped: ` + errorMessage(err),
+        )
+        return null
+    }
+}
+
+function canonicalizeFeatureIds(
+    registries: BattlestackRegistries,
+    warnings: string[],
+    ids: string[],
+    requestedBy: string,
+    templateFqid: string,
 ): string[] {
-    const warnings: string[] = []
-    const resolveFeature = (id: string, requestedBy: string, templateFqid: string): string | null => {
+    return [...new Set(
+        ids
+            .map((id) => resolveFeatureOrWarn(registries, warnings, id, requestedBy, templateFqid))
+            .filter((id): id is string => id !== null),
+    )]
+}
+
+/** Matches against the already-canonicalized `optionalFeatures`. A non-optional match warns. */
+function canonicalizeDefaultEnabled(
+    registries: BattlestackRegistries,
+    warnings: string[],
+    ids: string[],
+    canonicalOptional: string[],
+    template: { origin: { plugin: string }, fqid: string },
+): string[] {
+    const resolved: string[] = []
+    const seen = new Set<string>()
+    for (const id of ids) {
+        let fqid: string
+        try {
+            fqid = registries.features.get(id).fqid
+        } catch {
+            continue
+        }
+        if (seen.has(fqid)) continue
+        if (canonicalOptional.includes(fqid)) {
+            seen.add(fqid)
+            resolved.push(fqid)
+        } else {
+            warnings.push(
+                `${template.origin.plugin}: defaultEnabledOptional "${id}" in template "${template.fqid}" `
+                + `resolves to "${fqid}", which is not in this template's optionalFeatures, so dropped`,
+            )
+        }
+    }
+    return resolved
+}
+
+/** Unresolvable ids are kept as authored and not warned. Ambiguous ids warn. */
+function canonicalizeCatalog(
+    registries: BattlestackRegistries,
+    warnings: string[],
+    ids: string[],
+    owner: { origin: { plugin: string }, fqid: string },
+): string[] {
+    return [...new Set(ids.map((id) => {
         try {
             return registries.features.get(id).fqid
         } catch (err) {
-            warnings.push(
-                `${requestedBy}: feature "${id}" in template "${templateFqid}" dropped: `
-                + (err instanceof Error ? err.message : String(err)),
-            )
-            return null
-        }
-    }
-    const canonicalize = (ids: string[], requestedBy: string, templateFqid: string): string[] =>
-        [...new Set(
-            ids
-                .map((id) => resolveFeature(id, requestedBy, templateFqid))
-                .filter((id): id is string => id !== null),
-        )]
-
-    /** Matches against the already-canonicalized `optionalFeatures`. A non-optional match warns. */
-    const canonicalizeDefaultEnabled = (
-        ids: string[],
-        canonicalOptional: string[],
-        template: { origin: { plugin: string }, fqid: string },
-    ): string[] => {
-        const resolved: string[] = []
-        const seen = new Set<string>()
-        for (const id of ids) {
-            let fqid: string
-            try {
-                fqid = registries.features.get(id).fqid
-            } catch {
-                continue
-            }
-            if (seen.has(fqid)) continue
-            if (canonicalOptional.includes(fqid)) {
-                seen.add(fqid)
-                resolved.push(fqid)
-            } else {
+            if (registries.features.has(id)) {
                 warnings.push(
-                    `${template.origin.plugin}: defaultEnabledOptional "${id}" in template "${template.fqid}" `
-                    + `resolves to "${fqid}", which is not in this template's optionalFeatures, so dropped`,
+                    `${owner.origin.plugin}: feature "${id}" advertised by framework "${owner.fqid}" `
+                    + 'is ambiguous, left unqualified: ' + errorMessage(err),
                 )
             }
+            return id
         }
-        return resolved
-    }
+    }))]
+}
 
-    /** Unresolvable ids are kept as authored and not warned. Ambiguous ids warn. */
-    const canonicalizeCatalog = (
-        ids: string[],
-        owner: { origin: { plugin: string }, fqid: string },
-    ): string[] =>
-        [...new Set(ids.map((id) => {
-            try {
-                return registries.features.get(id).fqid
-            } catch (err) {
-                if (registries.features.has(id)) {
-                    warnings.push(
-                        `${owner.origin.plugin}: feature "${id}" advertised by framework "${owner.fqid}" `
-                        + 'is ambiguous, left unqualified: '
-                        + (err instanceof Error ? err.message : String(err)),
-                    )
-                }
-                return id
-            }
-        }))]
-
+function canonicalizeTemplateFeatureIds(registries: BattlestackRegistries, warnings: string[]): void {
     for (const template of registries.templates.all()) {
         for (const field of fieldsWithRole<Template>(TEMPLATE_ID_ROLES, 'featureIds')) {
             const ids = template[field]
-            if (ids) template[field] = canonicalize(ids, template.origin.plugin, template.fqid)
+            if (ids) template[field] = canonicalizeFeatureIds(registries, warnings, ids, template.origin.plugin, template.fqid)
         }
         for (const field of fieldsWithRole<Template>(TEMPLATE_ID_ROLES, 'featureIdsWithinOptional')) {
             const ids = template[field]
-            if (ids) template[field] = canonicalizeDefaultEnabled(ids, template.optionalFeatures, template)
+            if (ids) template[field] = canonicalizeDefaultEnabled(registries, warnings, ids, template.optionalFeatures, template)
         }
     }
+}
 
+function canonicalizeFrameworkCatalogs(registries: BattlestackRegistries, warnings: string[]): void {
     for (const framework of registries.frameworks.all()) {
         for (const field of fieldsWithRole<Framework>(FRAMEWORK_ID_ROLES, 'featureIdCatalog')) {
             const ids = framework[field]
-            if (ids) framework[field] = canonicalizeCatalog(ids, framework)
+            if (ids) framework[field] = canonicalizeCatalog(registries, warnings, ids, framework)
         }
     }
+}
 
-    for (const ext of extensions) {
-        let template
-        try {
-            template = registries.templates.get(ext.templateId)
-        } catch (err) {
-            warnings.push(
-                `${ext.requestedByPlugin} extends template "${ext.templateId}", skipped: `
-                + (err instanceof Error ? err.message : String(err)),
-            )
-            continue
-        }
-        // `add` gates on the framework's `supportedFeatures`, a catalog the extending
-        // plugin cannot edit: without this, an extension feature scaffolds fine but is
-        // refused by `battlestack add` on every existing project. The catalog loop above
-        // already canonicalized it, so appending resolved fqids keeps it in one spelling.
-        let catalog: string[] | undefined
-        try {
-            catalog = registries.frameworks.get(template.framework).supportedFeatures
-        } catch {
-            // No (unique) framework behind the template: surfaced elsewhere, nothing to advertise in.
-        }
-        const advertise = (fqid: string): void => {
+/** The framework's `supportedFeatures`, or undefined when no unique framework backs the template. */
+function frameworkCatalogFor(registries: BattlestackRegistries, template: Template): string[] | undefined {
+    try {
+        return registries.frameworks.get(template.framework).supportedFeatures
+    } catch {
+        // No (unique) framework behind the template: surfaced elsewhere, nothing to advertise in.
+        return undefined
+    }
+}
+
+function isListedInTemplate(template: Template, fqid: string): boolean {
+    return template.requiredFeatures.includes(fqid) || template.optionalFeatures.includes(fqid)
+}
+
+function placeRequired(template: Template, fqid: string): void {
+    if (!isListedInTemplate(template, fqid)) template.requiredFeatures.push(fqid)
+}
+
+function placeOptional(template: Template, fqid: string): void {
+    if (!isListedInTemplate(template, fqid)) template.optionalFeatures.push(fqid)
+}
+
+function placeDefaultEnabledOptional(template: Template, fqid: string): void {
+    if (template.requiredFeatures.includes(fqid)) return
+    if (!template.optionalFeatures.includes(fqid)) template.optionalFeatures.push(fqid)
+    template.defaultEnabledOptional ??= []
+    if (!template.defaultEnabledOptional.includes(fqid)) template.defaultEnabledOptional.push(fqid)
+}
+
+function applyExtension(registries: BattlestackRegistries, warnings: string[], ext: PendingExtension): void {
+    let template: Registered<Template>
+    try {
+        template = registries.templates.get(ext.templateId)
+    } catch (err) {
+        warnings.push(`${ext.requestedByPlugin} extends template "${ext.templateId}", skipped: ` + errorMessage(err))
+        return
+    }
+    // `add` gates on the framework's `supportedFeatures`, a catalog the extending
+    // plugin cannot edit: without this, an extension feature scaffolds fine but is
+    // refused by `battlestack add` on every existing project. The catalog pass
+    // already canonicalized it, so appending resolved fqids keeps it in one spelling.
+    const catalog = frameworkCatalogFor(registries, template)
+    const addAll = (featureIds: string[] | undefined, place: (template: Template, fqid: string) => void): void => {
+        for (const featureId of featureIds ?? []) {
+            const fqid = resolveFeatureOrWarn(registries, warnings, featureId, ext.requestedByPlugin, template.fqid)
+            if (!fqid) continue
             if (catalog && !catalog.includes(fqid)) catalog.push(fqid)
-        }
-        for (const featureId of ext.addFeatures ?? []) {
-            const fqid = resolveFeature(featureId, ext.requestedByPlugin, template.fqid)
-            if (!fqid) continue
-            advertise(fqid)
-            if (!template.requiredFeatures.includes(fqid) && !template.optionalFeatures.includes(fqid)) {
-                template.requiredFeatures.push(fqid)
-            }
-        }
-        for (const featureId of ext.addOptionalFeatures ?? []) {
-            const fqid = resolveFeature(featureId, ext.requestedByPlugin, template.fqid)
-            if (!fqid) continue
-            advertise(fqid)
-            if (!template.requiredFeatures.includes(fqid) && !template.optionalFeatures.includes(fqid)) {
-                template.optionalFeatures.push(fqid)
-            }
-        }
-        for (const featureId of ext.addDefaultEnabledOptional ?? []) {
-            const fqid = resolveFeature(featureId, ext.requestedByPlugin, template.fqid)
-            if (!fqid) continue
-            advertise(fqid)
-            if (template.requiredFeatures.includes(fqid)) continue
-            if (!template.optionalFeatures.includes(fqid)) template.optionalFeatures.push(fqid)
-            template.defaultEnabledOptional ??= []
-            if (!template.defaultEnabledOptional.includes(fqid)) template.defaultEnabledOptional.push(fqid)
+            place(template, fqid)
         }
     }
+    addAll(ext.addFeatures, placeRequired)
+    addAll(ext.addOptionalFeatures, placeOptional)
+    addAll(ext.addDefaultEnabledOptional, placeDefaultEnabledOptional)
+}
 
+function assertAllFeatureIdsCanonical(registries: BattlestackRegistries): void {
     for (const template of registries.templates.all()) {
         assertFeatureIdsCanonical<Template>(template, TEMPLATE_ID_ROLES, 'template', registries)
     }
@@ -338,7 +363,18 @@ export function finalizeRegistries(
     for (const feature of registries.features.all()) {
         assertFeatureIdsCanonical<Feature>(feature, FEATURE_ID_ROLES, 'feature', registries)
     }
+}
 
+/** Applies extensions, canonicalizes id fields per `IdRole`, seals. Unresolvable ids warn. */
+export function finalizeRegistries(
+    registries: BattlestackRegistries,
+    extensions: PendingExtension[],
+): string[] {
+    const warnings: string[] = []
+    canonicalizeTemplateFeatureIds(registries, warnings)
+    canonicalizeFrameworkCatalogs(registries, warnings)
+    for (const ext of extensions) applyExtension(registries, warnings, ext)
+    assertAllFeatureIdsCanonical(registries)
     registries.seal()
     return warnings
 }

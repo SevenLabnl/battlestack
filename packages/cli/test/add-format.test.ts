@@ -11,7 +11,7 @@ import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { buildRegistries, defaultArgs, withCwd } from './test-utils.js'
 
 const formatProject = vi.fn()
-vi.mock('@battlestack/preset-nuxt4/features/install.js', async (importOriginal) => ({
+vi.mock('@battlestack/preset-nuxt4/utils/format-project.js', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     formatProject: (...a: unknown[]) => formatProject(...a),
 }))
