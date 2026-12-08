@@ -5,7 +5,6 @@ import type { Ora } from 'ora'
 import { confirmOverwriteOwned, ui } from '@battlestack/tui'
 import { formatAndReconcile } from './format-project.js'
 import {
-    isGitRepo,
     lintCleanWhereTouched,
     missingAtStart,
     leftoverArtifacts,

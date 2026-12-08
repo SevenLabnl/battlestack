@@ -12,7 +12,7 @@ interface StorePkg {
     dependencies: Record<string, string>
 }
 
-export const PLUGIN_RELEASE_AGE_MINUTES = 3 * 24 * 60
+const PLUGIN_RELEASE_AGE_MINUTES = 3 * 24 * 60
 
 export interface PluginRelease {
     /** What the `latest` dist-tag points at. */
@@ -46,7 +46,7 @@ async function writeStore(dir: string, pkg: StorePkg): Promise<void> {
     await writeFile(path.join(dir, 'package.json'), JSON.stringify(pkg, null, 4) + '\n')
 }
 
-export function installedVersion(dir: string, name: string): string | null {
+function installedVersion(dir: string, name: string): string | null {
     try {
         const pkg = JSON.parse(readFileSync(path.join(dir, 'node_modules', name, 'package.json'), 'utf8'))
         return typeof pkg.version === 'string' ? pkg.version : null

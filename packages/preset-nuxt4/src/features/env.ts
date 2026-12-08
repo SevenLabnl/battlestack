@@ -335,7 +335,7 @@ function renderGrouped<T extends { key: string, group?: string, description?: st
     return lines.join('\n') + '\n'
 }
 
-export function parseEnv(content: string): Map<string, string> {
+function parseEnv(content: string): Map<string, string> {
     const out = new Map<string, string>()
     for (const raw of content.split(/\r?\n/)) {
         const line = raw.trim()

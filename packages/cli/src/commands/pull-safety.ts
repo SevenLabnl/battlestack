@@ -35,7 +35,7 @@ function git(cwd: string, args: string[]): { ok: boolean, out: Buffer } {
     return { ok: r.status === 0, out: r.stdout ?? Buffer.alloc(0) }
 }
 
-export function isGitRepo(projectDir: string): boolean {
+function isGitRepo(projectDir: string): boolean {
     return git(projectDir, ['rev-parse', '--is-inside-work-tree']).out.toString().trim() === 'true'
         && git(projectDir, ['rev-parse', '--verify', '-q', 'HEAD']).ok
 }

@@ -284,7 +284,7 @@ export function versionBelow(version: string, floor: string): boolean {
 }
 
 /** Moves a nuxt-auth-utils 0.5 project to `NUXT_APP_SECRET`; true when it found anything to move. */
-export async function migrateToAppSecret(projectDir: string): Promise<boolean> {
+async function migrateToAppSecret(projectDir: string): Promise<boolean> {
     let migrated = false
     for (const file of ['.env', '.env.example']) {
         const p = path.join(projectDir, file)

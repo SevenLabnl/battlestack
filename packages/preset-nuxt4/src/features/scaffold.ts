@@ -250,7 +250,7 @@ interface RunResult {
 }
 
 /** Bare modules from `nuxi module add` that did not land in package.json deps. */
-export async function missingFromPackageJson(projectDir: string, modules: string[]): Promise<string[]> {
+async function missingFromPackageJson(projectDir: string, modules: string[]): Promise<string[]> {
     const fsp = await import('node:fs/promises')
     try {
         const pkg = JSON.parse(
