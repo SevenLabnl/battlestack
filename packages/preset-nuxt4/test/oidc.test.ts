@@ -1,6 +1,7 @@
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
     applyPlugin,
@@ -132,5 +133,19 @@ describe('nuxt4:oauth: the email-linking change on an existing project', () => {
 
     it('says nothing to a project already past it', async () => {
         expect(await pullFrom(OAUTH_NO_EMAIL_LINK_SINCE)).toHaveLength(0)
+    })
+})
+
+describe('the SSO_REQUIRED login message', () => {
+    const locales = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'templates', 'auth', 'i18n', 'locales')
+
+    it.each([
+        ['en', 'Use the {label} button.'],
+        ['nl', 'Gebruik de knop {label}.'],
+    ])('names the SSO button instead of where it sits (%s)', async (locale, wording) => {
+        const json = JSON.parse(await readFile(path.join(locales, locale, 'auth.json'), 'utf8'))
+        const message: string = json.auth.login.sso.errors.SSO_REQUIRED
+        expect(message).toContain(wording)
+        expect(message).not.toMatch(/above|below|hierboven|hieronder/i)
     })
 })
