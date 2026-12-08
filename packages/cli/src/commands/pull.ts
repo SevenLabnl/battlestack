@@ -4,6 +4,7 @@ import pc from 'picocolors'
 import type { Ora } from 'ora'
 import { confirmOverwriteOwned, ui } from '@battlestack/tui'
 import { formatAndReconcile } from './format-project.js'
+import { semverLt } from './self-update.js'
 import {
     isGitRepo,
     lintCleanWhereTouched,
@@ -43,6 +44,7 @@ import {
     type EnvDiff,
     type Feature,
     type InstalledFeatureRecord,
+    type Registered,
     type ParsedArgs,
     type ProjectManifest,
     type ReservedCommand,
@@ -162,9 +164,24 @@ function collectAtRiskOwnedFiles(
     return atRisk
 }
 
+/** The project was last pulled with a newer release of this feature, so its files and record stay as they are. */
+function refuseDowngrade(feature: Registered<Feature>, record: InstalledFeatureRecord, collected: Collected): void {
+    const fix = feature.origin.plugin.startsWith('@battlestack/')
+        ? '`battlestack self-update`'
+        : `\`battlestack plugin update ${feature.origin.plugin}\``
+    console.error(pc.yellow(
+        `! ${feature.label}: the project has ${record.version}, but this machine has ${feature.version}. `
+        + `Not updated, so nothing is downgraded. Run ${fix}, then pull again.`,
+    ))
+    collected.actions.push(
+        `\`${feature.fqid}\` was not updated: the project has ${record.version}, newer than the ${feature.version} installed here. `
+        + `Run ${fix}, run \`battlestack pull\` again, then delete this line.`,
+    )
+}
+
 /**
  * Throws on failure unless `failureIsNonFatal` is set. False when the feature could not run:
- * unregistered, or failed, in which case its fqid goes into `failed`.
+ * unregistered, older than the project's record, or failed, in which case its fqid goes into `failed`.
  */
 async function pullOneFeature(
     ctx: RunContext,
@@ -182,6 +199,12 @@ async function pullOneFeature(
         return false
     }
     const feature = registries.features.get(record.id)
+
+    if (semverLt(feature.version, record.version)) {
+        refuseDowngrade(feature, record, collected)
+        failed.add(feature.fqid)
+        return false
+    }
 
     if (feature.upgradable === false) {
         ui.skip(`${feature.label} (install-only)`)

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import os from 'node:os'
 import path from 'node:path'
 import prompts from 'prompts'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pullCommand } from '../src/commands/pull.js'
 import { ownCommand } from '../src/commands/own.js'
 import {
@@ -1447,6 +1447,56 @@ describe.skipIf(process.platform === 'win32')('battlestack pull: lint errors aft
         expect(report).toContain('## Lint')
         expect(exitCode).toBe(2)
     }, 30_000)
+})
+
+describe('battlestack pull: a feature installed here is older than the project', () => {
+    async function pullWithOlder(plugin: string): Promise<{ projectDir: string, exitCode: typeof process.exitCode, stderr: string, report: string }> {
+        const projectDir = await tmp('battlestack-pull-older-')
+        const tplNew = await tmp('battlestack-pull-older-new-')
+        const tplOld = await tmp('battlestack-pull-older-old-')
+        await writeTemplateFile(tplNew, 'a.ts', 'from 1.3.0\n')
+        await writeTemplateFile(tplOld, 'a.ts', 'from 1.2.2\n')
+        const newer = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        const featNew = makeFileFeature('test:feat-a', '1.3.0', tplNew)
+        newer.features.register(featNew, { ...origin, plugin })
+        const ctx = scaffoldCtx(projectDir, newer, [fqid('test:feat-a')])
+        await featNew.execute(ctx)
+        await writeManifest(ctx)
+
+        const older = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        older.features.register(makeFileFeature('test:feat-a', '1.2.2', tplOld), { ...origin, plugin })
+        const errors: string[] = []
+        const err = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => {
+            errors.push(a.join(' '))
+        })
+        process.exitCode = undefined
+        try {
+            await withCwdCapture(projectDir, () => pullCommand(args({ skipInstall: true }), silentLoader(), older))
+        } finally {
+            err.mockRestore()
+        }
+        const exitCode = process.exitCode
+        process.exitCode = undefined
+        const report = await readFile(path.join(projectDir, '.battlestack', 'pull', 'REPORT.md'), 'utf8')
+        return { projectDir, exitCode, stderr: errors.join('\n'), report }
+    }
+
+    it('keeps the newer files and version, and says to update the plugin', async () => {
+        const { projectDir, exitCode, stderr, report } = await pullWithOlder('@test/pull')
+        expect(await readFile(path.join(projectDir, 'a.ts'), 'utf8')).toBe('from 1.3.0\n')
+        const record = (await readManifestRaw(projectDir)).features.find((f) => f.id === fqid('test:feat-a'))
+        expect(record?.version).toBe('1.3.0')
+        expect(record?.files['a.ts']).toBe(hashContent('from 1.3.0\n'))
+        expect(stderr).toContain('battlestack plugin update @test/pull')
+        expect(report).toContain('battlestack plugin update @test/pull')
+        expect(exitCode).toBe(2)
+    })
+
+    it('says to update the CLI for a feature it bundles', async () => {
+        const { stderr, report } = await pullWithOlder('@battlestack/preset-nuxt4')
+        expect(stderr).toContain('battlestack self-update')
+        expect(report).toContain('battlestack self-update')
+    })
 })
 
 describe('battlestack pull --allow-dirty', () => {
