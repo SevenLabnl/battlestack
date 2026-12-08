@@ -81,6 +81,20 @@ describe('describeCommand', () => {
         ).rejects.toThrow(/Not inside a battlestack project/)
     })
 
+    it('rejects an argument instead of ignoring it, and points at `battlestack features`', async () => {
+        await writeManifestFile([])
+        const args = defaultArgs({ positionals: ['describe', 'nuxt4:oidc'], secondPositional: 'nuxt4:oidc' })
+        await expect(withCwd(projectDir, () => describeCommand(args, undefined as never, registries)))
+            .rejects.toThrow(/takes no argument, got "nuxt4:oidc".*battlestack features/)
+    })
+
+    it('runs with only the command token as positional', async () => {
+        await writeManifestFile([])
+        const lines = await withCwdCapture(projectDir, () =>
+            describeCommand(defaultArgs({ positionals: ['describe'] }), undefined as never, registries))
+        expect(lines.join('\n')).toContain('Endpoints')
+    })
+
     it('reports .env present vs missing', async () => {
         await writeManifestFile([])
         const withoutEnv = await run()
