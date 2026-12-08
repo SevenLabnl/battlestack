@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
-import { type Feature, type RunContext, type PackageManager } from '@battlestack/core'
+import { updateLedger, type Feature, type RunContext, type PackageManager } from '@battlestack/core'
 import { readJson, writeJson } from '@battlestack/core/utils/fs.js'
 import { run } from '@battlestack/core/utils/run.js'
 import { ensureWorkspaceMarker, installArgs, lockfileSyncArgs } from '@battlestack/core/utils/package-manager.js'
@@ -11,7 +11,7 @@ import { ui } from '@battlestack/tui'
 /** Aggregates `collectDeps()` into `package.json`, then installs. Runs on `pull` too. */
 export const installFeature: Feature = {
     id: 'shared:install',
-    version: '1.2.4',
+    version: '1.2.5',
     label: 'package.json + install',
     stage: STAGE.FINALIZE,
 
@@ -55,10 +55,12 @@ async function applyInstall(
     const pkgPath = path.join(ctx.projectDir, 'package.json')
     const pkg = await readJson<Record<string, unknown>>(pkgPath)
     const beforeSnapshot = JSON.stringify(pkg)
+    const depsBefore = dependencyBuckets(pkg)
 
     reconcileDependencyBuckets(pkg, Object.fromEntries(prod), Object.fromEntries(dev))
     const dropped = dropRetiredDeps(pkg, retired, new Set([...prod.keys(), ...dev.keys()]))
     if (dropped.length > 0) ui.dim(`  Removed ${dropped.join(', ')}: no enabled feature needs ${dropped.length === 1 ? 'it' : 'them'} any more.`)
+    updateLedger(ctx).changes.push(...describeDependencyChanges(depsBefore, dependencyBuckets(pkg)))
     // No `packageManager` pin: generated projects float their PM. Node 24 LTS is the floor.
     pkg.engines = { ...(pkg.engines as Record<string, string> | undefined), node: '>=24' }
     await migrateLegacyBuildAllowlist(ctx.projectDir, pkg)
@@ -81,6 +83,31 @@ async function applyInstall(
     await installSkills(ctx, collectSkillSources(ctx, ctx.registries))
     // Formatting runs in a post-orchestrator step.
     return changed
+}
+
+type Buckets = Record<'dependencies' | 'devDependencies', Record<string, string>>
+
+function dependencyBuckets(pkg: Record<string, unknown>): Buckets {
+    return {
+        dependencies: { ...(pkg.dependencies as Record<string, string> | undefined) },
+        devDependencies: { ...(pkg.devDependencies as Record<string, string> | undefined) },
+    }
+}
+
+/** Report lines for dependencies the project had that were removed, re-ranged or moved to the other bucket. */
+export function describeDependencyChanges(before: Buckets, after: Buckets): string[] {
+    const lines: string[] = []
+    for (const bucket of ['dependencies', 'devDependencies'] as const) {
+        const other = bucket === 'dependencies' ? 'devDependencies' : 'dependencies'
+        for (const [name, was] of Object.entries(before[bucket])) {
+            if (name in before[other]) continue
+            const now = after[bucket][name] ?? after[other][name]
+            if (now === undefined) lines.push(`\`package.json\`: removed \`${name}\` (\`${was}\`) from ${bucket}`)
+            else if (now !== was) lines.push(`\`package.json\`: \`${name}\` changed from \`${was}\` to \`${now}\``)
+            if (now !== undefined && !(name in after[bucket])) lines.push(`\`package.json\`: moved \`${name}\` from ${bucket} to ${other}`)
+        }
+    }
+    return lines
 }
 
 /** `collectDeps()` across enabled features. Conflicting pins throw. */

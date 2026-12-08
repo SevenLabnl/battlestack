@@ -153,6 +153,15 @@ export class NuxtConfig {
         return this.mergeRuntimeConfig({ public: patch })
     }
 
+    /** Dotted paths of every key in the config's nested object literals. */
+    keyPaths(): Set<string> {
+        try {
+            return objectKeyPaths(this.config.$ast)
+        } catch {
+            return new Set()
+        }
+    }
+
     skippedDefaults(): string[] {
         return [...this.skipped]
     }
@@ -229,14 +238,24 @@ export class NuxtConfig {
 
 // Keyed by project, since the many callers only have the project directory, not the run context.
 const skippedByProject = new Map<string, Set<string>>()
+const addedByProject = new Map<string, Set<string>>()
 
 export async function patchNuxtConfig(
     projectDir: string,
     fn: (cfg: NuxtConfig) => unknown,
 ): Promise<void> {
     const cfg = await NuxtConfig.load(projectDir)
+    const keysBefore = cfg.keyPaths()
     await fn(cfg)
     await cfg.save()
+    const added = [...cfg.keyPaths()].filter((k) => !keysBefore.has(k))
+    // Only the outermost new key: its children came with it.
+    const outermost = added.filter((k) => !added.some((parent) => k.startsWith(`${parent}.`)))
+    if (outermost.length > 0) {
+        const key = path.resolve(projectDir)
+        if (!addedByProject.has(key)) addedByProject.set(key, new Set())
+        for (const k of outermost) addedByProject.get(key)!.add(k)
+    }
     for (const skipped of cfg.skippedDefaults()) {
         ui.warn(`${skipped} not added: its parent is not an object literal. Set it yourself.`)
         const key = path.resolve(projectDir)
@@ -251,6 +270,28 @@ export function takeSkippedNuxtConfigDefaults(projectDir: string): string[] {
     const skipped = [...(skippedByProject.get(key) ?? [])]
     skippedByProject.delete(key)
     return skipped
+}
+
+/** The config keys `patchNuxtConfig` added in this project since the last call, which clears them. */
+export function takeAddedNuxtConfigKeys(projectDir: string): string[] {
+    const key = path.resolve(projectDir)
+    const added = [...(addedByProject.get(key) ?? [])]
+    addedByProject.delete(key)
+    return added
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function objectKeyPaths(node: any, prefix = '', out = new Set<string>()): Set<string> {
+    while (node?.type === 'TSAsExpression' || node?.type === 'TSSatisfiesExpression') node = node.expression
+    if (node?.type !== 'ObjectExpression') return out
+    for (const prop of node.properties) {
+        const name = prop.key?.name ?? prop.key?.value
+        if (prop.computed || typeof name !== 'string') continue
+        const dotted = prefix ? `${prefix}.${name}` : name
+        out.add(dotted)
+        objectKeyPaths(prop.value, dotted, out)
+    }
+    return out
 }
 
 // magicast appends a new key last; `nuxt/nuxt-config-keys-order` puts `extends` right after the ids.

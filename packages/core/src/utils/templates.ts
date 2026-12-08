@@ -472,6 +472,8 @@ export interface UpdateLedger {
     actions: string[]
     /** Optional changes a person may make. Unlike `actions`, they leave the pull without work left. */
     suggestions: string[]
+    /** Edits to files the project shares with features, such as `package.json`, for a person to review. */
+    changes: string[]
 }
 
 export function updateLedger(ctx: RunContext): UpdateLedger {
@@ -484,9 +486,10 @@ export function updateLedger(ctx: RunContext): UpdateLedger {
         existing.staged ??= []
         existing.actions ??= []
         existing.suggestions ??= []
+        existing.changes ??= []
         return existing as UpdateLedger
     }
-    const ledger: UpdateLedger = { handled: [], merged: [], conflicts: [], staged: [], actions: [], suggestions: [] }
+    const ledger: UpdateLedger = { handled: [], merged: [], conflicts: [], staged: [], actions: [], suggestions: [], changes: [] }
     ctx.state[LEDGER_STATE_KEY] = ledger
     return ledger
 }

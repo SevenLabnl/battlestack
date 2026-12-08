@@ -80,7 +80,10 @@ is staged.
 `pull` writes `.battlestack/pull/REPORT.md` and prints its path. The report
 lists every conflict, staged file, new file and backup, along with steps it
 cannot take for you, such as GitHub variables a deploy workflow now reads. Each
-section says how to handle its files. The command exits with code 2 while there
+section says how to handle its files. It also lists the edits pull made to files
+the project shares with features: dependencies it removed from `package.json` or
+gave another range, keys it added to `nuxt.config.ts`, and lines it removed from
+`.gitignore`. The command exits with code 2 while there
 is anything in it to do, so CI and scripts can tell "finished with work left"
 from a crash.
 
