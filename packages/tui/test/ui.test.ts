@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getUiPort } from '@battlestack/core'
 import * as ui from '../src/ui.js'
+import { installUiPort } from '../src/install-ui-port.js'
 
 let lines: string[]
 
@@ -71,6 +73,39 @@ describe('ui printers', () => {
         const out = lines.join('\n')
         expect(out).toContain('boom happened')
         expect(out).toContain('try again')
+    })
+})
+
+describe('status line punctuation', () => {
+    it('adds one period, and none after a message that already ends in punctuation', () => {
+        spyConsole()
+        ui.warn('careful')
+        ui.warn('cannot be detected.')
+        ui.warn('A plugin update is available:')
+        ui.ok('done!')
+        ui.skip('skipped.')
+        ui.info(`colored ${ui.color.dim('tail.')}`)
+        expect(lines.map((l) => l.replace(/\x1B\[[0-9;]*m/g, ''))).toEqual([
+            '! careful.',
+            '! cannot be detected.',
+            '! A plugin update is available:',
+            '✓ done!',
+            '· skipped.',
+            '› colored tail.',
+        ])
+    })
+})
+
+describe('installUiPort', () => {
+    it('drops core debug lines unless debug is on', () => {
+        spyConsole()
+        installUiPort()
+        getUiPort().debug('hidden-trace')
+        installUiPort({ debug: true })
+        getUiPort().debug('shown-trace')
+        const out = lines.join('\n')
+        expect(out).not.toContain('hidden-trace')
+        expect(out).toContain('shown-trace')
     })
 })
 
