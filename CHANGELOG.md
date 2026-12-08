@@ -40,6 +40,37 @@
   `login.vue`, `useAuth.ts`, `login.post.ts`, `logout.post.ts`,
   `server/utils/auth.ts`, `01.origin-check.ts` or `server/routes/_ws.ts`, you
   merge them.
+- New projects from `nuxt4-ai` and `nuxt4-fullstack` get the Battlestack theme
+  by default (`nuxt4:battlestack-theme`, opt out at scaffold time with
+  `--disable`). `nuxt4-minimal` keeps it off.
+- The app shell follows the Battlestack design: a white top bar on a stone
+  page, the logo at the left with the menu next to it, the Admin menu as a
+  plain list, and a smaller avatar with two initials. A search field in the
+  top bar (and `⌘K` / `Ctrl+K`) opens a command palette over every page in the
+  menu plus profile and security.
+- `app/components/AppLogo.vue` renders the logo in the header and on the
+  sign-in screen: `<BsLogo>` with the theme, the app name without it. A
+  project that edits or owns the file keeps its own logo.
+- The sign-in screen is a split card: an image on the left
+  (`public/img/auth-cover.svg`, the Battlestack mark, replaceable by a photo)
+  and the form on the right, with the logo, a short description, "Forgot
+  password?" under the password field, the single sign-on, passkey and OAuth
+  buttons below an "or" separator, and an invite note when sign-up is off.
+- Chat uses Nuxt UI's `UChatMessages` and `UChatPrompt`: your messages on the
+  right, answers on the left with a copy action, a typing indicator until the
+  first token, and suggestions while the chat is empty.
+- The users page puts its title, search and filter chips (role, created)
+  above the table, sorts on every column and adds a row menu (edit, copy
+  email, change role, delete). `GET /api/users` takes `role`, `created`,
+  `sort` and `order`. The users and prompts pages keep their titles outside
+  the card, like the other pages.
+- On Windows, `battlestack pull` no longer deletes `app/layouts/default.vue`
+  when `nuxt4:landing-shell` updates. The layout patch recorded the file under
+  a `/` path next to the `\` one the template writes, and the update then took
+  the `/` entry for a file that is no longer shipped.
+- Existing projects get the new templates via `battlestack pull`, which
+  stages the new version under `.battlestack/pull/` for any file you have
+  changed instead of overwriting it.
 
 ## v1.5.0 (2026-12-02)
 

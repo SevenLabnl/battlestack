@@ -27,6 +27,44 @@ describe('e2e: user admin CRUD', () => {
         expect(typeof data?.total).toBe('number')
     })
 
+    it.skipIf(!serverUp)('admin lists users sorted by email', async () => {
+        const cookie = await loginAsAdmin()
+        // Two addresses that differ in one letter, so every database collation orders them alike.
+        const tag = randomUUID()
+        const first = await createTestUser({ email: `sort-a-${tag}@example.com` })
+        const second = await createTestUser({ email: `sort-b-${tag}@example.com` })
+        for (const order of ['asc', 'desc'] as const) {
+            const { status, data } = await apiGet<{ rows: Array<{ email: string }> }>(
+                `/api/users?sort=email&order=${order}&search=${tag}`,
+                cookie,
+            )
+            expect(status).toBe(200)
+            const expected = [first.email, second.email]
+            expect(data!.rows.map((r) => r.email)).toEqual(order === 'asc' ? expected : expected.reverse())
+        }
+    })
+
+    it.skipIf(!serverUp)('admin filters users by role and creation date', async () => {
+        const cookie = await loginAsAdmin()
+        await createTestUser({ role: 'user' })
+        const { status, data } = await apiGet<{ rows: Array<{ role: string }>, total: number }>(
+            '/api/users?role=user&created=today',
+            cookie,
+        )
+        expect(status).toBe(200)
+        expect(data!.total).toBeGreaterThan(0)
+        expect(data!.rows.every((r) => r.role === 'user')).toBe(true)
+
+        const invalid = await apiGet('/api/users?created=yesterday', cookie)
+        expect(invalid.status).toBe(400)
+    })
+
+    it.skipIf(!serverUp)('rejects an unknown sort column', async () => {
+        const cookie = await loginAsAdmin()
+        const { status } = await apiGet('/api/users?sort=password', cookie)
+        expect(status).toBe(400)
+    })
+
     it.skipIf(!serverUp)('non-admin is forbidden from /api/users', async () => {
         const newUser = await createTestUser({ role: 'user' })
         const { status } = await apiGet('/api/users', newUser.cookie)

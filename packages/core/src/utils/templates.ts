@@ -763,6 +763,12 @@ export async function deleteObsoleteFiles(
     const owned = ownedAnywhere(ctx)
     for (const [rel, prevHash] of Object.entries(prev.files)) {
         if (seen.has(rel)) continue
+        // A posix key that an older string-patch recorded next to the emitted native one
+        // (Windows): the same file, still shipped, so only the stray key goes.
+        if (seen.has(path.join(rel))) {
+            dropRecordedFile(ctx, featureId, rel)
+            continue
+        }
         const recordedHash = live[rel] ?? prevHash
         dropRecordedFile(ctx, featureId, rel)
         if (trackedElsewhere.has(toPosix(rel))) continue

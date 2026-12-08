@@ -24,9 +24,23 @@ interface UserList {
 }
 
 const { t } = useI18n()
-const PAGE_SIZE = 50
+const toast = useToast()
+const PAGE_SIZE = 10
 const search = ref('')
-const page = ref(0)
+// The query follows the search field 300ms after the last keystroke, not on every one.
+const searchQuery = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (value) => {
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => (searchQuery.value = value), 300)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
+// 1-based, matching UPagination.
+const page = ref(1)
+// Sorted by the API, not by the table: the table only holds one page of rows.
+const sorting = ref<{ id: string, desc: boolean }[]>([{ id: 'createdAt', desc: true }])
+const roleFilter = ref<UserRow['role']>()
+const createdFilter = ref<'today' | '7d' | '30d'>()
 // SSR cookie forward: `requireRole` 401s otherwise.
 const headers = useRequestHeaders(['cookie'])
 const { data, status, refresh } = await useAsyncData<UserList>(
@@ -34,30 +48,156 @@ const { data, status, refresh } = await useAsyncData<UserList>(
     () =>
         $fetch<UserList>('/api/users', {
             query: {
-                search: search.value || undefined,
+                search: searchQuery.value || undefined,
                 limit: PAGE_SIZE,
-                offset: page.value * PAGE_SIZE,
+                offset: (page.value - 1) * PAGE_SIZE,
+                sort: sorting.value[0]?.id,
+                order: sorting.value[0] ? (sorting.value[0].desc ? 'desc' : 'asc') : undefined,
+                role: roleFilter.value,
+                created: createdFilter.value,
             },
             headers,
         }),
-    { watch: [search, page] },
+    { watch: [searchQuery, page, sorting, roleFilter, createdFilter] },
 )
-watch(search, () => (page.value = 0))
-const pageCount = computed(() => Math.max(1, Math.ceil((data.value?.total ?? 0) / PAGE_SIZE)))
+// `sync`: the page resets in the same tick as the filter, so the list refetches once, not twice.
+watch([searchQuery, sorting, roleFilter, createdFilter], () => (page.value = 1), { flush: 'sync' })
+
+function filterChip<T extends string>(name: string, current: Ref<T | undefined>, options: { label: string, value: T }[]) {
+    return {
+        name,
+        valueLabel: options.find((o) => o.value === current.value)?.label,
+        clear: () => (current.value = undefined),
+        items: options.map((o) => ({
+            label: o.label,
+            type: 'checkbox' as const,
+            checked: current.value === o.value,
+            onUpdateChecked: (checked: boolean) => (current.value = checked ? o.value : undefined),
+        })),
+    }
+}
+
+const filters = computed(() => [
+    filterChip(t('userAdmin.filters.role'), roleFilter, [
+        { label: t('userAdmin.roles.user'), value: 'user' },
+        { label: t('userAdmin.roles.admin'), value: 'admin' },
+    ]),
+    filterChip(t('userAdmin.filters.created'), createdFilter, [
+        { label: t('userAdmin.filters.today'), value: 'today' },
+        { label: t('userAdmin.filters.last7Days'), value: '7d' },
+        { label: t('userAdmin.filters.last30Days'), value: '30d' },
+    ]),
+])
+
+const UButton = resolveComponent('UButton')
+
+function sortableHeader(label: string) {
+    // Structural type: `@tanstack/vue-table` is only a transitive dependency of `@nuxt/ui`.
+    return ({ column }: { column: { getIsSorted: () => false | 'asc' | 'desc', toggleSorting: (desc?: boolean) => void } }) => {
+        const sorted = column.getIsSorted()
+        return h(UButton, {
+            color: 'neutral',
+            variant: 'ghost',
+            label,
+            icon: sorted === 'asc'
+                ? 'i-lucide-arrow-up-narrow-wide'
+                : sorted === 'desc'
+                    ? 'i-lucide-arrow-down-wide-narrow'
+                    : 'i-lucide-arrow-up-down',
+            class: '-mx-2.5',
+            onClick: () => column.toggleSorting(sorted === 'asc'),
+        })
+    }
+}
 
 const columns = computed<TableColumn<UserRow>[]>(() => [
-    { accessorKey: 'email', header: t('userAdmin.columns.email') },
-    { accessorKey: 'name', header: t('userAdmin.columns.name') },
-    { accessorKey: 'role', header: t('userAdmin.columns.role') },
-    { accessorKey: 'createdAt', header: t('userAdmin.columns.createdAt') },
+    { accessorKey: 'email', header: sortableHeader(t('userAdmin.columns.email')), enableSorting: true },
+    { accessorKey: 'name', header: sortableHeader(t('userAdmin.columns.name')), enableSorting: true },
+    { accessorKey: 'role', header: sortableHeader(t('userAdmin.columns.role')), enableSorting: true },
+    { accessorKey: 'createdAt', header: sortableHeader(t('userAdmin.columns.createdAt')), enableSorting: true },
+    { id: 'actions', header: () => h('span', { class: 'sr-only' }, t('userAdmin.actions.header')) },
 ])
+
+const { user: sessionUser } = useUserSession()
+const deleteTarget = ref<UserRow | null>(null)
+const showDelete = computed({
+    get: () => deleteTarget.value !== null,
+    set: (open) => {
+        if (!open) deleteTarget.value = null
+    },
+})
+
+function rowActions(row: UserRow) {
+    // The API refuses self-deletion; self-demotion would lock the admin out of this page.
+    const isSelf = row.id === sessionUser.value?.id
+    return [
+        [
+            { label: t('userAdmin.actions.edit'), icon: 'i-lucide-pencil', to: `/dashboard/users/${row.id}` },
+            { label: t('userAdmin.actions.copyEmail'), icon: 'i-lucide-copy', onSelect: () => copyEmail(row.email) },
+        ],
+        [
+            row.role === 'admin'
+                ? { label: t('userAdmin.actions.makeUser'), icon: 'i-lucide-user', disabled: isSelf, onSelect: () => setRole(row, 'user') }
+                : { label: t('userAdmin.actions.makeAdmin'), icon: 'i-lucide-shield', onSelect: () => setRole(row, 'admin') },
+        ],
+        [
+            {
+                label: t('userAdmin.actions.delete'),
+                icon: 'i-lucide-trash-2',
+                color: 'error' as const,
+                disabled: isSelf,
+                onSelect: () => (deleteTarget.value = row),
+            },
+        ],
+    ]
+}
+
+async function copyEmail(email: string) {
+    try {
+        await navigator.clipboard.writeText(email)
+        toast.add({ title: t('userAdmin.actions.emailCopied'), color: 'success' })
+    } catch {
+        toast.add({ title: t('userAdmin.actions.copyFailed'), color: 'error' })
+    }
+}
+
+async function setRole(row: UserRow, role: UserRow['role']) {
+    try {
+        await $fetch(`/api/users/${row.id}`, { method: 'PUT', body: { role } })
+        await refresh()
+        toast.add({ title: t('userAdmin.actions.roleChanged'), color: 'success' })
+    } catch (e) {
+        toast.add({
+            title: t('userAdmin.actions.roleChangeFailed'),
+            description: serverErrorMessage(e, t('userAdmin.actions.roleChangeFailed')),
+            color: 'error',
+        })
+    }
+}
+
+async function deleteUser() {
+    const target = deleteTarget.value
+    if (!target) return
+    try {
+        await $fetch(`/api/users/${target.id}`, { method: 'DELETE' })
+        deleteTarget.value = null
+        await refresh()
+        toast.add({ title: t('userAdmin.edit.deletedTitle'), color: 'success' })
+    } catch (e) {
+        deleteTarget.value = null
+        toast.add({
+            title: t('userAdmin.edit.deleteFailedTitle'),
+            description: serverErrorMessage(e, t('userAdmin.edit.deleteFailed')),
+            color: 'error',
+        })
+    }
+}
 
 const roleItems = computed(() => [
     { label: t('userAdmin.roles.user'), value: 'user' },
     { label: t('userAdmin.roles.admin'), value: 'admin' },
 ])
 
-const toast = useToast()
 const showCreate = ref(false)
 const newUser = reactive({ email: '', password: '', name: '', role: 'user' as 'admin' | 'user' })
 const createError = ref('')
@@ -90,91 +230,168 @@ async function createUser() {
 </script>
 
 <template>
-    <UCard>
-        <template #header>
-            <div class="flex items-center justify-between">
-                <h1 class="text-lg font-medium">
-                    {{ t('userAdmin.title') }}
-                </h1>
-                <UButton
-                    icon="i-lucide-plus"
-                    @click="showCreate = true"
-                >
-                    {{
-                        t('userAdmin.new')
-                    }}
-                </UButton>
-            </div>
-        </template>
-
-        <UInput
-            v-model="search"
-            type="search"
-            :placeholder="t('userAdmin.searchPlaceholder')"
-            icon="i-lucide-search"
-            autocomplete="off"
-            data-lpignore="true"
-            data-1p-ignore="true"
-            class="mb-4"
-        />
-
-        <UTable
-            :data="data?.rows ?? []"
-            :columns="columns"
-            :loading="status === 'pending'"
-        >
-            <template #email-cell="{ row }">
-                <NuxtLink
-                    :to="`/dashboard/users/${row.original.id}`"
-                    class="text-primary-600 hover:underline"
-                >
-                    {{ row.original.email }}
-                </NuxtLink>
-            </template>
-            <template #role-cell="{ row }">
-                <UBadge :color="row.original.role === 'admin' ? 'primary' : 'neutral'">
-                    {{ row.original.role }}
-                </UBadge>
-            </template>
-            <template #createdAt-cell="{ row }">
-                {{ new Date(row.original.createdAt).toLocaleDateString() }}
-            </template>
-        </UTable>
-
-        <div
-            v-if="(data?.total ?? 0) > PAGE_SIZE"
-            class="flex items-center justify-between mt-4 text-sm"
-        >
-            <span class="text-neutral-500">
-                {{
-                    t('userAdmin.pagination.range', {
-                        from: page * PAGE_SIZE + 1,
-                        to: Math.min((page + 1) * PAGE_SIZE, data?.total ?? 0),
-                        total: data?.total ?? 0,
-                    })
-                }}
-            </span>
-            <div class="flex gap-2">
-                <UButton
-                    :disabled="page === 0"
-                    variant="ghost"
-                    @click="page--"
-                >
-                    {{
-                        t('userAdmin.pagination.previous')
-                    }}
-                </UButton>
-                <UButton
-                    :disabled="page >= pageCount - 1"
-                    variant="ghost"
-                    @click="page++"
-                >
-                    {{
-                        t('userAdmin.pagination.next')
-                    }}
-                </UButton>
-            </div>
+    <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h1 class="text-2xl font-bold tracking-tight">
+                {{ t('userAdmin.title') }}
+            </h1>
+            <UButton
+                icon="i-lucide-plus"
+                @click="showCreate = true"
+            >
+                {{ t('userAdmin.new') }}
+            </UButton>
         </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <UInput
+                v-model="search"
+                type="search"
+                :placeholder="t('userAdmin.searchPlaceholder')"
+                icon="i-lucide-search"
+                autocomplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                class="w-full sm:w-96"
+            />
+            <template
+                v-for="filter in filters"
+                :key="filter.name"
+            >
+                <UFieldGroup v-if="filter.valueLabel">
+                    <UDropdownMenu :items="filter.items">
+                        <UButton
+                            color="primary"
+                            variant="subtle"
+                            :label="t('userAdmin.filters.value', { name: filter.name, value: filter.valueLabel })"
+                        />
+                    </UDropdownMenu>
+                    <UButton
+                        color="primary"
+                        variant="subtle"
+                        icon="i-lucide-x"
+                        :aria-label="t('userAdmin.filters.clear', { name: filter.name })"
+                        @click="filter.clear()"
+                    />
+                </UFieldGroup>
+                <UDropdownMenu
+                    v-else
+                    :items="filter.items"
+                >
+                    <UButton
+                        color="neutral"
+                        variant="outline"
+                        icon="i-lucide-plus"
+                        :label="filter.name"
+                    />
+                </UDropdownMenu>
+            </template>
+        </div>
+
+        <UCard :ui="{ body: 'p-0 sm:p-0' }">
+            <UTable
+                v-model:sorting="sorting"
+                :ui="{ root: 'border-0 rounded-none' }"
+                :sorting-options="{ manualSorting: true }"
+                :data="data?.rows ?? []"
+                :columns="columns"
+                :loading="status === 'pending'"
+            >
+                <template #email-cell="{ row }">
+                    <NuxtLink
+                        :to="`/dashboard/users/${row.original.id}`"
+                        class="text-primary-600 hover:underline"
+                    >
+                        {{ row.original.email }}
+                    </NuxtLink>
+                </template>
+                <template #role-cell="{ row }">
+                    <UBadge :color="row.original.role === 'admin' ? 'primary' : 'neutral'">
+                        {{ t(`userAdmin.roles.${row.original.role}`) }}
+                    </UBadge>
+                </template>
+                <template #createdAt-cell="{ row }">
+                    {{ new Date(row.original.createdAt).toLocaleDateString() }}
+                </template>
+                <template #actions-cell="{ row }">
+                    <div class="text-end">
+                        <UDropdownMenu
+                            :items="rowActions(row.original)"
+                            :content="{ align: 'end' }"
+                        >
+                            <UButton
+                                icon="i-lucide-ellipsis-vertical"
+                                color="neutral"
+                                variant="ghost"
+                                :aria-label="t('userAdmin.actions.label', { email: row.original.email })"
+                            />
+                        </UDropdownMenu>
+                    </div>
+                </template>
+            </UTable>
+
+            <template
+                v-if="(data?.total ?? 0) > 0"
+                #footer
+            >
+                <div class="flex flex-col-reverse items-center gap-3 text-sm sm:flex-row sm:justify-between">
+                    <span class="text-muted">
+                        {{
+                            t('userAdmin.pagination.range', {
+                                from: (page - 1) * PAGE_SIZE + 1,
+                                to: Math.min(page * PAGE_SIZE, data?.total ?? 0),
+                                total: data?.total ?? 0,
+                            })
+                        }}
+                    </span>
+                    <UPagination
+                        v-model:page="page"
+                        :total="data?.total ?? 0"
+                        :items-per-page="PAGE_SIZE"
+                        show-edges
+                        :sibling-count="1"
+                        color="neutral"
+                        variant="ghost"
+                        active-color="primary"
+                        active-variant="subtle"
+                    />
+                </div>
+            </template>
+        </UCard>
+
+        <UModal v-model:open="showDelete">
+            <template #content>
+                <UCard>
+                    <template #header>
+                        {{ t('userAdmin.edit.deleteTitle') }}
+                    </template>
+                    <i18n-t
+                        keypath="userAdmin.edit.deleteConfirm"
+                        tag="p"
+                    >
+                        <template #email>
+                            <b>{{ deleteTarget?.email }}</b>
+                        </template>
+                    </i18n-t>
+                    <div class="mt-4 flex gap-2 justify-end">
+                        <UButton
+                            color="neutral"
+                            variant="ghost"
+                            @click="showDelete = false"
+                        >
+                            {{ t('userAdmin.edit.cancel') }}
+                        </UButton>
+                        <UButton
+                            color="error"
+                            loading-auto
+                            @click="deleteUser"
+                        >
+                            {{ t('userAdmin.edit.deleteConfirmAction') }}
+                        </UButton>
+                    </div>
+                </UCard>
+            </template>
+        </UModal>
 
         <UModal v-model:open="showCreate">
             <template #content>
@@ -266,5 +483,5 @@ async function createUser() {
                 </UCard>
             </template>
         </UModal>
-    </UCard>
+    </div>
 </template>

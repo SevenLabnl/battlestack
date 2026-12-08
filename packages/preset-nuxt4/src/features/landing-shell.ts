@@ -3,11 +3,13 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { STAGE, exists, isFeatureEnabled, hashFile, ownedAnywhere, rebaselineRecordedFile, recordFile, updateLedger, type Feature, type RunContext } from '@battlestack/core'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { applyColorAliases } from './battlestack-theme.js'
+import { applyAppLogoVariant } from '../utils/app-logo.js'
+import { applyMarkerBlock } from '../utils/marker-block.js'
 
 /** Frontend shell: `app.vue`, `app.config.ts`, layouts, landing page. All emitted files are structural. */
 export const landingShellFeature: Feature = {
     id: 'nuxt4:landing-shell',
-    version: '1.4.3',
+    version: '1.5.0',
     label: 'Landing shell (layouts, public landing page)',
     description: 'Public landing page, layouts, and frontend app shell.',
     frameworks: ['nuxt4'],
@@ -17,6 +19,7 @@ export const landingShellFeature: Feature = {
     async execute(ctx) {
         await emitTemplate(ctx, this.id, import.meta.url, 'landing-shell')
         await applyVariants(ctx, this.id)
+        await applyAppLogoVariant(ctx)
         if (isFeatureEnabled(ctx, 'nuxt4:battlestack-theme')) await applyColorAliases(ctx)
     },
 
@@ -31,6 +34,7 @@ export const landingShellFeature: Feature = {
         // The patches below bypass the drift-aware writer, so they honor ownership themselves.
         const owned = ctx.state.overwrite === true ? new Set<string>() : ownedAnywhere(ctx)
         if (!owned.has('app/layouts/default.vue')) await applyVariants(ctx, this.id)
+        await applyAppLogoVariant(ctx)
         if (isFeatureEnabled(ctx, 'nuxt4:battlestack-theme') && !owned.has('app/app.config.ts')) await applyColorAliases(ctx)
         await suggestHeaderActions(ctx, prev?.version)
         return report
@@ -52,7 +56,7 @@ async function suggestHeaderActions(ctx: RunContext, fromVersion: string | undef
     updateLedger(ctx).suggestions.push(
         'To let a page add an action to the app header with `<Teleport to="#header-actions" defer>`, add '
         + '`<div id="header-actions" class="contents" />` inside `<UHeader>` in `app/layouts/default.vue`, and '
-        + '`:ui="{ center: \'flex\' }"` on `<UHeader>` so it shows on mobile (give the `UNavigationMenu` there `class="hidden lg:flex"`). '
+        + '`:ui="{ center: \'flex\' }"` on `<UHeader>` so it shows on mobile (a `UNavigationMenu` in that same default slot then needs `class="hidden lg:flex"`). '
         + 'Pull leaves the layout alone because it is yours.',
     )
 }
@@ -70,27 +74,9 @@ function isOlder(version: string, than: string): boolean {
 const NO_AUTH_SCRIPT_STUB = [
     '// No auth feature installed: landing shell renders without session UI.',
     'const isAdmin = computed(() => false)',
+    'const accountLinks = computed<NavigationMenuItem[]>(() => [])',
     '',
 ].join('\n')
-
-/**
- * Keeps or drops a `<!-- battlestack:<name> -->` … `<!-- /battlestack:<name> -->` block.
- *
- * Dropping also takes one blank line above the opening marker, so removing a block that
- * was separated from its neighbour does not leave the separator behind.
- */
-function applyMarkerBlock(content: string, name: string, enabled: boolean): string {
-    if (enabled) {
-        return content.replaceAll(new RegExp(`[ \\t]*<!-- /?battlestack:${name} -->\\n`, 'g'), '')
-    }
-    return content.replace(
-        new RegExp(
-            `(?:^[ \\t]*\\n)?[ \\t]*<!-- battlestack:${name} -->\\n[\\s\\S]*?<!-- /battlestack:${name} -->\\n`,
-            'm',
-        ),
-        '',
-    )
-}
 
 async function applyVariants(ctx: RunContext, featureId: string): Promise<void> {
     const rel = 'app/layouts/default.vue'
@@ -113,7 +99,7 @@ async function applyVariants(ctx: RunContext, featureId: string): Promise<void> 
 
     await writeFile(file, content, 'utf8')
     const hash = await hashFile(file)
-    recordFile(ctx, featureId, rel, hash)
+    recordFile(ctx, featureId, path.join(rel), hash)
     // `nuxt4:nuxt-ui` ships (and records) its own `default.vue` that this feature's
     // template just overwrote; the patch above changes the bytes again, so every
     // tracking feature's baseline has to move with them.

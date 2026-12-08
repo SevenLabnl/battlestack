@@ -90,7 +90,7 @@ describe('battlestackThemeFeature: registration', () => {
             .toContain(registries.features.get(FEATURE_ID).fqid)
     })
 
-    it('is offered but default-OFF in all three templates', () => {
+    it('is default-on in the app templates and off in nuxt4-minimal', () => {
         const registries = realRegistries()
         // Off the finalized registry, never hand-spelled: these lists are canonicalized
         // to fqids, and a literal would pass with and without that pass.
@@ -98,12 +98,9 @@ describe('battlestackThemeFeature: registration', () => {
         for (const id of ['nuxt4-minimal', 'nuxt4-fullstack', 'nuxt4-ai']) {
             const tpl = registries.templates.get(id)
             expect(tpl.optionalFeatures, id).toContain(fqid)
-            // Default-OFF, deliberately: `@battlestack/theme` is not on a registry yet
-            // and this preset is published, so any default that pulls the dependency in
-            // (required OR default-on) breaks `battlestack create` at install time for
-            // everyone accepting the defaults. Flip once the package is published.
-            expect(tpl.defaultEnabledOptional, id).not.toContain(fqid)
             expect(tpl.requiredFeatures, id).not.toContain(fqid)
+            if (id === 'nuxt4-minimal') expect(tpl.defaultEnabledOptional, id).not.toContain(fqid)
+            else expect(tpl.defaultEnabledOptional, id).toContain(fqid)
         }
     })
 

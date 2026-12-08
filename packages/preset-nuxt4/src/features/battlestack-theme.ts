@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { STAGE, hashFile, ownedAnywhere, rebaselineRecordedFile, type Feature, type RunContext } from '@battlestack/core'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { applyAppLogoVariant } from '../utils/app-logo.js'
 
 /**
  * Battlestack Design System Nuxt. Nuxt UI is the component library; this feature only
@@ -25,7 +26,7 @@ import { patchNuxtConfig } from '../utils/nuxt-config.js'
  */
 export const battlestackThemeFeature: Feature = {
     id: 'nuxt4:battlestack-theme',
-    version: '1.0.2',
+    version: '1.1.0',
     label: 'Battlestack theme (design system on Nuxt UI)',
     description: 'Battlestack tokens + brand for Nuxt UI, as a Nuxt layer.',
     frameworks: ['nuxt4'],
@@ -62,7 +63,7 @@ export const battlestackThemeFeature: Feature = {
                     '',
                     '- `tokens.css`: Tailwind `@theme` ramps (brand / lilac / warm-stone) and the `--ui-*` values for light and dark, imported in `app/assets/css/main.css` after `@import "@nuxt/ui"`.',
                     '- the semantic alias map in `app/app.config.ts` (`ui.colors`: `primary: \'brand\'`, `secondary: \'lilac\'`, `neutral: \'stone\'`).',
-                    '- `<BsLogo>`: the Battlestack lockup, the only component the layer ships (brand, not UI).',
+                    '- `<BsLogo>`: the Battlestack lockup, the only component the layer ships (brand, not UI). The app shell renders it through `app/components/AppLogo.vue` (`nuxt4:landing-shell`), in the header and on the sign-in screen; `battlestack own` that file to put a client logo there.',
                     '',
                     'Branding lives in tokens, only in tokens. This project\'s own overrides go in `app/assets/css/brand.css`, which is yours to edit and which `battlestack pull` never touches. Re-value existing `--ui-*` names there (both `:root` and `.dark`); never invent a name, because nothing reads an invented name.',
                     '',
@@ -93,6 +94,7 @@ async function wireTheme(ctx: RunContext, owned: Set<string> = new Set()): Promi
     })
     if (!owned.has('app/assets/css/main.css')) await importThemeCss(ctx)
     if (!owned.has('app/app.config.ts')) await applyColorAliases(ctx)
+    await applyAppLogoVariant(ctx)
 }
 
 /**
