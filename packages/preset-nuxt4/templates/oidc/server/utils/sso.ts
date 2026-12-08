@@ -11,8 +11,6 @@ import { openSsoToken, sealSsoToken } from '#server/utils/sso-tokens'
 import { sameString, SsoLogoutTokenError, verifySsoIdToken, verifySsoLogoutToken } from '#server/utils/sso-jwt'
 import { parseSsoConfig, refreshFailureEndsSession, ssoAccountDecision, ssoSessionDecision, type SsoConfig } from '#server/utils/sso-policy'
 
-export type { SsoConfig }
-
 interface Discovery {
     issuer: string
     authorization_endpoint: string
