@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BattlestackRegistries } from '@battlestack/core'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
 import { printCommandHelp, printHelp } from '../src/cli/help.js'
 
 afterEach(() => {

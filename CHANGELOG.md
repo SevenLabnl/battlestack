@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Breaking for plugins:** `@battlestack/core` and `@battlestack/tui` no
+  longer have an index that re-exports everything, and
+  `@battlestack/preset-nuxt4`'s index only exports the plugin. Import each
+  symbol from the module that defines it, for example
+  `import { defineBattlestackPlugin } from '@battlestack/core/plugin.js'`,
+  `import type { Feature } from '@battlestack/core/types/feature.js'` and
+  `import * as ui from '@battlestack/tui/ui.js'`. An import from the bare
+  package name fails with `"." is not exported`.
 - New opt-in feature `nuxt4:oidc`: single sign-on through an OpenID Connect
   provider such as Authentik, next to password login. It uses the
   authorization code flow with PKCE and nonce, takes the user's role from

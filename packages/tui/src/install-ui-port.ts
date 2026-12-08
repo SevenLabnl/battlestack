@@ -1,4 +1,4 @@
-import { setUiPort } from '@battlestack/core'
+import { setUiPort } from '@battlestack/core/ui-port.js'
 import * as ui from './ui.js'
 
 /** Wires this package's `ui.ts` into core's `UiPort` seam. Hosts call this at startup. */

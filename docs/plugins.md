@@ -37,8 +37,11 @@ the entire surface:
 
 ## The smallest useful plugin
 
+`@battlestack/core` has no index: import each symbol from the module that defines it, such as
+`@battlestack/core/plugin.js` or `@battlestack/core/types/feature.js`. The same holds for `@battlestack/tui`.
+
 ```ts
-import { defineBattlestackPlugin } from '@battlestack/core'
+import { defineBattlestackPlugin } from '@battlestack/core/plugin.js'
 import { myFeature } from './features/my-feature.js'
 
 export default defineBattlestackPlugin({
@@ -167,7 +170,8 @@ A feature is a plain object. Only `id`, `label`, `stage`, `version` and
 `execute` are required; everything else is opt-in.
 
 ```ts
-import { STAGE, type Feature } from '@battlestack/core'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import type { Feature } from '@battlestack/core/types/feature.js'
 
 export const analyticsFeature: Feature = {
     id: 'acme:analytics',

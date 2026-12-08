@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { run } from '@battlestack/core/utils/run.js'
 import { ciFeature } from '../src/features/ci.js'
-import type { PackageManager } from '@battlestack/core'
+import type { PackageManager } from '@battlestack/core/types/package-manager.js'
 import { mockRunContext } from './test-utils.js'
 
 vi.mock('@battlestack/core/utils/run.js', () => ({ run: vi.fn(async () => ({ stdout: '', stderr: '' })) }))

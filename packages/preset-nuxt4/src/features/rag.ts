@@ -1,8 +1,10 @@
 import prompts from 'prompts'
 import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
-import { STAGE } from '@battlestack/core'
-import type { EnvVar, Feature, RunContext } from '@battlestack/core'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import type { EnvVar } from '@battlestack/core/types/env.js'
+import type { Feature } from '@battlestack/core/types/feature.js'
+import type { RunContext } from '@battlestack/core/types/run-context.js'
 import { DEFAULT_EMBEDDING_MODEL } from '@battlestack/core/constants/ai.js'
 
 const DEFAULT_DIMENSIONS = 1536

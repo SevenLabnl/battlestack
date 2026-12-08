@@ -2,20 +2,15 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-    CLIError,
-    ErrorCode,
-    MANIFEST_PATH,
-    silentLoader,
-    STAGE,
-    updateLedger,
-    writeManifest,
-    writeRecorded,
-    type BattlestackRegistries,
-    type Feature,
-    type ProjectManifest,
-    type RunContext,
-} from '@battlestack/core'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { MANIFEST_PATH, writeManifest } from '@battlestack/core/manifest.js'
+import { silentLoader } from '@battlestack/core/run-context.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { updateLedger, writeRecorded } from '@battlestack/core/utils/templates.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { addCommand, removeCommand } from '../src/commands/add-remove.js'
 import { pullCommand } from '../src/commands/pull.js'
 import { writeReport } from '../src/commands/pull-safety.js'

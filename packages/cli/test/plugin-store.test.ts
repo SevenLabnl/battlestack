@@ -10,9 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const spawnSyncResolved = vi.fn()
 const loadPlugins = vi.fn()
-vi.mock('@battlestack/core', async (importOriginal) => ({
+vi.mock('@battlestack/core/utils/win-exec.js', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     spawnSyncResolved: (...a: unknown[]) => spawnSyncResolved(...a),
+}))
+vi.mock('@battlestack/core/loader.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     loadPlugins: (...a: unknown[]) => loadPlugins(...a),
 }))
 

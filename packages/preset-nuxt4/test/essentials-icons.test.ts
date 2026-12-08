@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { InstalledFeatureRecord } from '@battlestack/core'
+import type { InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
 import { essentialsFeature } from '../src/features/essentials.js'
 import { mockRunContext } from './test-utils.js'
 

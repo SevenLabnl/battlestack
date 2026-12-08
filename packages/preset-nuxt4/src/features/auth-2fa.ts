@@ -1,8 +1,8 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
-import type { EnvVar } from '@battlestack/core'
-import type { Feature } from '@battlestack/core'
-import { STAGE } from '@battlestack/core'
+import type { EnvVar } from '@battlestack/core/types/env.js'
+import type { Feature } from '@battlestack/core/types/feature.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
 
 /** TOTP-based two-factor auth. Secrets encrypted at rest with AES-256-GCM via `NUXT_TOTP_ENCRYPTION_KEY`. */
 export const auth2faFeature: Feature = {

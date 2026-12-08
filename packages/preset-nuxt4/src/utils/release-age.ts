@@ -2,8 +2,11 @@ import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
-import { exists, resolveSpawn, updateLedger, type RunContext } from '@battlestack/core'
-import { ui } from '@battlestack/tui'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { resolveSpawn } from '@battlestack/core/utils/win-exec.js'
+import { updateLedger } from '@battlestack/core/utils/templates.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import * as ui from '@battlestack/tui/ui.js'
 
 const execFileAsync = promisify(execFile)
 

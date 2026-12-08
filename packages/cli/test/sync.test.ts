@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { syncCommand } from '../src/commands/sync.js'
-import type { BattlestackRegistries, ParsedArgs } from '@battlestack/core'
+import type { BattlestackRegistries } from '@battlestack/core/registry.js'
+import type { ParsedArgs } from '@battlestack/core/types/cli.js'
 import type { Ora } from 'ora'
 
 // `battlestack sync` is pull, bump, doctor, in that order. The three are stubbed so

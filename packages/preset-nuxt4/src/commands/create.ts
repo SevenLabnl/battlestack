@@ -1,41 +1,28 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import prompts from 'prompts'
-import {
-    acquireProjectLock,
-    CLIError,
-    enabledHas,
-    ErrorCode,
-    probeAndFreezePorts,
-    projectPorts,
-    resolvePackageManager,
-    runFeatures,
-    writeLocalState,
-    type BattlestackRegistries,
-    type CommandContext,
-    type ParsedArgs,
-    type PortAssignment,
-    type RunContext,
-} from '@battlestack/core'
+import { acquireProjectLock } from '@battlestack/core/utils/lockfile.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { enabledHas } from '@battlestack/core/run-context.js'
+import { probeAndFreezePorts, projectPorts, type PortAssignment } from '@battlestack/core/utils/port-alloc.js'
+import { resolvePackageManager } from '@battlestack/core/utils/package-manager.js'
+import { runFeatures } from '@battlestack/core/orchestrator.js'
+import { writeLocalState } from '@battlestack/core/local-state.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type CommandContext } from '@battlestack/core/types.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { describePortAttribution } from '@battlestack/core/utils/port-diagnosis.js'
-import { formatProject } from '../features/install.js'
+import { formatProject } from '../utils/format-project.js'
 import { generateMigration } from '../utils/migrations.js'
 import { validateBaseDir, validateProjectName } from '@battlestack/core/utils/validation.js'
 import { enforcePreflight, runEnvPreflight } from '@battlestack/core/utils/preflight.js'
 import { describeStale, detectStale, recreateProject } from '@battlestack/core/utils/recreate.js'
-import {
-    confirmProceed,
-    isNonInteractive,
-    printResolvedSettingsSummary,
-    promptFramework,
-    promptGateway,
-    promptPackageManager,
-    promptProjectName,
-    promptTemplate,
-    resolveOptionalFeatures,
-    runFeaturePromptHooks,
-    ui,
-} from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
+import { confirmProceed, isNonInteractive, resolveOptionalFeatures } from '@battlestack/tui/feature-selection.js'
+import { printResolvedSettingsSummary } from '@battlestack/tui/summary-printer.js'
+import { promptFramework, promptGateway, promptPackageManager, promptProjectName, promptTemplate } from '@battlestack/tui/prompts.js'
+import { runFeaturePromptHooks } from '@battlestack/tui/feature-prompts-runner.js'
 
 // commands -> src -> preset-nuxt4 -> packages -> <root>.
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')

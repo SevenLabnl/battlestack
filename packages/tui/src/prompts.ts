@@ -1,5 +1,9 @@
 import prompts from 'prompts'
-import { CLIError, ErrorCode, type BattlestackRegistries, type Framework, type PackageManager, type Template } from '@battlestack/core'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type Framework } from '@battlestack/core/types/framework.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
+import { type Template } from '@battlestack/core/types/template.js'
 
 /** Templates registered for a given framework. */
 function templatesForFramework(registries: BattlestackRegistries, frameworkId: string): Template[] {

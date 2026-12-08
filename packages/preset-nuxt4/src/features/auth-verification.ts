@@ -1,8 +1,8 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
-import type { EnvVar } from '@battlestack/core'
-import type { Feature } from '@battlestack/core'
-import { STAGE } from '@battlestack/core'
+import type { EnvVar } from '@battlestack/core/types/env.js'
+import type { Feature } from '@battlestack/core/types/feature.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
 
 /** Email verification: a signup token verified via a one-time link, optionally blocking login. */
 export const authVerificationFeature: Feature = {

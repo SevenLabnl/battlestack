@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RunContext } from '@battlestack/core'
+import type { RunContext } from '@battlestack/core/types/run-context.js'
 import { FALLBACK_CHAT_MODEL } from '@battlestack/core/constants/ai.js'
 import { mastraFeature } from '../src/features/mastra.js'
 import { mockRunContext } from './test-utils.js'

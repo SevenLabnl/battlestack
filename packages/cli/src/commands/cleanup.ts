@@ -2,21 +2,16 @@ import path from 'node:path'
 import { readdir, rm } from 'node:fs/promises'
 import prompts from 'prompts'
 import type { Ora } from 'ora'
-import { ui } from '@battlestack/tui'
-import {
-    CLIError,
-    ErrorCode,
-    exists,
-    findProjectRoot,
-    MANIFEST_PATH,
-    readManifest,
-    run,
-    writeJson,
-    type ParsedArgs,
-    type ProjectManifest,
-    type ReservedCommand,
-    resolveProjectName,
-} from '@battlestack/core'
+import * as ui from '@battlestack/tui/ui.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { exists, writeJson } from '@battlestack/core/utils/fs.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { MANIFEST_PATH, readManifest } from '@battlestack/core/manifest.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type ReservedCommand } from '@battlestack/core/types/command.js'
+import { resolveProjectName } from '@battlestack/core/project-name.js'
 
 export const cleanupReservedMeta: Omit<ReservedCommand, 'run'> = {
     name: 'cleanup',

@@ -2,18 +2,13 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
-import { ui } from '@battlestack/tui'
-import {
-    CLIError,
-    ErrorCode,
-    detectFromUserAgent,
-    run,
-    spawnSyncResolved as safeSpawnSync,
-    type GatedTarget,
-    type PackageManager,
-    type SelfUpdateOptions,
-    type UpdateDecision,
-} from '@battlestack/core'
+import * as ui from '@battlestack/tui/ui.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { detectFromUserAgent } from '@battlestack/core/utils/package-manager.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { spawnSyncResolved as safeSpawnSync } from '@battlestack/core/utils/win-exec.js'
+import { type GatedTarget, type SelfUpdateOptions, type UpdateDecision } from '@battlestack/core/types/self-update.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
 
 // Unscoped public package name (the `packages/battlestack` wrapper that users
 // globally install), used by npm view, `<pm> add -g` and the bun regex. The

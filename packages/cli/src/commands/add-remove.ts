@@ -1,38 +1,26 @@
 import path from 'node:path'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import type { Ora } from 'ora'
-import {
-    acquireProjectLock,
-    classifyFileState,
-    CLIError,
-    ErrorCode,
-    exists,
-    findProjectRoot,
-    installArgs,
-    readJson,
-    readManifest,
-    recordOwned,
-    run,
-    ownedPaths,
-    toPosixRel,
-    MANIFEST_PATH,
-    writeJson,
-    writeManifest,
-    type BattlestackRegistries,
-    type EnvVar,
-    type Feature,
-    type PackageManager,
-    type ParsedArgs,
-    type ReservedCommand,
-    type RunContext,
-    resolveProjectName,
-    UPDATING_STATE_KEY,
-    updateLedger,
-    type InstalledFeatureRecord,
-    type ProjectManifest,
-} from '@battlestack/core'
-import { applyEnv, collectEnvForFeature, dropRetiredDeps } from '@battlestack/preset-nuxt4'
-import { ui } from '@battlestack/tui'
+import { acquireProjectLock } from '@battlestack/core/utils/lockfile.js'
+import { classifyFileState, UPDATING_STATE_KEY, updateLedger } from '@battlestack/core/utils/templates.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { exists, readJson, writeJson } from '@battlestack/core/utils/fs.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { installArgs } from '@battlestack/core/utils/package-manager.js'
+import { readManifest, recordOwned, ownedPaths, toPosixRel, MANIFEST_PATH, writeManifest } from '@battlestack/core/manifest.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type EnvVar } from '@battlestack/core/types/env.js'
+import { type Feature, type InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ReservedCommand } from '@battlestack/core/types/command.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { resolveProjectName } from '@battlestack/core/project-name.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { applyEnv, collectEnvForFeature } from '@battlestack/preset-nuxt4/features/env.js'
+import { dropRetiredDeps } from '@battlestack/preset-nuxt4/utils/declared-deps.js'
+import * as ui from '@battlestack/tui/ui.js'
 import { formatAndReconcile } from './format-project.js'
 import { needsAttention, NEEDS_ATTENTION_EXIT_CODE, renderReport, REPORT_PATH, writeReport, type PullSummary } from './pull-safety.js'
 
@@ -56,26 +44,16 @@ export const removeReservedMeta: Omit<ReservedCommand, 'run'> = {
 
 export async function addCommand(args: ParsedArgs, loader: Ora, registries: BattlestackRegistries): Promise<void> {
     const requested = args.projectName
-    if (!requested) {
-        if (args.help) {
-            await printAddHelp(registries)
-            return
-        }
-        throw new CLIError(ErrorCode.UNKNOWN_FEATURE, 'Usage: battlestack add <feature-id>')
-    }
     if (args.help) {
         await printAddHelp(registries)
         return
     }
+    if (!requested) {
+        throw new CLIError(ErrorCode.UNKNOWN_FEATURE, 'Usage: battlestack add <feature-id>')
+    }
 
     const projectRoot = await requireProjectRoot()
-    const manifest = await readManifest(projectRoot, registries)
-    if (!manifest) {
-        throw new CLIError(
-            ErrorCode.SCAFFOLD_FAILED,
-            `No manifest at ${projectRoot}/.battlestack/manifest.json`,
-        )
-    }
+    const manifest = await requireManifest(projectRoot, registries)
 
     const template = registries.templates.get(manifest.template)
     // `requested` is resolved first: everything below compares fqids.
@@ -108,13 +86,7 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
     const pm = manifest.packageManager as PackageManager
     const fullEnabled = [...manifest.features.map((f) => f.id), fqid]
     const ctx = buildCtx(projectRoot, manifest, fullEnabled, pm, args, registries)
-    // Pre-primed so writeManifest preserves existing entries, and the writers skip owned paths. Keyed bare.
-    for (const f of manifest.features) {
-        if (!registries.features.has(f.id)) continue
-        const bare = registries.features.get(f.id).id
-        ctx.state[`files:${bare}`] = { ...f.files }
-        if (f.ownedByUser) ctx.state[`owned:${bare}`] = [...f.ownedByUser]
-    }
+    primeInstalledState(ctx, manifest, registries)
 
     ui.section(`Add ${fqid}`)
     ui.dim(projectRoot)
@@ -127,11 +99,7 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
     // Rollback covers only files this run created, tracked in `created:<id>`.
     try {
         await newFeature.execute(ctx)
-        if (newFeature.structuralFiles) {
-            for (const rel of newFeature.structuralFiles(ctx)) {
-                recordOwned(ctx, bareStateId, rel)
-            }
-        }
+        for (const rel of newFeature.structuralFiles?.(ctx) ?? []) recordOwned(ctx, bareStateId, rel)
     } catch (err) {
         await rollbackNewFiles(ctx, bareStateId)
         loader.fail(`${fqid} failed`)
@@ -157,21 +125,39 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
     await writeManifest(ctx)
 
     ui.blank()
+    await reportAddResult(ctx, projectRoot, fqid)
+    printEnvDiff(envDiff)
+    ui.blank()
+}
+
+/** Pre-primed so writeManifest preserves existing entries, and the writers skip owned paths. Keyed bare. */
+function primeInstalledState(ctx: RunContext, manifest: ProjectManifest, registries: BattlestackRegistries): void {
+    for (const f of manifest.features) {
+        if (!registries.features.has(f.id)) continue
+        const bare = registries.features.get(f.id).id
+        ctx.state[`files:${bare}`] = { ...f.files }
+        if (f.ownedByUser) ctx.state[`owned:${bare}`] = [...f.ownedByUser]
+    }
+}
+
+async function reportAddResult(ctx: RunContext, projectRoot: string, fqid: string): Promise<void> {
     const ledger = updateLedger(ctx)
     const leftover: PullSummary = {
         merged: ledger.merged, conflicts: ledger.conflicts, staged: ledger.staged,
         backups: [], unmanaged: [], restored: [], added: [], orphans: [], actions: ledger.actions, repairs: [],
     }
-    if (needsAttention(leftover)) {
-        const reportPath = await writeAddReport(projectRoot, fqid, leftover)
-        const files = ledger.conflicts.length + ledger.staged.length
-        ui.warn(files > 0 ? `Added ${fqid}, merging into ${files} existing file(s) that need a look` : `Added ${fqid}, with steps left`)
-        ui.dim(`  Next steps: ${reportPath}`)
-        process.exitCode = NEEDS_ATTENTION_EXIT_CODE
-    } else {
+    if (!needsAttention(leftover)) {
         ui.ok(`Added ${fqid}`)
+        return
     }
+    const reportPath = await writeAddReport(projectRoot, fqid, leftover)
+    const files = ledger.conflicts.length + ledger.staged.length
+    ui.warn(files > 0 ? `Added ${fqid}, merging into ${files} existing file(s) that need a look` : `Added ${fqid}, with steps left`)
+    ui.dim(`  Next steps: ${reportPath}`)
+    process.exitCode = NEEDS_ATTENTION_EXIT_CODE
+}
 
+function printEnvDiff(envDiff: Awaited<ReturnType<typeof applyEnv>>): void {
     if (envDiff.newKeys.length > 0) {
         ui.blank()
         ui.warn('Verify these new env keys in .env')
@@ -187,7 +173,6 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
         }
         ui.dim('  .env was not modified; update manually to adopt the new defaults.')
     }
-    ui.blank()
 }
 
 /** Puts add's leftovers above an earlier report, so a pull's unfinished items stay listed, replacing this feature's own earlier block. */
@@ -249,13 +234,7 @@ function handOverOwnership(manifest: ProjectManifest, record: InstalledFeatureRe
 }
 
 async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries, requested: string, projectRoot: string): Promise<void> {
-    const manifest = await readManifest(projectRoot, registries)
-    if (!manifest) {
-        throw new CLIError(
-            ErrorCode.SCAFFOLD_FAILED,
-            `No manifest at ${projectRoot}/.battlestack/manifest.json`,
-        )
-    }
+    const manifest = await requireManifest(projectRoot, registries)
 
     // Resolved up front, as `optedOut` is compared against fqid lists. Unknown ids stay as-is.
     const featureId = registries.features.has(requested)
@@ -272,59 +251,15 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
 
     // No plugin to ask which files are safe to delete, so only the record goes.
     if (!registries.features.has(featureId)) {
-        const required = registries.templates.has(manifest.template)
-            && registries.templates.get(manifest.template).requiredFeatures.includes(featureId)
-        const dependents = dependentsOf(manifest, featureId, registries)
-        if ((required || dependents.length > 0) && !args.force) {
-            const why = required
-                ? `it is a required feature of template "${manifest.template}"`
-                : `${dependents.join(', ')} require${dependents.length === 1 ? 's' : ''} it`
-            throw new CLIError(
-                ErrorCode.UNSUPPORTED_FEATURE,
-                `Not removing ${featureId}: ${why}. Pass --force to drop its record anyway.`,
-            )
-        }
-        if (args.dryRun) {
-            ui.info(`dry-run: would drop the record of ${featureId} and leave its files on disk`)
-            return
-        }
-        handOverOwnership(manifest, record)
-        manifest.features = manifest.features.filter((f) => f.id !== featureId)
-        manifest.optedOut = [...new Set([...(manifest.optedOut ?? []), featureId])]
-        manifest.updatedAt = new Date().toISOString()
-        await writeJson(path.join(projectRoot, MANIFEST_PATH), manifest)
-        ui.ok(`Dropped the record of ${featureId}, whose plugin is not loaded.`)
-        ui.dim(`  Its ${Object.keys(record.files).length} file(s) stay on disk and are no longer managed.`)
+        await dropUnloadedRecord(args, registries, projectRoot, manifest, record)
         return
     }
 
     const template = registries.templates.get(manifest.template)
     const isRequired = template.requiredFeatures.includes(featureId)
 
-    const myFiles = new Set(Object.keys(record.files))
-    const conflicts: Array<{ rel: string, otherFeature: string }> = []
-    for (const other of manifest.features) {
-        if (other.id === featureId) continue
-        for (const rel of Object.keys(other.files)) {
-            if (myFiles.has(rel)) conflicts.push({ rel, otherFeature: other.id })
-        }
-    }
-    if (conflicts.length > 0) {
-        ui.fail('Cannot remove: files shared with other features')
-        for (const c of conflicts) ui.bullet(`${c.rel} ${ui.color.dim('← also owned by ' + c.otherFeature)}`)
-        throw new CLIError(ErrorCode.UNSUPPORTED_FEATURE, 'Shared file ownership prevents removal')
-    }
-
-    // pristine → delete, drifted → leave. Owned files are skipped.
-    const pristine: string[] = []
-    const drifted: string[] = []
-    const ownedSet = ownedPaths(manifest)
-    for (const [rel, recordedHash] of Object.entries(record.files)) {
-        const abs = path.join(projectRoot, rel)
-        const state = await classifyFileState(abs, recordedHash, ownedSet.has(toPosixRel(rel)))
-        if (state === 'pristine' || state === 'missing') pristine.push(rel)
-        else if (state === 'drifted') drifted.push(rel)
-    }
+    assertNoSharedFiles(manifest, record)
+    const { pristine, drifted } = await classifyRecordFiles(projectRoot, manifest, record)
 
     if (isRequired) {
         ui.warn(
@@ -335,28 +270,11 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
     }
 
     if (args.dryRun) {
-        ui.info(`dry-run: would delete ${pristine.length} pristine file(s)`)
-        for (const rel of pristine) ui.dim(`  ${rel}`)
-        if (drifted.length > 0) {
-            ui.info(`would leave ${drifted.length} drifted file(s) for manual cleanup`)
-            for (const rel of drifted) ui.dim(`  ${rel}`)
-        }
-        ui.dim(`  would record "${featureId}" as opted-out so \`battlestack pull\` leaves it gone`)
+        printRemoveDryRun(featureId, pristine, drifted)
         return
     }
 
-    let deleted = 0
-    for (const rel of pristine) {
-        const dest = path.join(projectRoot, rel)
-        try {
-            await rm(dest, { force: true })
-            deleted++
-        } catch (err) {
-            ui.warn(`could not remove ${rel}: ${(err as Error).message}`)
-        }
-        await rm(`${dest}.battlestack.new`, { force: true })
-        await rm(`${dest}.battlestack.patch`, { force: true })
-    }
+    const deleted = await deletePristineFiles(projectRoot, pristine)
 
     const pm = manifest.packageManager as PackageManager
     const ctxForDeps = buildCtx(
@@ -370,6 +288,127 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
     const removedOnly = computeRemovedOnlyDeps(ctxForDeps, featureId, registries)
     await stripDepsAndInstall(ctxForDeps, removedOnly, pm)
 
+    const ctx = await writeManifestWithout(args, registries, projectRoot, manifest, record)
+    printRemoveSummary(ctx, featureId, deleted, drifted)
+}
+
+async function requireManifest(projectRoot: string, registries: BattlestackRegistries): Promise<ProjectManifest> {
+    const manifest = await readManifest(projectRoot, registries)
+    if (!manifest) {
+        throw new CLIError(
+            ErrorCode.SCAFFOLD_FAILED,
+            `No manifest at ${projectRoot}/.battlestack/manifest.json`,
+        )
+    }
+    return manifest
+}
+
+/** Drops the record of a feature whose plugin is not loaded, leaving its files on disk. */
+async function dropUnloadedRecord(
+    args: ParsedArgs,
+    registries: BattlestackRegistries,
+    projectRoot: string,
+    manifest: ProjectManifest,
+    record: InstalledFeatureRecord,
+): Promise<void> {
+    const featureId = record.id
+    if (!args.force) assertNotNeeded(manifest, featureId, registries)
+    if (args.dryRun) {
+        ui.info(`dry-run: would drop the record of ${featureId} and leave its files on disk`)
+        return
+    }
+    handOverOwnership(manifest, record)
+    manifest.features = manifest.features.filter((f) => f.id !== featureId)
+    manifest.optedOut = [...new Set([...(manifest.optedOut ?? []), featureId])]
+    manifest.updatedAt = new Date().toISOString()
+    await writeJson(path.join(projectRoot, MANIFEST_PATH), manifest)
+    ui.ok(`Dropped the record of ${featureId}, whose plugin is not loaded.`)
+    ui.dim(`  Its ${Object.keys(record.files).length} file(s) stay on disk and are no longer managed.`)
+}
+
+/** Throws when the template requires `featureId` or another installed feature does. */
+function assertNotNeeded(manifest: ProjectManifest, featureId: string, registries: BattlestackRegistries): void {
+    const required = registries.templates.has(manifest.template)
+        && registries.templates.get(manifest.template).requiredFeatures.includes(featureId)
+    const dependents = dependentsOf(manifest, featureId, registries)
+    if (!required && dependents.length === 0) return
+    const why = required
+        ? `it is a required feature of template "${manifest.template}"`
+        : `${dependents.join(', ')} require${dependents.length === 1 ? 's' : ''} it`
+    throw new CLIError(
+        ErrorCode.UNSUPPORTED_FEATURE,
+        `Not removing ${featureId}: ${why}. Pass --force to drop its record anyway.`,
+    )
+}
+
+function assertNoSharedFiles(manifest: ProjectManifest, record: InstalledFeatureRecord): void {
+    const myFiles = new Set(Object.keys(record.files))
+    const conflicts: Array<{ rel: string, otherFeature: string }> = []
+    for (const other of manifest.features) {
+        if (other.id === record.id) continue
+        for (const rel of Object.keys(other.files)) {
+            if (myFiles.has(rel)) conflicts.push({ rel, otherFeature: other.id })
+        }
+    }
+    if (conflicts.length === 0) return
+    ui.fail('Cannot remove: files shared with other features')
+    for (const c of conflicts) ui.bullet(`${c.rel} ${ui.color.dim('← also owned by ' + c.otherFeature)}`)
+    throw new CLIError(ErrorCode.UNSUPPORTED_FEATURE, 'Shared file ownership prevents removal')
+}
+
+async function classifyRecordFiles(
+    projectRoot: string,
+    manifest: ProjectManifest,
+    record: InstalledFeatureRecord,
+): Promise<{ pristine: string[], drifted: string[] }> {
+    // pristine → delete, drifted → leave. Owned files are skipped.
+    const pristine: string[] = []
+    const drifted: string[] = []
+    const ownedSet = ownedPaths(manifest)
+    for (const [rel, recordedHash] of Object.entries(record.files)) {
+        const abs = path.join(projectRoot, rel)
+        const state = await classifyFileState(abs, recordedHash, ownedSet.has(toPosixRel(rel)))
+        if (state === 'pristine' || state === 'missing') pristine.push(rel)
+        else if (state === 'drifted') drifted.push(rel)
+    }
+    return { pristine, drifted }
+}
+
+function printRemoveDryRun(featureId: string, pristine: string[], drifted: string[]): void {
+    ui.info(`dry-run: would delete ${pristine.length} pristine file(s)`)
+    for (const rel of pristine) ui.dim(`  ${rel}`)
+    if (drifted.length > 0) {
+        ui.info(`would leave ${drifted.length} drifted file(s) for manual cleanup`)
+        for (const rel of drifted) ui.dim(`  ${rel}`)
+    }
+    ui.dim(`  would record "${featureId}" as opted-out so \`battlestack pull\` leaves it gone`)
+}
+
+async function deletePristineFiles(projectRoot: string, pristine: string[]): Promise<number> {
+    let deleted = 0
+    for (const rel of pristine) {
+        const dest = path.join(projectRoot, rel)
+        try {
+            await rm(dest, { force: true })
+            deleted++
+        } catch (err) {
+            ui.warn(`could not remove ${rel}: ${(err as Error).message}`)
+        }
+        await rm(`${dest}.battlestack.new`, { force: true })
+        await rm(`${dest}.battlestack.patch`, { force: true })
+    }
+    return deleted
+}
+
+/** Writes the manifest without `record`, opted out, and returns the context of the remaining features. */
+async function writeManifestWithout(
+    args: ParsedArgs,
+    registries: BattlestackRegistries,
+    projectRoot: string,
+    manifest: ProjectManifest,
+    record: InstalledFeatureRecord,
+): Promise<RunContext> {
+    const featureId = record.id
     const receivers = handOverOwnership(manifest, record)
     manifest.features = manifest.features.filter((f) => f.id !== featureId)
     manifest.updatedAt = new Date().toISOString()
@@ -377,7 +416,7 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
         projectRoot,
         manifest,
         manifest.features.map((f) => f.id),
-        pm,
+        manifest.packageManager as PackageManager,
         args,
         registries,
     )
@@ -391,7 +430,10 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
     }
     ctx.state.optedOut = [...new Set([...(manifest.optedOut ?? []), featureId])]
     await writeManifest(ctx)
+    return ctx
+}
 
+function printRemoveSummary(ctx: RunContext, featureId: string, deleted: number, drifted: string[]): void {
     ui.blank()
     ui.ok(
         `Removed ${featureId} (${deleted} file(s) deleted`

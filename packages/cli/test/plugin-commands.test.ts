@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BattlestackRegistries, silentLoader, type Provenance } from '@battlestack/core'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { silentLoader } from '@battlestack/core/run-context.js'
+import { type Provenance } from '@battlestack/core/types.js'
 import { dispatchPluginCommand, isScaffoldOnly, lookupPluginCommand, pluginCommandGroups, pluginCommandUsage } from '../src/cli/plugin-commands.js'
 
 const alpha: Provenance = { plugin: '@test/alpha', namespace: 'alpha' }

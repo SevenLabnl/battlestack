@@ -1,12 +1,9 @@
 import path from 'node:path'
-import {
-    hashFile,
-    isFeatureEnabled,
-    recordFile,
-    type Feature,
-    type RunContext,
-    type AiTool,
-} from '@battlestack/core'
+import { hashFile, recordFile } from '@battlestack/core/manifest.js'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { type AiTool } from '@battlestack/core/types/ai-tool.js'
 import { copyTemplateDirRecorded, templatesDir, updateFromTemplateDir } from '@battlestack/core/utils/templates.js'
 import { writeFileEnsured } from '@battlestack/core/utils/fs.js'
 import { STAGE } from '@battlestack/core/constants/stages.js'

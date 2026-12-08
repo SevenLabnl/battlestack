@@ -1,7 +1,8 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { loadPlugins, PLUGIN_NAME_RE, spawnSyncResolved, type PluginSource } from '@battlestack/core'
+import { loadPlugins, PLUGIN_NAME_RE, type PluginSource } from '@battlestack/core/loader.js'
+import { spawnSyncResolved } from '@battlestack/core/utils/win-exec.js'
 import { computeGatedTarget, formatWindow, semverLt } from './commands/self-update.js'
 
 /** A minimal npm project owned by the CLI at `<battlestackHome>/plugins`. Uses the user's npm auth. */
@@ -12,7 +13,7 @@ interface StorePkg {
     dependencies: Record<string, string>
 }
 
-export const PLUGIN_RELEASE_AGE_MINUTES = 3 * 24 * 60
+const PLUGIN_RELEASE_AGE_MINUTES = 3 * 24 * 60
 
 export interface PluginRelease {
     /** What the `latest` dist-tag points at. */
@@ -46,7 +47,7 @@ async function writeStore(dir: string, pkg: StorePkg): Promise<void> {
     await writeFile(path.join(dir, 'package.json'), JSON.stringify(pkg, null, 4) + '\n')
 }
 
-export function installedVersion(dir: string, name: string): string | null {
+function installedVersion(dir: string, name: string): string | null {
     try {
         const pkg = JSON.parse(readFileSync(path.join(dir, 'node_modules', name, 'package.json'), 'utf8'))
         return typeof pkg.version === 'string' ? pkg.version : null

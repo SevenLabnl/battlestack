@@ -1,20 +1,16 @@
 import path from 'node:path'
-import {
-    readJson,
-    writeJson,
-    allocatePort,
-    run,
-    resolveProjectPM,
-    CLIError,
-    ErrorCode,
-    STAGE,
-    type Feature,
-    type ProjectCommand,
-    type RunContext,
-} from '@battlestack/core'
+import { readJson, writeJson } from '@battlestack/core/utils/fs.js'
+import { allocatePort } from '@battlestack/core/utils/port-alloc.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { resolveProjectPM } from '@battlestack/core/utils/package-manager.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ProjectCommand } from '@battlestack/core/types/command.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
 
 /** Vitest config, a sample unit test and `test` scripts. Three projects: unit, nuxt, e2e. */
 export const vitestFeature: Feature = {

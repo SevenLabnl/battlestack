@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dropRetiredDeps, keepsHigherFloor, matchesRetired, reconcileDependencyBuckets } from '../src/features/install.js'
+import { dropRetiredDeps, matchesRetired } from '../src/utils/declared-deps.js'
+import { keepsHigherFloor, reconcileDependencyBuckets } from '../src/utils/dependency-buckets.js'
 
 it('keeps an existing pin when a bare dependency moves buckets', () => {
     const pkg: Record<string, unknown> = { dependencies: { typescript: '^5.9.0' }, devDependencies: {} }

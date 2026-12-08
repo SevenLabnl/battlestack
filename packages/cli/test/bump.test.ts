@@ -2,13 +2,10 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-    addArgs,
-    BattlestackRegistries,
-    installArgs,
-    type Feature,
-    type Provenance,
-} from '@battlestack/core'
+import { addArgs, installArgs } from '@battlestack/core/utils/package-manager.js'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type Provenance } from '@battlestack/core/types.js'
 import { defaultArgs, withCwd, withCwdCapture } from './test-utils.js'
 
 /**
@@ -17,7 +14,7 @@ import { defaultArgs, withCwd, withCwdCapture } from './test-utils.js'
  */
 
 const run = vi.fn(async (_cmd: string, _args: string[], _opts?: unknown) => ({ stdout: '', stderr: '', code: 0 }))
-vi.mock('@battlestack/core', async (importOriginal) => ({
+vi.mock('@battlestack/core/utils/run.js', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     run: (...a: Parameters<typeof run>) => run(...a),
 }))

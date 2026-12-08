@@ -2,7 +2,10 @@ import path from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
-import { allocatePort, STAGE, type EnvVar, type Feature } from '@battlestack/core'
+import { allocatePort } from '@battlestack/core/utils/port-alloc.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type EnvVar } from '@battlestack/core/types/env.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
 
 /**
  * S3-compatible object storage. Uploads proxy through the app, downloads are presigned.

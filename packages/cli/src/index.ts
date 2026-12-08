@@ -3,19 +3,17 @@ import path from 'node:path'
 import os from 'node:os'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import {
-    CLIError,
-    discoverPlugins,
-    ErrorCode,
-    findProjectRoot,
-    loadPlugins,
-    notifyIfOutdated,
-    setHostServices,
-    wrapError,
-    type LoadResult,
-    type RunContext,
-} from '@battlestack/core'
-import { installUiPort, ui } from '@battlestack/tui'
+import type { Ora } from 'ora'
+import { CLIError, ErrorCode, wrapError } from '@battlestack/core/utils/errors.js'
+import { discoverPlugins, loadPlugins, type LoadResult } from '@battlestack/core/loader.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { notifyIfOutdated } from '@battlestack/core/utils/update-check.js'
+import { setHostServices } from '@battlestack/core/host-services.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import * as ui from '@battlestack/tui/ui.js'
+import { installUiPort } from '@battlestack/tui/install-ui-port.js'
 import { parseArgs, stripCommandToken } from './cli/args.js'
 import { dispatchPluginCommand } from './cli/plugin-commands.js'
 import { printCommandHelp, printHelp } from './cli/help.js'
@@ -135,6 +133,17 @@ function printSkills(result: LoadResult): void {
     for (const s of sources) console.log(`  ${s}`)
 }
 
+const INTROSPECTION = new Map<string, (result: LoadResult) => void>([
+    ['plugins', printPlugins],
+    ['templates', printTemplates],
+    ['features', printFeatures],
+    ['skills', printSkills],
+])
+
+function toCliError(error: unknown): CLIError {
+    return error instanceof CLIError ? error : wrapError(error, ErrorCode.SCAFFOLD_FAILED)
+}
+
 async function main(): Promise<void> {
     installUiPort()
     setHostServices({ bootstrapProject, gatewayUp, registerProject })
@@ -147,72 +156,32 @@ async function main(): Promise<void> {
         return
     }
 
+    if (await runProjectAgnosticCommand(args)) return
+
+    await runBootedCommand(args, rawArgv)
+}
+
+/** Commands that run before plugin auto-updates and never look for a project. Returns true when handled. */
+async function runProjectAgnosticCommand(args: ParsedArgs): Promise<boolean> {
     // Runs inside a project or not: it upgrades the globally-installed CLI, not deps.
     if (args.projectName === 'self-update' || args.projectName === 'update') {
-        if (args.help) {
-            printCommandHelp('self-update')
-            return
-        }
-        try {
-            await selfUpdateCommand({
-                packageManager: args.packageManager,
-                tag: args.template,
-                force: args.force,
-            })
-            await resetPluginUpdateCheck(BATTLESTACK_HOME)
-        } catch (error) {
-            const cliError
-                = error instanceof CLIError ? error : wrapError(error, ErrorCode.SCAFFOLD_FAILED)
-            ui.printError(
-                cliError.getUserMessage(),
-                cliError.getRecoveryHint(),
-                args.debug ? String(cliError.stack ?? cliError) : undefined,
-            )
-            process.exitCode = 1
-        }
-        return
+        await runSelfUpdate(args)
+        return true
     }
 
     // Plugin-store management, project-agnostic.
     if (args.projectName === 'plugin') {
-        try {
-            const [sub, spec, ...rest] = args.positionals.slice(1)
-            if (sub === 'add' && spec) await pluginAdd(BATTLESTACK_HOME, spec)
-            else if (sub === 'remove' && spec) await pluginRemove(BATTLESTACK_HOME, spec)
-            else if (sub === 'list') await pluginList(BATTLESTACK_HOME)
-            else if (sub === 'update') {
-                const ok = await pluginUpdate(BATTLESTACK_HOME, spec ? [spec, ...rest] : [], {
-                    force: args.force,
-                    verify: async (name) => storePluginLoadError(await discoverPlugins({
-                        bundled: BUNDLED,
-                        bundledBasedir: path.dirname(fileURLToPath(import.meta.url)),
-                        battlestackHome: BATTLESTACK_HOME,
-                        env: {},
-                    }), name),
-                    onRejected: (name, version) => recordRejectedVersion(BATTLESTACK_HOME, name, version),
-                })
-                if (!ok) process.exitCode = 1
-            } else if (sub === 'outdated') {
-                if (await pluginOutdated(BATTLESTACK_HOME) > 0) process.exitCode = 1
-            } else if (sub === 'auto-update' && spec) await setAutoUpdatePolicy(BATTLESTACK_HOME, spec)
-            else {
-                console.error('usage: battlestack plugin <add|remove> <package>')
-                console.error('       battlestack plugin update [package...] [--force]')
-                console.error('       battlestack plugin list | outdated')
-                console.error('       battlestack plugin auto-update <off|notify|apply>')
-            }
-        } catch (error) {
-            ui.printError((error as Error).message ?? String(error), undefined, args.debug ? String((error as Error).stack) : undefined)
-            process.exitCode = 1
-        }
-        return
+        await runPluginStore(args)
+        return true
     }
 
     // Introspection builtins: always available, no project needed.
-    if (args.projectName === 'plugins') return show(printPlugins)
-    if (args.projectName === 'templates') return show(printTemplates)
-    if (args.projectName === 'features') return show(printFeatures)
-    if (args.projectName === 'skills') return show(printSkills)
+    const report = args.projectName ? INTROSPECTION.get(args.projectName) : undefined
+    if (report) {
+        await show(report)
+        return true
+    }
+
     // Bare `battlestack help` mirrors `--help` outside a project.
     if (args.projectName === 'help') {
         const result = await boot()
@@ -220,9 +189,79 @@ async function main(): Promise<void> {
         const projectRoot = await findProjectRoot(process.cwd())
         ui.banner(VERSION)
         await printHelp(projectRoot ? 'project' : 'scaffold', result.registries, projectRoot ?? undefined)
-        return
+        return true
     }
 
+    return false
+}
+
+async function runSelfUpdate(args: ParsedArgs): Promise<void> {
+    if (args.help) {
+        printCommandHelp('self-update')
+        return
+    }
+    try {
+        await selfUpdateCommand({
+            packageManager: args.packageManager,
+            tag: args.template,
+            force: args.force,
+        })
+        await resetPluginUpdateCheck(BATTLESTACK_HOME)
+    } catch (error) {
+        const cliError = toCliError(error)
+        ui.printError(
+            cliError.getUserMessage(),
+            cliError.getRecoveryHint(),
+            args.debug ? String(cliError.stack ?? cliError) : undefined,
+        )
+        process.exitCode = 1
+    }
+}
+
+async function runPluginStore(args: ParsedArgs): Promise<void> {
+    try {
+        await runPluginSubcommand(args)
+    } catch (error) {
+        ui.printError((error as Error).message ?? String(error), undefined, args.debug ? String((error as Error).stack) : undefined)
+        process.exitCode = 1
+    }
+}
+
+async function runPluginSubcommand(args: ParsedArgs): Promise<void> {
+    const [sub, spec, ...rest] = args.positionals.slice(1)
+    if (sub === 'add' && spec) await pluginAdd(BATTLESTACK_HOME, spec)
+    else if (sub === 'remove' && spec) await pluginRemove(BATTLESTACK_HOME, spec)
+    else if (sub === 'list') await pluginList(BATTLESTACK_HOME)
+    else if (sub === 'update') await runPluginUpdate(spec ? [spec, ...rest] : [], args.force)
+    else if (sub === 'outdated') {
+        if (await pluginOutdated(BATTLESTACK_HOME) > 0) process.exitCode = 1
+    } else if (sub === 'auto-update' && spec) await setAutoUpdatePolicy(BATTLESTACK_HOME, spec)
+    else printPluginUsage()
+}
+
+async function runPluginUpdate(names: string[], force: boolean | undefined): Promise<void> {
+    const ok = await pluginUpdate(BATTLESTACK_HOME, names, {
+        force,
+        verify: async (name) => storePluginLoadError(await discoverPlugins({
+            bundled: BUNDLED,
+            bundledBasedir: path.dirname(fileURLToPath(import.meta.url)),
+            battlestackHome: BATTLESTACK_HOME,
+            env: {},
+        }), name),
+        onRejected: (name, version) => recordRejectedVersion(BATTLESTACK_HOME, name, version),
+    })
+    if (!ok) process.exitCode = 1
+}
+
+function printPluginUsage(): void {
+    console.error('usage: battlestack plugin <add|remove> <package>')
+    console.error('       battlestack plugin update [package...] [--force]')
+    console.error('       battlestack plugin list | outdated')
+    console.error('       battlestack plugin auto-update <off|notify|apply>')
+}
+
+/** Applies pending plugin updates, boots, then dispatches with top-level error reporting. */
+async function runBootedCommand(args: ParsedArgs, rawArgv: string[]): Promise<void> {
     await applyPendingPluginUpdates(BATTLESTACK_HOME)
     const result = await boot()
     printLoadIssues(result)
@@ -231,66 +270,9 @@ async function main(): Promise<void> {
     const loader = ui.spinner()
 
     try {
-        // Intercepted before mode detection, and routed via the plugin registry.
-        if (args.projectName === 'init' && !args.help) {
-            const dispatched = await dispatchPluginCommand('init', stripCommandToken(rawArgv), loader, registries)
-            if (!dispatched) {
-                ui.printError('No "init" command available. Is @battlestack/preset-nuxt4 installed?')
-                process.exitCode = 1
-            }
-            return
-        }
-
-        // `--scaffold` forces create mode, else detect via .battlestack/manifest.json.
-        const projectRoot = args.scaffold ? null : await findProjectRoot(process.cwd())
-
-        // Outside a project, `doctor` self-diagnoses the CLI install and host environment.
-        if (args.projectName === 'doctor' && !projectRoot && !args.help) {
-            await doctorCommand(args, loader, registries)
-            return
-        }
-
-        if (args.help) {
-            if (printCommandHelp(args.projectName)) return
-            ui.banner(VERSION)
-            await printHelp(projectRoot ? 'project' : 'scaffold', registries, projectRoot ?? undefined)
-            return
-        }
-
-        if (projectRoot) {
-            await projectCommand(args, loader, projectRoot, registries, rawArgv)
-        } else {
-            ui.banner(VERSION)
-            // A recognized plugin command beats treating the positional as a project name.
-            const asCommand = args.projectName
-                ? await dispatchPluginCommand(args.projectName, stripCommandToken(rawArgv), loader, registries)
-                : false
-            if (!asCommand && args.projectName && RESERVED_COMMANDS.some((c) => c.name === args.projectName)) {
-                const migrate = registries.commands.all().some((c) => c.id === 'migrate')
-                throw new CLIError(
-                    ErrorCode.SCAFFOLD_FAILED,
-                    `\`${args.projectName}\` runs inside a battlestack project, and there is none here or in a parent directory.`
-                    + (migrate ? ' A project made with another tool can be converted first: battlestack migrate' : ''),
-                )
-            }
-            if (!asCommand) {
-                // Implicit `create`: the positional is the project name, so nothing is stripped.
-                const dispatched = await dispatchPluginCommand('create', rawArgv, loader, registries)
-                if (!dispatched) {
-                    throw new CLIError(
-                        ErrorCode.SCAFFOLD_FAILED,
-                        'No "create" command available. Is @battlestack/preset-nuxt4 installed?',
-                    )
-                }
-            }
-        }
-
-        // Best-effort, cached daily.
-        await notifyIfOutdated(VERSION)
-        await notifyOutdatedPlugins(BATTLESTACK_HOME)
+        await dispatchCommand(args, rawArgv, loader, registries)
     } catch (error) {
-        const cliError
-            = error instanceof CLIError ? error : wrapError(error, ErrorCode.SCAFFOLD_FAILED)
+        const cliError = toCliError(error)
         if (loader.isSpinning) loader.stop()
         ui.printError(
             cliError.getUserMessage(),
@@ -298,6 +280,73 @@ async function main(): Promise<void> {
             args.debug ? formatDebug(cliError) : undefined,
         )
         process.exitCode = 1
+    }
+}
+
+async function dispatchCommand(args: ParsedArgs, rawArgv: string[], loader: Ora, registries: BattlestackRegistries): Promise<void> {
+    // Intercepted before mode detection, and routed via the plugin registry.
+    if (args.projectName === 'init' && !args.help) {
+        await runInit(rawArgv, loader, registries)
+        return
+    }
+
+    // `--scaffold` forces create mode, else detect via .battlestack/manifest.json.
+    const projectRoot = args.scaffold ? null : await findProjectRoot(process.cwd())
+
+    // Outside a project, `doctor` self-diagnoses the CLI install and host environment.
+    if (args.projectName === 'doctor' && !projectRoot && !args.help) {
+        await doctorCommand(args, loader, registries)
+        return
+    }
+
+    if (args.help) {
+        if (printCommandHelp(args.projectName)) return
+        ui.banner(VERSION)
+        await printHelp(projectRoot ? 'project' : 'scaffold', registries, projectRoot ?? undefined)
+        return
+    }
+
+    if (projectRoot) {
+        await projectCommand(args, loader, projectRoot, registries, rawArgv)
+    } else {
+        await runOutsideProject(args, rawArgv, loader, registries)
+    }
+
+    // Best-effort, cached daily.
+    await notifyIfOutdated(VERSION)
+    await notifyOutdatedPlugins(BATTLESTACK_HOME)
+}
+
+async function runInit(rawArgv: string[], loader: Ora, registries: BattlestackRegistries): Promise<void> {
+    const dispatched = await dispatchPluginCommand('init', stripCommandToken(rawArgv), loader, registries)
+    if (!dispatched) {
+        ui.printError('No "init" command available. Is @battlestack/preset-nuxt4 installed?')
+        process.exitCode = 1
+    }
+}
+
+async function runOutsideProject(args: ParsedArgs, rawArgv: string[], loader: Ora, registries: BattlestackRegistries): Promise<void> {
+    ui.banner(VERSION)
+    // A recognized plugin command beats treating the positional as a project name.
+    const asCommand = args.projectName
+        ? await dispatchPluginCommand(args.projectName, stripCommandToken(rawArgv), loader, registries)
+        : false
+    if (asCommand) return
+    if (args.projectName && RESERVED_COMMANDS.some((c) => c.name === args.projectName)) {
+        const migrate = registries.commands.all().some((c) => c.id === 'migrate')
+        throw new CLIError(
+            ErrorCode.SCAFFOLD_FAILED,
+            `\`${args.projectName}\` runs inside a battlestack project, and there is none here or in a parent directory.`
+            + (migrate ? ' A project made with another tool can be converted first: battlestack migrate' : ''),
+        )
+    }
+    // Implicit `create`: the positional is the project name, so nothing is stripped.
+    const dispatched = await dispatchPluginCommand('create', rawArgv, loader, registries)
+    if (!dispatched) {
+        throw new CLIError(
+            ErrorCode.SCAFFOLD_FAILED,
+            'No "create" command available. Is @battlestack/preset-nuxt4 installed?',
+        )
     }
 }
 

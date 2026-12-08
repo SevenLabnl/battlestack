@@ -1,4 +1,6 @@
-import { STAGE, isFeatureEnabled, type Feature } from '@battlestack/core'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
 import { templatesDir, updateFromTemplateDirs } from '@battlestack/core/utils/templates.js'
 import { emitTemplate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
@@ -6,7 +8,7 @@ import { patchNuxtConfig } from '../utils/nuxt-config.js'
 /** @nuxtjs/i18n with per-locale namespace JSONs under `i18n/locales/<lang>/<ns>.json`. */
 export const i18nFeature: Feature = {
     id: 'nuxt4:i18n',
-    version: '1.1.2',
+    version: '1.1.3',
     label: 'i18n (Dutch + English)',
     frameworks: ['nuxt4'],
     stage: STAGE.I18N,

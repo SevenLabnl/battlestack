@@ -1,13 +1,10 @@
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { createHash, randomBytes } from 'node:crypto'
-import {
-    recordFile,
-    type EnvVar,
-    type EnvDiff,
-    type Feature,
-    type RunContext,
-} from '@battlestack/core'
+import { recordFile } from '@battlestack/core/manifest.js'
+import { type EnvVar, type EnvDiff } from '@battlestack/core/types/env.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { writeFileEnsured } from '@battlestack/core/utils/fs.js'
 import { STAGE, STAGE_ORDER } from '@battlestack/core/constants/stages.js'
 
@@ -335,7 +332,7 @@ function renderGrouped<T extends { key: string, group?: string, description?: st
     return lines.join('\n') + '\n'
 }
 
-export function parseEnv(content: string): Map<string, string> {
+function parseEnv(content: string): Map<string, string> {
     const out = new Map<string, string>()
     for (const raw of content.split(/\r?\n/)) {
         const line = raw.trim()

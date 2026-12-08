@@ -4,7 +4,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { BattlestackRegistries, exists, ownedAnywhere, ownedPaths, updateLedger, type ProjectManifest, type RunContext } from '@battlestack/core'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { ownedAnywhere, updateLedger } from '@battlestack/core/utils/templates.js'
+import { ownedPaths } from '@battlestack/core/manifest.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { parseArgs } from '../src/cli/args.js'
 import {
     needsAttention,

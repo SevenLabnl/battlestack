@@ -1,20 +1,15 @@
 import path from 'node:path'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile } from 'node:fs/promises'
-import {
-    deleteObsoleteFiles,
-    isFeatureEnabled,
-    writeFileEnsured,
-    recordFile,
-    hashFile,
-    STAGE,
-    STAGE_ORDER,
-    type DocSection,
-    type Feature,
-    type InstalledFeatureRecord,
-    type RunContext,
-    type UpdateReport,
-} from '@battlestack/core'
+import { deleteObsoleteFiles } from '@battlestack/core/utils/templates.js'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { writeFileEnsured } from '@battlestack/core/utils/fs.js'
+import { recordFile, hashFile } from '@battlestack/core/manifest.js'
+import { STAGE, STAGE_ORDER } from '@battlestack/core/constants/stages.js'
+import { type DocSection } from '@battlestack/core/types/doc-section.js'
+import { type Feature, type InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { type UpdateReport } from '@battlestack/core/types/update-report.js'
 
 /**
  * Generates AGENTS.md, CLAUDE.md, README.md and `docs/battlestack/*.md` from `collectDocs()`.

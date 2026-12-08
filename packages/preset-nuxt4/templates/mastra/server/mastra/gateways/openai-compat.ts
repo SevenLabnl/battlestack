@@ -115,7 +115,7 @@ let _endpoints: { root: string, apiRoot: string, apiKey: string } | null = null
  * Reads `process.env` directly (not `useRuntimeConfig`) because this gateway also loads under standalone `mastra dev` Studio, which has no Nitro runtime context.
  * Memoized: env is process-constant and this is on the per-message hot path.
  */
-export function gatewayEndpoints(): { root: string, apiRoot: string, apiKey: string } {
+function gatewayEndpoints(): { root: string, apiRoot: string, apiKey: string } {
     if (_endpoints) return _endpoints
     const raw = String(process.env.NUXT_AI_GATEWAY_URL ?? '').trim()
     if (!raw) {
@@ -259,7 +259,7 @@ async function requestGatewayModels(): Promise<GatewayModel[] | null> {
 }
 
 /** Raw model ids from the gateway's `/v1/models`. */
-export async function fetchGatewayModelIds(): Promise<string[]> {
+async function fetchGatewayModelIds(): Promise<string[]> {
     return (await fetchGatewayModels()).map((m) => m.id)
 }
 

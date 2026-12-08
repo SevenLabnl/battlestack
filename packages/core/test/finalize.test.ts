@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import { applyPlugin, defineBattlestackPlugin, finalizeRegistries, type LoadedPlugin } from '../src/plugin.js'
 import { BattlestackRegistries } from '../src/registry.js'
-import type { Feature, Template } from '../src/types.js'
+import type { Feature } from '../src/types/feature.js'
+import type { Template } from '../src/types/template.js'
 
 function feature(id: string): Feature {
     return { id, label: id, stage: 'FINALIZE', version: '1.0.0', execute: async () => {} }

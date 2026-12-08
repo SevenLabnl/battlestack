@@ -1,5 +1,7 @@
 import path from 'node:path'
-import { type Feature, type RunContext, type UpdateReport } from '@battlestack/core'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { type UpdateReport } from '@battlestack/core/types/update-report.js'
 import { readJson, writeJson } from '@battlestack/core/utils/fs.js'
 import { copyTemplateDirRecorded, templatesDir, updateFromTemplateDir } from '@battlestack/core/utils/templates.js'
 import { STAGE } from '@battlestack/core/constants/stages.js'

@@ -2,10 +2,10 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import pc from 'picocolors'
 import type { Ora } from 'ora'
-import { confirmOverwriteOwned, ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
+import { confirmOverwriteOwned } from '@battlestack/tui/feature-selection.js'
 import { formatAndReconcile } from './format-project.js'
 import {
-    isGitRepo,
     lintCleanWhereTouched,
     missingAtStart,
     leftoverArtifacts,
@@ -19,43 +19,29 @@ import {
     recordedAtStart,
     repairOverwrites,
     writeReport,
+    type OverwriteRepair,
     type PullSummary,
+    type StartRecords,
 } from './pull-safety.js'
-import {
-    acquireProjectLock,
-    buildRunContext,
-    CLIError,
-    ErrorCode,
-    exists,
-    findProjectRoot,
-    ownedPaths,
-    queueObsoleteDeletions,
-    readManifest,
-    recordOwned,
-    removeQueuedObsoleteFiles,
-    skillsOutcome,
-    toPosixRel,
-    trackersOf,
-    updateLedger,
-    UPDATING_STATE_KEY,
-    writeManifest,
-    type BattlestackRegistries,
-    type EnvDiff,
-    type Feature,
-    type InstalledFeatureRecord,
-    type ParsedArgs,
-    type ProjectManifest,
-    type ReservedCommand,
-    type RunContext,
-    type UpdateReport,
-} from '@battlestack/core'
-import {
-    checkLockfileAgainstReleaseAge,
-    generatePulledMigration,
-    hashSchemaFiles,
-    hasReleaseAgePolicy,
-    takeSkippedNuxtConfigDefaults,
-} from '@battlestack/preset-nuxt4'
+import { acquireProjectLock } from '@battlestack/core/utils/lockfile.js'
+import { buildRunContext } from '@battlestack/core/run-context.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { ownedPaths, readManifest, recordOwned, toPosixRel, trackersOf, writeManifest } from '@battlestack/core/manifest.js'
+import { queueObsoleteDeletions, removeQueuedObsoleteFiles, updateLedger, UPDATING_STATE_KEY } from '@battlestack/core/utils/templates.js'
+import { skillsOutcome } from '@battlestack/core/utils/skills.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type EnvDiff } from '@battlestack/core/types/env.js'
+import { type Feature, type InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type ReservedCommand } from '@battlestack/core/types/command.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { type UpdateReport } from '@battlestack/core/types/update-report.js'
+import { checkLockfileAgainstReleaseAge, hasReleaseAgePolicy } from '@battlestack/preset-nuxt4/utils/release-age.js'
+import { generatePulledMigration, hashSchemaFiles } from '@battlestack/preset-nuxt4/utils/migrations.js'
+import { takeSkippedNuxtConfigDefaults } from '@battlestack/preset-nuxt4/utils/nuxt-config.js'
 
 /** Static metadata only. `run` is built per-dispatch in `project.ts`. */
 export const pullReservedMeta: Omit<ReservedCommand, 'run'> = {
@@ -359,8 +345,17 @@ async function filesStillNaming(projectDir: string, manifest: ProjectManifest, n
     return hits
 }
 
-/** Drifted files emit `.battlestack.patch`. Pristine files are overwritten. */
-export async function pullCommand(args: ParsedArgs, loader: Ora, registries: BattlestackRegistries): Promise<void> {
+/** Project state captured before anything in the pull writes. */
+interface PullStart {
+    safety: { git: boolean, clean: boolean }
+    earlierSteps: string[]
+    earlierUnmanaged: string[]
+    startRecorded: StartRecords
+    ownedAtStart: ReadonlySet<string>
+    missingBefore: string[]
+}
+
+async function resolveProject(registries: BattlestackRegistries): Promise<{ projectDir: string, manifest: ProjectManifest }> {
     const projectDir = await findProjectRoot(process.cwd())
     if (!projectDir) {
         throw new CLIError(
@@ -375,234 +370,351 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             `No manifest at ${projectDir}/.battlestack/manifest.json`,
         )
     }
+    return { projectDir, manifest }
+}
 
+async function captureStart(args: ParsedArgs, projectDir: string, manifest: ProjectManifest): Promise<PullStart> {
+    const safety = args.dryRun || args.skillsOnly
+        ? { git: false, clean: false }
+        : await preflight(projectDir, manifest, { allowDirty: args.allowDirty === true, replacing: args.force || args.overwrite })
+    const earlierSteps = args.dryRun ? [] : await unfinishedSteps(projectDir)
+    const earlierUnmanaged = args.dryRun ? [] : await unmanagedLeft(projectDir)
+    const startRecorded = recordedAtStart(manifest)
+    const ownedAtStart = ownedPaths(manifest)
+    const missingBefore = await missingAtStart(projectDir, startRecorded)
+    return { safety, earlierSteps, earlierUnmanaged, startRecorded, ownedAtStart, missingBefore }
+}
+
+/** Orphan features are dropped from ctx. Warnings are deferred to the end. */
+function dropOrphans(manifest: ProjectManifest, registries: BattlestackRegistries): InstalledFeatureRecord[] {
+    const orphans = manifest.features.filter((f) => !registries.features.has(f.id))
+    if (orphans.length > 0) {
+        manifest.features = manifest.features.filter((f) => registries.features.has(f.id))
+    }
+    return orphans
+}
+
+function createPullContext(args: ParsedArgs, projectDir: string, manifest: ProjectManifest, registries: BattlestackRegistries): RunContext {
+    return buildRunContext({
+        projectDir,
+        manifest,
+        debug: args.debug,
+        dryRun: args.dryRun,
+        state: {
+            skipInstall: args.skipInstall,
+            force: args.force,
+            overwrite: args.overwrite,
+            // `--no-skills` skips the skill refresh.
+            skipSkills: !args.skills,
+            [UPDATING_STATE_KEY]: !args.dryRun,
+        },
+    }, registries)
+}
+
+function primeFeatureState(
+    ctx: RunContext,
+    manifest: ProjectManifest,
+    orphans: readonly InstalledFeatureRecord[],
+    registries: BattlestackRegistries,
+): void {
+    // Pre-primed like `battlestack add` (see add-remove.ts): each feature's update can
+    // then see which rels the OTHER installed features track — required both for
+    // re-baselining shared files it rewrites and for leaving alone a shared file whose
+    // final content belongs to a later-ordered feature (e.g. nuxt4:landing-shell's app
+    // shell over nuxt4:nuxt-ui's). Keyed bare, matching `ctx.state` conventions.
+    for (const f of manifest.features) {
+        if (!registries.features.has(f.id)) continue
+        const bare = registries.features.get(f.id).id
+        ctx.state[`files:${bare}`] = { ...f.files }
+        if (f.ownedByUser) ctx.state[`owned:${bare}`] = [...f.ownedByUser]
+        if (f.stagedFiles) ctx.state[`staged:${bare}`] = { ...f.stagedFiles }
+    }
+    // An orphan's ownership still holds: its plugin may only have failed to load.
+    for (const f of orphans) {
+        if (f.ownedByUser) ctx.state[`owned:${f.id}`] = [...f.ownedByUser]
+    }
+}
+
+/** `--skills-only`: skills only, skipping template updates, dep install and formatting. */
+async function refreshSkillsOnly(ctx: RunContext, registries: BattlestackRegistries): Promise<void> {
+    const { collectSkillSources, installSkills } = await import('@battlestack/core/utils/skills.js')
+    await installSkills(ctx, collectSkillSources(ctx, registries))
+    ui.blank()
+    const outcome = skillsOutcome(ctx, 'Skills refreshed (--skills-only)')
+    if (outcome.ok) ui.ok(outcome.line)
+    else ui.warn(outcome.line)
+}
+
+/** `--overwrite` clobbers owned files too, so confirm before anything below writes a byte. */
+async function confirmOverwriteIfOwned(
+    ctx: RunContext,
+    args: ParsedArgs,
+    records: readonly InstalledFeatureRecord[],
+    registries: BattlestackRegistries,
+): Promise<void> {
+    if (ctx.state.overwrite !== true || ctx.dryRun) return
+    const atRisk = collectAtRiskOwnedFiles(ctx, records, registries)
+    if (atRisk.length === 0) return
+    const proceed = await confirmOverwriteOwned(args, atRisk)
+    if (!proceed) {
+        throw new CLIError(
+            ErrorCode.USER_ABORTED,
+            'Aborted; re-run without `--overwrite`, or `battlestack disown <path>` first '
+            + 'if you want those specific files reset too without the rest.',
+        )
+    }
+}
+
+/** Rehydration runs before the update pass, whose doc aggregator reads enabled features. */
+async function rehydrate(
+    manifest: ProjectManifest,
+    ctx: RunContext,
+    templateSwitched: boolean,
+    loader: Ora,
+    registries: BattlestackRegistries,
+): Promise<void> {
+    await rehydrateMissingFeatures(
+        manifest,
+        ctx,
+        ctx.template.requiredFeatures ?? [],
+        'new required',
+        loader,
+        registries,
+    )
+
+    if (templateSwitched) {
+        const defaults = ctx.template.defaultEnabledOptional ?? []
+        await rehydrateMissingFeatures(manifest, ctx, defaults, 'new default-on', loader, registries)
+    }
+}
+
+function detectRename(manifest: ProjectManifest, ctx: RunContext): string | undefined {
+    const renamedFrom = manifest.renderedName && manifest.renderedName !== ctx.projectName
+        ? manifest.renderedName
+        : undefined
+    if (renamedFrom) ui.info(`Project renamed ${renamedFrom} → ${ctx.projectName}: re-rendering every feature`)
+    return renamedFrom
+}
+
+interface UpdatePassResult {
+    collected: Collected
+    renderedAll: boolean
+    failed: Set<string>
+}
+
+async function runUpdatePass(
+    ctx: RunContext,
+    records: readonly InstalledFeatureRecord[],
+    args: ParsedArgs,
+    loader: Ora,
+    registries: BattlestackRegistries,
+    renamedFrom: string | undefined,
+    orphanCount: number,
+): Promise<UpdatePassResult> {
+    queueObsoleteDeletions(ctx)
+    const collected: Collected = { backups: [], unmanaged: [], actions: [], restoredDeleted: [] }
+    // An orphan's files were not re-rendered either, so they still carry the old name.
+    let renderedAll = orphanCount === 0
+    const failed = new Set<string>()
+    for (const record of records) {
+        if (!(await pullOneFeature(ctx, record, args, loader, registries, renamedFrom, collected, failed))) renderedAll = false
+    }
+    for (const skipped of takeSkippedNuxtConfigDefaults(ctx.projectDir)) {
+        collected.actions.push(`Add \`${skipped}\` yourself: pull could not, because its parent is not an object literal. Then delete this line.`)
+    }
+    const obsolete = await removeQueuedObsoleteFiles(ctx)
+    for (const rel of obsolete.removed) ui.dim(`  removed obsolete file: ${rel}`)
+    for (const rel of obsolete.unmanaged) ui.dim(`  no longer shipped but edited, left in place: ${rel}`)
+    collected.unmanaged.push(...obsolete.unmanaged)
+    return { collected, renderedAll, failed }
+}
+
+async function repairAndWarn(
+    ctx: RunContext,
+    args: ParsedArgs,
+    start: PullStart,
+    registries: BattlestackRegistries,
+): Promise<OverwriteRepair[]> {
+    const { safety } = start
+    // Compares against HEAD, so uncommitted edits would read as feature output.
+    const repairs = safety.clean && !ctx.dryRun ? await repairOverwrites(ctx, start.startRecorded, registries, start.ownedAtStart) : []
+    if (!ctx.dryRun && !safety.clean && !args.force && !args.overwrite) {
+        ui.warn(safety.git
+            ? 'Uncommitted changes (--allow-dirty), so local edits a feature writes over cannot be detected.'
+            : 'Not a git repository with a commit, so local edits a feature writes over cannot be detected.')
+    }
+    return repairs
+}
+
+/** Formats, writes the manifest and generates a migration. Not called on a dry run. */
+async function finishWrite(
+    ctx: RunContext,
+    args: ParsedArgs,
+    manifest: ProjectManifest,
+    registries: BattlestackRegistries,
+    safety: PullStart['safety'],
+    before: { hadReleaseAgePolicy: boolean, schemaBefore: Awaited<ReturnType<typeof hashSchemaFiles>> },
+    pass: UpdatePassResult,
+): Promise<void> {
+    // Only the pull that brings in the policy can leave an older lockfile that breaks it.
+    const lockfileBlocked = !before.hadReleaseAgePolicy && await checkLockfileAgainstReleaseAge(ctx)
+    // `--no-format` skips the format pass and its drift re-baseline.
+    if (args.format && !lockfileBlocked) {
+        await formatAndReconcile(ctx, manifest, registries)
+        // Lint debt the project already had would otherwise fail every pull, even a no-op one.
+        if (ctx.state['format:error'] && safety.git && await lintCleanWhereTouched(ctx.projectDir, String(ctx.state.packageManager ?? 'pnpm'))) {
+            delete ctx.state['format:error']
+        }
+    }
+    // A feature that did not run still carries the old name, so the rename stays pending.
+    await writeManifest(ctx, { rendered: pass.renderedAll, failed: pass.failed })
+    const written = await readManifest(ctx.projectDir, registries)
+    if (written) await pruneStoredBases(ctx.projectDir, written)
+    // The manifest is already written, so a throw here would leave no report and no reminder.
+    try {
+        await generatePulledMigration(ctx, before.schemaBefore)
+    } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error)
+        updateLedger(ctx).actions.push(`Pull could not check whether the schema needs a migration (${msg}). Fix the cause, then run \`${String(ctx.state.packageManager ?? 'pnpm')} run db:generate\` and commit any new SQL before you deploy.`)
+        ui.warn('Checking for a schema migration failed. See .battlestack/pull/REPORT.md')
+    }
+}
+
+async function warnStillNaming(projectDir: string, registries: BattlestackRegistries, renamedFrom: string): Promise<void> {
+    const after = await readManifest(projectDir, registries)
+    const stale = after ? await filesStillNaming(projectDir, after, renamedFrom) : []
+    if (stale.length > 0) {
+        ui.blank()
+        ui.warn(`These files still name the project ${renamedFrom}; pull leaves files you own, files you edited (listed in .battlestack/pull/REPORT.md) and files written only once`)
+        for (const rel of stale) ui.bullet(rel)
+        ui.dim(`  Untracked files can name it too: git grep -n ${renamedFrom}`)
+    }
+}
+
+function warnOrphans(orphans: readonly InstalledFeatureRecord[]): void {
+    if (orphans.length === 0) return
+    ui.blank()
+    for (const f of orphans) {
+        // Deliberately not "no longer exists": the commonest cause is a plugin that
+        // did not load, and a project's whole devops layer can hang off one such
+        // feature. Stating removal as an upstream fact invites the reader to accept
+        // it. `plugins` is the command that distinguishes the two.
+        ui.warn(
+            `feature "${f.id}" is not registered by any loaded plugin. Its record stays in the manifest `
+            + 'and its files were not updated. `battlestack plugins` shows why a plugin failed to load',
+        )
+    }
+}
+
+async function buildSummary(
+    ctx: RunContext,
+    start: PullStart,
+    collected: Collected,
+    orphans: readonly InstalledFeatureRecord[],
+    repairs: OverwriteRepair[],
+): Promise<PullSummary> {
+    const projectDir = ctx.projectDir
+    const ledger = updateLedger(ctx)
+    const restored = [...collected.restoredDeleted]
+    for (const rel of start.missingBefore) {
+        if (await exists(path.join(projectDir, rel))) restored.push(rel)
+    }
+    // What an earlier run left and the user has not finished stays listed, and keeps the exit code.
+    const leftover = await leftoverArtifacts(projectDir)
+    return {
+        merged: ledger.merged,
+        conflicts: ledger.conflicts,
+        staged: [...new Set([...ledger.staged, ...leftover.staged])],
+        backups: [...new Set([...collected.backups, ...leftover.backups])],
+        unmanaged: [...new Set([
+            ...collected.unmanaged.map(toPosixRel),
+            ...start.earlierUnmanaged.filter((rel) => trackersOf(ctx, rel).length === 0),
+        ])],
+        restored: [...new Set(restored.map(toPosixRel))],
+        added: start.safety.git ? newlyAddedFiles(ctx) : [],
+        orphans: orphans.map((f) => f.id),
+        actions: [...new Set([...collected.actions, ...ledger.actions, ...start.earlierSteps])],
+        suggestions: ledger.suggestions,
+        formatError: ctx.state['format:error'] as string | undefined,
+        repairs,
+    }
+}
+
+function printOutcome(ctx: RunContext, summary: PullSummary, reportPath: string): void {
+    ui.blank()
+    const outcome = skillsOutcome(ctx, needsAttention(summary) ? 'Update finished, with work left' : 'Update complete')
+    if (outcome.ok && !needsAttention(summary)) ui.ok(outcome.line)
+    else ui.warn(outcome.line)
+    const tally = [
+        [summary.merged.length, 'merged'],
+        [summary.conflicts.length, 'with conflicts'],
+        [summary.staged.length, 'staged'],
+        [summary.backups.length, 'backed up'],
+        [summary.added.length, 'new'],
+    ].filter(([n]) => (n as number) > 0).map(([n, label]) => `${n} ${label}`)
+    if (tally.length > 0) ui.dim(`  Files: ${tally.join(', ')}.`)
+    ui.dim(`  Next steps: ${reportPath}`)
+    if (needsAttention(summary)) process.exitCode = NEEDS_ATTENTION_EXIT_CODE
+}
+
+/** Drifted files emit `.battlestack.patch`. Pristine files are overwritten. */
+export async function pullCommand(args: ParsedArgs, loader: Ora, registries: BattlestackRegistries): Promise<void> {
+    const { projectDir, manifest } = await resolveProject(registries)
     const releaseLock = await acquireProjectLock(projectDir, 'battlestack pull', { dryRun: args.dryRun })
     try {
-        const safety = args.dryRun || args.skillsOnly
-            ? { git: false, clean: false }
-            : await preflight(projectDir, manifest, { allowDirty: args.allowDirty === true, replacing: args.force || args.overwrite })
-        const earlierSteps = args.dryRun ? [] : await unfinishedSteps(projectDir)
-        const earlierUnmanaged = args.dryRun ? [] : await unmanagedLeft(projectDir)
-        const startRecorded = recordedAtStart(manifest)
-        const ownedAtStart = ownedPaths(manifest)
-        const missingBefore = await missingAtStart(projectDir, startRecorded)
-
-        // Orphan features are dropped from ctx. Warnings are deferred to the end.
-        const orphans = manifest.features.filter((f) => !registries.features.has(f.id))
-        if (orphans.length > 0) {
-            manifest.features = manifest.features.filter((f) => registries.features.has(f.id))
-        }
-
-        const templateSwitched = await maybeSwitchTemplate(manifest, args.template, registries)
-
-        const ctx = buildRunContext({
-            projectDir,
-            manifest,
-            debug: args.debug,
-            dryRun: args.dryRun,
-            state: {
-                skipInstall: args.skipInstall,
-                force: args.force,
-                overwrite: args.overwrite,
-                // `--no-skills` skips the skill refresh.
-                skipSkills: !args.skills,
-                [UPDATING_STATE_KEY]: !args.dryRun,
-            },
-        }, registries)
-
-        // Pre-primed like `battlestack add` (see add-remove.ts): each feature's update can
-        // then see which rels the OTHER installed features track — required both for
-        // re-baselining shared files it rewrites and for leaving alone a shared file whose
-        // final content belongs to a later-ordered feature (e.g. nuxt4:landing-shell's app
-        // shell over nuxt4:nuxt-ui's). Keyed bare, matching `ctx.state` conventions.
-        for (const f of manifest.features) {
-            if (!registries.features.has(f.id)) continue
-            const bare = registries.features.get(f.id).id
-            ctx.state[`files:${bare}`] = { ...f.files }
-            if (f.ownedByUser) ctx.state[`owned:${bare}`] = [...f.ownedByUser]
-            if (f.stagedFiles) ctx.state[`staged:${bare}`] = { ...f.stagedFiles }
-        }
-        // An orphan's ownership still holds: its plugin may only have failed to load.
-        for (const f of orphans) {
-            if (f.ownedByUser) ctx.state[`owned:${f.id}`] = [...f.ownedByUser]
-        }
-
-        // `--skills-only`: skills only, skipping template updates, dep install and formatting.
-        if (args.skillsOnly) {
-            const { collectSkillSources, installSkills } = await import('@battlestack/core')
-            await installSkills(ctx, collectSkillSources(ctx, registries))
-            ui.blank()
-            const outcome = skillsOutcome(ctx, 'Skills refreshed (--skills-only)')
-            if (outcome.ok) ui.ok(outcome.line)
-            else ui.warn(outcome.line)
-            return
-        }
-
-        // Snapshotted before rehydration mutates the list. The update pass runs only over these.
-        const existingRecords = [...manifest.features]
-
-        // `--overwrite` clobbers owned files too, so confirm before anything below writes a byte.
-        if (ctx.state.overwrite === true && !ctx.dryRun) {
-            const atRisk = collectAtRiskOwnedFiles(ctx, existingRecords, registries)
-            if (atRisk.length > 0) {
-                const proceed = await confirmOverwriteOwned(args, atRisk)
-                if (!proceed) {
-                    throw new CLIError(
-                        ErrorCode.USER_ABORTED,
-                        'Aborted; re-run without `--overwrite`, or `battlestack disown <path>` first '
-                        + 'if you want those specific files reset too without the rest.',
-                    )
-                }
-            }
-        }
-
-        // Drops what an earlier command in this process left, so only this pull's skips are reported.
-        takeSkippedNuxtConfigDefaults(projectDir)
-        // Before anything writes: the schema files this pull changes need a migration.
-        const schemaBefore = await hashSchemaFiles(projectDir)
-        const hadReleaseAgePolicy = await hasReleaseAgePolicy(projectDir)
-
-        // Rehydration runs before the update pass, whose doc aggregator reads enabled features.
-        await rehydrateMissingFeatures(
-            manifest,
-            ctx,
-            ctx.template.requiredFeatures ?? [],
-            'new required',
-            loader,
-            registries,
-        )
-
-        if (templateSwitched) {
-            const defaults = ctx.template.defaultEnabledOptional ?? []
-            await rehydrateMissingFeatures(manifest, ctx, defaults, 'new default-on', loader, registries)
-        }
-
-        const renamedFrom = manifest.renderedName && manifest.renderedName !== ctx.projectName
-            ? manifest.renderedName
-            : undefined
-        if (renamedFrom) ui.info(`Project renamed ${renamedFrom} → ${ctx.projectName}: re-rendering every feature`)
-
-        queueObsoleteDeletions(ctx)
-        const collected: Collected = { backups: [], unmanaged: [], actions: [], restoredDeleted: [] }
-        // An orphan's files were not re-rendered either, so they still carry the old name.
-        let renderedAll = orphans.length === 0
-        const failed = new Set<string>()
-        for (const record of existingRecords) {
-            if (!(await pullOneFeature(ctx, record, args, loader, registries, renamedFrom, collected, failed))) renderedAll = false
-        }
-        for (const skipped of takeSkippedNuxtConfigDefaults(projectDir)) {
-            collected.actions.push(`Add \`${skipped}\` yourself: pull could not, because its parent is not an object literal. Then delete this line.`)
-        }
-        const obsolete = await removeQueuedObsoleteFiles(ctx)
-        for (const rel of obsolete.removed) ui.dim(`  removed obsolete file: ${rel}`)
-        for (const rel of obsolete.unmanaged) ui.dim(`  no longer shipped but edited, left in place: ${rel}`)
-        collected.unmanaged.push(...obsolete.unmanaged)
-
-        // Compares against HEAD, so uncommitted edits would read as feature output.
-        const repairs = safety.clean && !ctx.dryRun ? await repairOverwrites(ctx, startRecorded, registries, ownedAtStart) : []
-        if (!ctx.dryRun && !safety.clean && !args.force && !args.overwrite) {
-            ui.warn(safety.git
-                ? 'Uncommitted changes (--allow-dirty), so local edits a feature writes over cannot be detected.'
-                : 'Not a git repository with a commit, so local edits a feature writes over cannot be detected.')
-        }
-
-        if (!ctx.dryRun) {
-            // Only the pull that brings in the policy can leave an older lockfile that breaks it.
-            const lockfileBlocked = !hadReleaseAgePolicy && await checkLockfileAgainstReleaseAge(ctx)
-            // `--no-format` skips the format pass and its drift re-baseline.
-            if (args.format && !lockfileBlocked) {
-                await formatAndReconcile(ctx, manifest, registries)
-                // Lint debt the project already had would otherwise fail every pull, even a no-op one.
-                if (ctx.state['format:error'] && safety.git && await lintCleanWhereTouched(projectDir, String(ctx.state.packageManager ?? 'pnpm'))) {
-                    delete ctx.state['format:error']
-                }
-            }
-            // A feature that did not run still carries the old name, so the rename stays pending.
-            await writeManifest(ctx, { rendered: renderedAll, failed })
-            const written = await readManifest(projectDir, registries)
-            if (written) await pruneStoredBases(projectDir, written)
-            // The manifest is already written, so a throw here would leave no report and no reminder.
-            try {
-                await generatePulledMigration(ctx, schemaBefore)
-            } catch (error) {
-                const msg = error instanceof Error ? error.message : String(error)
-                updateLedger(ctx).actions.push(`Pull could not check whether the schema needs a migration (${msg}). Fix the cause, then run \`${String(ctx.state.packageManager ?? 'pnpm')} run db:generate\` and commit any new SQL before you deploy.`)
-                ui.warn('Checking for a schema migration failed. See .battlestack/pull/REPORT.md')
-            }
-        }
-
-        if (renamedFrom && !ctx.dryRun) {
-            const after = await readManifest(projectDir, registries)
-            const stale = after ? await filesStillNaming(projectDir, after, renamedFrom) : []
-            if (stale.length > 0) {
-                ui.blank()
-                ui.warn(`These files still name the project ${renamedFrom}; pull leaves files you own, files you edited (listed in .battlestack/pull/REPORT.md) and files written only once`)
-                for (const rel of stale) ui.bullet(rel)
-                ui.dim(`  Untracked files can name it too: git grep -n ${renamedFrom}`)
-            }
-        }
-
-        if (orphans.length > 0) {
-            ui.blank()
-            for (const f of orphans) {
-                // Deliberately not "no longer exists": the commonest cause is a plugin that
-                // did not load, and a project's whole devops layer can hang off one such
-                // feature. Stating removal as an upstream fact invites the reader to accept
-                // it. `plugins` is the command that distinguishes the two.
-                ui.warn(
-                    `feature "${f.id}" is not registered by any loaded plugin. Its record stays in the manifest `
-                    + 'and its files were not updated. `battlestack plugins` shows why a plugin failed to load',
-                )
-            }
-        }
-
-        printEnvDiff(ctx.state['env:diff'] as EnvDiff | undefined)
-        if (ctx.dryRun) {
-            ui.blank()
-            ui.ok('Dry run complete. Nothing was written.')
-            return
-        }
-
-        const ledger = updateLedger(ctx)
-        const restored = [...collected.restoredDeleted]
-        for (const rel of missingBefore) {
-            if (await exists(path.join(projectDir, rel))) restored.push(rel)
-        }
-        // What an earlier run left and the user has not finished stays listed, and keeps the exit code.
-        const leftover = await leftoverArtifacts(projectDir)
-        const summary: PullSummary = {
-            merged: ledger.merged,
-            conflicts: ledger.conflicts,
-            staged: [...new Set([...ledger.staged, ...leftover.staged])],
-            backups: [...new Set([...collected.backups, ...leftover.backups])],
-            unmanaged: [...new Set([
-                ...collected.unmanaged.map(toPosixRel),
-                ...earlierUnmanaged.filter((rel) => trackersOf(ctx, rel).length === 0),
-            ])],
-            restored: [...new Set(restored.map(toPosixRel))],
-            added: safety.git ? newlyAddedFiles(ctx) : [],
-            orphans: orphans.map((f) => f.id),
-            actions: [...new Set([...collected.actions, ...ledger.actions, ...earlierSteps])],
-            suggestions: ledger.suggestions,
-            formatError: ctx.state['format:error'] as string | undefined,
-            repairs,
-        }
-        const reportPath = await writeReport(projectDir, summary)
-        ui.blank()
-        const outcome = skillsOutcome(ctx, needsAttention(summary) ? 'Update finished, with work left' : 'Update complete')
-        if (outcome.ok && !needsAttention(summary)) ui.ok(outcome.line)
-        else ui.warn(outcome.line)
-        const tally = [
-            [summary.merged.length, 'merged'],
-            [summary.conflicts.length, 'with conflicts'],
-            [summary.staged.length, 'staged'],
-            [summary.backups.length, 'backed up'],
-            [summary.added.length, 'new'],
-        ].filter(([n]) => (n as number) > 0).map(([n, label]) => `${n} ${label}`)
-        if (tally.length > 0) ui.dim(`  Files: ${tally.join(', ')}.`)
-        ui.dim(`  Next steps: ${reportPath}`)
-        if (needsAttention(summary)) process.exitCode = NEEDS_ATTENTION_EXIT_CODE
+        await runPull(args, loader, registries, projectDir, manifest)
     } finally {
         await releaseLock()
     }
+}
+
+async function runPull(
+    args: ParsedArgs,
+    loader: Ora,
+    registries: BattlestackRegistries,
+    projectDir: string,
+    manifest: ProjectManifest,
+): Promise<void> {
+    const start = await captureStart(args, projectDir, manifest)
+    const orphans = dropOrphans(manifest, registries)
+    const templateSwitched = await maybeSwitchTemplate(manifest, args.template, registries)
+    const ctx = createPullContext(args, projectDir, manifest, registries)
+    primeFeatureState(ctx, manifest, orphans, registries)
+
+    if (args.skillsOnly) {
+        await refreshSkillsOnly(ctx, registries)
+        return
+    }
+
+    // Snapshotted before rehydration mutates the list. The update pass runs only over these.
+    const existingRecords = [...manifest.features]
+    await confirmOverwriteIfOwned(ctx, args, existingRecords, registries)
+
+    // Drops what an earlier command in this process left, so only this pull's skips are reported.
+    takeSkippedNuxtConfigDefaults(projectDir)
+    // Before anything writes: the schema files this pull changes need a migration.
+    const schemaBefore = await hashSchemaFiles(projectDir)
+    const hadReleaseAgePolicy = await hasReleaseAgePolicy(projectDir)
+
+    await rehydrate(manifest, ctx, templateSwitched, loader, registries)
+    const renamedFrom = detectRename(manifest, ctx)
+    const pass = await runUpdatePass(ctx, existingRecords, args, loader, registries, renamedFrom, orphans.length)
+    const repairs = await repairAndWarn(ctx, args, start, registries)
+
+    if (!ctx.dryRun) {
+        await finishWrite(ctx, args, manifest, registries, start.safety, { hadReleaseAgePolicy, schemaBefore }, pass)
+    }
+    if (renamedFrom && !ctx.dryRun) await warnStillNaming(projectDir, registries, renamedFrom)
+    warnOrphans(orphans)
+
+    printEnvDiff(ctx.state['env:diff'] as EnvDiff | undefined)
+    if (ctx.dryRun) {
+        ui.blank()
+        ui.ok('Dry run complete. Nothing was written.')
+        return
+    }
+
+    const summary = await buildSummary(ctx, start, pass.collected, orphans, repairs)
+    const reportPath = await writeReport(projectDir, summary)
+    printOutcome(ctx, summary, reportPath)
 }

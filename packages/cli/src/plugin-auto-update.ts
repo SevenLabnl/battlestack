@@ -1,11 +1,11 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
 import { semverLt } from './commands/self-update.js'
 import { readStoreEntries, resolvePluginRelease, storeDir, type PluginRelease } from './plugin-store.js'
 
-export const AUTO_UPDATE_POLICIES = ['off', 'notify', 'apply'] as const
+const AUTO_UPDATE_POLICIES = ['off', 'notify', 'apply'] as const
 export type AutoUpdatePolicy = typeof AUTO_UPDATE_POLICIES[number]
 
 const TTL_MS = 24 * 60 * 60 * 1000

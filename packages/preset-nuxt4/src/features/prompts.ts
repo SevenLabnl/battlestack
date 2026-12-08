@@ -1,7 +1,7 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
-import { STAGE } from '@battlestack/core'
-import type { Feature } from '@battlestack/core'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import type { Feature } from '@battlestack/core/types/feature.js'
 
 /** Admin-editable AI agent prompts. */
 export const promptsFeature: Feature = {

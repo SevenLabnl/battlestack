@@ -47,7 +47,7 @@ depend on `cli` to use it — but `cli` already depends on `preset-nuxt4`
 (it bundles it, see §4). That's a cycle. Factoring the shared UI into its own
 package with no dependency on either lets both `cli` and `preset-nuxt4`
 depend on `tui` instead of on each other. `preset-nuxt4/src/features/database.ts`,
-for example, imports `ui` from `@battlestack/tui` directly to print the refusal
+for example, imports `ui` from `@battlestack/tui/ui.js` directly to print the refusal
 message for its destructive `db:fresh` command (which has no prompt — it
 hard-requires `--force`).
 
@@ -128,7 +128,7 @@ A plugin is an npm package whose default export is built with
 `defineBattlestackPlugin()`:
 
 ```ts
-import { defineBattlestackPlugin } from '@battlestack/core'
+import { defineBattlestackPlugin } from '@battlestack/core/plugin.js'
 
 export default defineBattlestackPlugin({
     name: '@acme/battlestack-plugin',

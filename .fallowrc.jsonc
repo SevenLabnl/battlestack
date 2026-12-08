@@ -1,0 +1,29 @@
+{
+    // Generated-project sources: their imports resolve inside a scaffolded project, not here.
+    // Run fallow in a scaffolded project to analyze them.
+    "ignorePatterns": ["packages/preset-nuxt4/templates/**"],
+    // Used by the template unit suites that test/oidc-template-units.test.ts runs; fallow skips templates/**.
+    "ignoreDependencies": ["jose"],
+    // Loaded by path in plugin-loading.test.ts, never imported.
+    "entry": ["packages/core/test/fixtures/*/index.mjs"],
+    // Called on the `patchNuxtConfig` callback parameter, which fallow does not follow;
+    // also the API that plugins outside this repo patch nuxt.config.ts with.
+    "usedClassMembers": [
+        "addExtends",
+        "addModule",
+        "addCss",
+        "addHeadLink",
+        "headLinks",
+        "removeHeadLinks",
+        "addHeadMeta",
+        "addViteOptimizeIncludes",
+        "addViteSsrNoExternal",
+        "addNitroInlineExternals",
+        "addViteAllowedHosts",
+        "setRuntimePublicDefault",
+        "addI18nLocaleFile",
+        "setNitro",
+        "mutate",
+        "gateRateLimiter"
+    ]
+}

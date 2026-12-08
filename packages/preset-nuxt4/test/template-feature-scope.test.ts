@@ -2,7 +2,8 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { applyPlugin, BattlestackRegistries, finalizeRegistries } from '@battlestack/core'
+import { applyPlugin, finalizeRegistries } from '@battlestack/core/plugin.js'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
 import presetNuxt4 from '../src/index.js'
 
 /**

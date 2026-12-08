@@ -2,13 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-    BattlestackRegistries,
-    hashFile,
-    type Feature,
-    type ParsedArgs,
-    type Provenance,
-} from '@battlestack/core'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { hashFile } from '@battlestack/core/manifest.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type Provenance } from '@battlestack/core/types.js'
 import { defaultArgs, withCwdCapture } from './test-utils.js'
 import { doctorCommand } from '../src/commands/doctor.js'
 
@@ -18,12 +16,6 @@ import { doctorCommand } from '../src/commands/doctor.js'
  */
 
 const spawnSyncResolved = vi.fn()
-vi.mock('@battlestack/core', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    spawnSyncResolved: (...args: unknown[]) => spawnSyncResolved(...args),
-}))
-
-// `pmChecks` spawns through core's own `win-exec` import, bypassing the barrel above.
 vi.mock('@battlestack/core/utils/win-exec.js', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     spawnSyncResolved: (...args: unknown[]) => spawnSyncResolved(...args),

@@ -1,7 +1,9 @@
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
-import { exists, writeFileEnsured, STAGE, type Feature } from '@battlestack/core'
-import { ui } from '@battlestack/tui'
+import { exists, writeFileEnsured } from '@battlestack/core/utils/fs.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import * as ui from '@battlestack/tui/ui.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
 
 const REQUIRED_PATTERNS = [

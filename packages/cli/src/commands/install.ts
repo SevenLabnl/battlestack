@@ -1,26 +1,22 @@
 import path from 'node:path'
 import type { Ora } from 'ora'
-import { ui } from '@battlestack/tui'
-import {
-    buildRunContext,
-    CLIError,
-    ErrorCode,
-    exists,
-    findProjectRoot,
-    installArgs,
-    isFeatureEnabled,
-    readManifest,
-    run,
-    spawnSyncResolved as safeSpawnSync,
-    type BattlestackRegistries,
-    type EnvDiff,
-    type PackageManager,
-    type ParsedArgs,
-    type ReservedCommand,
-    type RunContext,
-} from '@battlestack/core'
+import * as ui from '@battlestack/tui/ui.js'
+import { buildRunContext, isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { installArgs } from '@battlestack/core/utils/package-manager.js'
+import { readManifest } from '@battlestack/core/manifest.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { spawnSyncResolved as safeSpawnSync } from '@battlestack/core/utils/win-exec.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type EnvDiff } from '@battlestack/core/types/env.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ReservedCommand } from '@battlestack/core/types/command.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { applyDbExtensions } from '@battlestack/core/utils/db.js'
-import { applyEnv } from '@battlestack/preset-nuxt4'
+import { applyEnv } from '@battlestack/preset-nuxt4/features/env.js'
 
 /** Static metadata only. `run` is built per-dispatch in `project.ts`. */
 export const installReservedMeta: Omit<ReservedCommand, 'run'> = {

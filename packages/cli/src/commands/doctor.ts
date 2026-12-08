@@ -4,28 +4,21 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import pc from 'picocolors'
 import type { Ora } from 'ora'
-import { ui } from '@battlestack/tui'
-import {
-    buildRunContext,
-    classifyFileState,
-    CLIError,
-    enabledHas,
-    ErrorCode,
-    exists,
-    findProjectRoot,
-    isPortFree,
-    PNPM_PIN,
-    readManifest,
-    spawnSyncResolved as safeSpawnSync,
-    STAGE_ORDER,
-    SUPPORTED_PMS,
-    ownedPaths,
-    toPosixRel,
-    type BattlestackRegistries,
-    type ParsedArgs,
-    type ProjectManifest,
-    type ReservedCommand,
-} from '@battlestack/core'
+import * as ui from '@battlestack/tui/ui.js'
+import { buildRunContext, enabledHas } from '@battlestack/core/run-context.js'
+import { classifyFileState } from '@battlestack/core/utils/templates.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { isPortFree } from '@battlestack/core/utils/port-alloc.js'
+import { PNPM_PIN, SUPPORTED_PMS } from '@battlestack/core/constants/package-manager.js'
+import { readManifest, ownedPaths, toPosixRel } from '@battlestack/core/manifest.js'
+import { spawnSyncResolved as safeSpawnSync } from '@battlestack/core/utils/win-exec.js'
+import { STAGE_ORDER } from '@battlestack/core/constants/stages.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type ReservedCommand } from '@battlestack/core/types/command.js'
 import { pmChecks, pnpmVersionChecks } from '@battlestack/core/utils/preflight.js'
 
 /** Static metadata only. `run` is built per-dispatch in `project.ts`. */

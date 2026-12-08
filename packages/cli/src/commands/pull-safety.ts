@@ -1,28 +1,15 @@
 import { spawnSync } from 'node:child_process'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import {
-    CLIError,
-    ErrorCode,
-    exists,
-    findBase,
-    hashContent,
-    hasMergeMarkers,
-    isBinaryPath,
-    mergeLabels,
-    pruneBases,
-    recordedFiles,
-    run,
-    stageUpstream,
-    storeBase,
-    threeWayMerge,
-    toPosixRel,
-    trackersOf,
-    updateLedger,
-    type BattlestackRegistries,
-    type ProjectManifest,
-    type RunContext,
-} from '@battlestack/core'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { findBase, hasMergeMarkers, mergeLabels, pruneBases, stageUpstream, storeBase, threeWayMerge } from '@battlestack/core/utils/merge.js'
+import { hashContent, recordedFiles, toPosixRel, trackersOf, type RecordedFile } from '@battlestack/core/manifest.js'
+import { isBinaryPath, updateLedger, type UpdateLedger } from '@battlestack/core/utils/templates.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 
 const PULL_DIR = path.join('.battlestack', 'pull')
 export const REPORT_PATH = path.join(PULL_DIR, 'REPORT.md')
@@ -35,7 +22,7 @@ function git(cwd: string, args: string[]): { ok: boolean, out: Buffer } {
     return { ok: r.status === 0, out: r.stdout ?? Buffer.alloc(0) }
 }
 
-export function isGitRepo(projectDir: string): boolean {
+function isGitRepo(projectDir: string): boolean {
     return git(projectDir, ['rev-parse', '--is-inside-work-tree']).out.toString().trim() === 'true'
         && git(projectDir, ['rev-parse', '--verify', '-q', 'HEAD']).ok
 }
@@ -127,75 +114,111 @@ export async function repairOverwrites(
     const ledger = updateLedger(ctx)
     const handled = new Set(ledger.handled)
     const exempt = selfMergedPaths(ctx, registries)
-    const owned = ownedAtStart
     const changed = git(ctx.projectDir, ['diff', '--name-only', '-z', '--relative', 'HEAD']).out.toString().split('\0').filter(Boolean)
     const repairs: OverwriteRepair[] = []
 
     for (const rel of changed) {
         // A guarded writer marks an owned rel handled without writing it, so a direct patch after it still needs undoing.
-        const isOwned = owned.has(rel)
+        const isOwned = ownedAtStart.has(rel)
         if (!isOwned && (handled.has(rel) || isExempt(rel, exempt))) continue
-        const trackers = trackersOf(ctx, rel)
-        if (trackers.length === 0) continue
-        const abs = path.join(ctx.projectDir, rel)
-        if (!(await exists(abs))) continue
-        // `./` resolves against the project directory, and --filters gives the bytes checkout wrote.
-        const head = git(ctx.projectDir, ['cat-file', '--filters', `HEAD:./${rel}`])
-        if (!head.ok) continue
-        const startByFeature = start.get(rel) ?? new Map<string, string>()
-        // An owned file is the project's: pull never changes it, edited or not.
-        if (isOwned) {
-            const upstream = hashContent(await readFile(abs))
-            const writer = trackers.find((t) => t.hash === upstream) ?? trackers[0]!
-            await writeFile(abs, head.out)
-            for (const tracker of trackers) {
-                const previous = [...startByFeature].find(([id]) => bareId(registries, id) === tracker.featureId)?.[1]
-                if (previous) tracker.files[tracker.rel] = previous
-                else delete tracker.files[tracker.rel]
-            }
-            repairs.push({ rel, featureId: writer.featureId, outcome: 'kept yours, owned' })
-            continue
-        }
-        const before = new Set(startByFeature.values())
-        if (before.has(hashContent(head.out))) continue
-        // A file battlestack wrote and never checked out matches the committed bytes, not the filtered ones.
-        if (before.has(hashContent(git(ctx.projectDir, ['cat-file', '-p', `HEAD:./${rel}`]).out))) continue
-
-        if (ctx.state.force === true) {
-            const bak = path.join(ctx.projectDir, PULL_DIR, `${rel}.bak`)
-            await mkdir(path.dirname(bak), { recursive: true })
-            await writeFile(bak, head.out)
-            repairs.push({ rel, featureId: trackers[0]!.featureId, outcome: 'backed up' })
-            continue
-        }
-        const upstream = await readFile(abs)
-        const tracker = trackers.find((t) => t.hash === hashContent(upstream)) ?? trackers[0]!
-        const featureId = tracker.featureId
-        const binary = isBinaryPath(rel)
-        const base = !binary && before.size > 0 ? await findBase(ctx.projectDir, rel, before) : null
-        const merged = base
-            ? await threeWayMerge(head.out, base, upstream, mergeLabels(rel, featureId))
-            : null
-        if (merged) {
-            await storeBase(ctx.projectDir, upstream)
-            await writeFile(abs, merged.content)
-            repairs.push({ rel, featureId, outcome: merged.conflicts ? 'conflicts' : 'merged' })
-            if (merged.conflicts) ledger.conflicts.push(rel)
-            else ledger.merged.push(rel)
-            continue
-        }
-        await writeFile(abs, head.out)
-        // The file is back to HEAD, so every tracker's record goes back to its pre-pull hash, or away if it had none.
-        for (const t of trackers) {
-            const previous = [...startByFeature].find(([id]) => bareId(registries, id) === t.featureId)?.[1]
-            if (previous) t.files[t.rel] = previous
-            else delete t.files[t.rel]
-        }
-        await stageUpstream(ctx.projectDir, rel, head.out, upstream, { binary })
-        ledger.staged.push(rel)
-        repairs.push({ rel, featureId, outcome: 'staged' })
+        const repair = await repairOne(ctx, rel, isOwned, start, registries, ledger)
+        if (repair) repairs.push(repair)
     }
     return repairs
+}
+
+/** A changed path a feature tracks, with the local version committed at HEAD. */
+interface Overwritten {
+    rel: string
+    abs: string
+    head: Buffer
+    trackers: RecordedFile[]
+    startByFeature: Map<string, string>
+}
+
+async function repairOne(
+    ctx: RunContext,
+    rel: string,
+    isOwned: boolean,
+    start: StartRecords,
+    registries: BattlestackRegistries,
+    ledger: UpdateLedger,
+): Promise<OverwriteRepair | null> {
+    const trackers = trackersOf(ctx, rel)
+    if (trackers.length === 0) return null
+    const abs = path.join(ctx.projectDir, rel)
+    if (!(await exists(abs))) return null
+    // `./` resolves against the project directory, and --filters gives the bytes checkout wrote.
+    const head = git(ctx.projectDir, ['cat-file', '--filters', `HEAD:./${rel}`])
+    if (!head.ok) return null
+    const file: Overwritten = { rel, abs, head: head.out, trackers, startByFeature: start.get(rel) ?? new Map<string, string>() }
+    // An owned file is the project's: pull never changes it, edited or not.
+    if (isOwned) return keepOwned(file, registries)
+    const before = new Set(file.startByFeature.values())
+    if (headMatchesStart(ctx, file, before)) return null
+    if (ctx.state.force === true) return backUpLocal(ctx, file)
+    return mergeOrStage(ctx, file, before, registries, ledger)
+}
+
+async function keepOwned(file: Overwritten, registries: BattlestackRegistries): Promise<OverwriteRepair> {
+    const upstream = hashContent(await readFile(file.abs))
+    const writer = file.trackers.find((t) => t.hash === upstream) ?? file.trackers[0]!
+    await writeFile(file.abs, file.head)
+    restoreStartRecords(file, registries)
+    return { rel: file.rel, featureId: writer.featureId, outcome: 'kept yours, owned' }
+}
+
+/** True when HEAD holds what a feature recorded before the pull, so there is no local edit to put back. */
+function headMatchesStart(ctx: RunContext, file: Overwritten, before: Set<string>): boolean {
+    if (before.has(hashContent(file.head))) return true
+    // A file battlestack wrote and never checked out matches the committed bytes, not the filtered ones.
+    return before.has(hashContent(git(ctx.projectDir, ['cat-file', '-p', `HEAD:./${file.rel}`]).out))
+}
+
+async function backUpLocal(ctx: RunContext, file: Overwritten): Promise<OverwriteRepair> {
+    const bak = path.join(ctx.projectDir, PULL_DIR, `${file.rel}.bak`)
+    await mkdir(path.dirname(bak), { recursive: true })
+    await writeFile(bak, file.head)
+    return { rel: file.rel, featureId: file.trackers[0]!.featureId, outcome: 'backed up' }
+}
+
+async function mergeOrStage(
+    ctx: RunContext,
+    file: Overwritten,
+    before: Set<string>,
+    registries: BattlestackRegistries,
+    ledger: UpdateLedger,
+): Promise<OverwriteRepair> {
+    const { rel, abs, head, trackers } = file
+    const upstream = await readFile(abs)
+    const tracker = trackers.find((t) => t.hash === hashContent(upstream)) ?? trackers[0]!
+    const featureId = tracker.featureId
+    const binary = isBinaryPath(rel)
+    const base = !binary && before.size > 0 ? await findBase(ctx.projectDir, rel, before) : null
+    const merged = base
+        ? await threeWayMerge(head, base, upstream, mergeLabels(rel, featureId))
+        : null
+    if (merged) {
+        await storeBase(ctx.projectDir, upstream)
+        await writeFile(abs, merged.content)
+        if (merged.conflicts) ledger.conflicts.push(rel)
+        else ledger.merged.push(rel)
+        return { rel, featureId, outcome: merged.conflicts ? 'conflicts' : 'merged' }
+    }
+    await writeFile(abs, head)
+    restoreStartRecords(file, registries)
+    await stageUpstream(ctx.projectDir, rel, head, upstream, { binary })
+    ledger.staged.push(rel)
+    return { rel, featureId, outcome: 'staged' }
+}
+
+/** The file is back to HEAD, so every tracker's record goes back to its pre-pull hash, or away if it had none. */
+function restoreStartRecords(file: Overwritten, registries: BattlestackRegistries): void {
+    for (const t of file.trackers) {
+        const previous = [...file.startByFeature].find(([id]) => bareId(registries, id) === t.featureId)?.[1]
+        if (previous) t.files[t.rel] = previous
+        else delete t.files[t.rel]
+    }
 }
 
 function selfMergedPaths(ctx: RunContext, registries: BattlestackRegistries): string[] {

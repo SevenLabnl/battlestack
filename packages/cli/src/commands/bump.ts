@@ -1,21 +1,17 @@
 import type { Ora } from 'ora'
-import { ui } from '@battlestack/tui'
-import { dropRetiredFromProject } from '@battlestack/preset-nuxt4'
-import {
-    addArgs,
-    CLIError,
-    ErrorCode,
-    findProjectRoot,
-    installArgs,
-    readManifest,
-    run,
-    type BattlestackRegistries,
-    type PackageManager,
-    type ParsedArgs,
-    type ReservedCommand,
-    type RunContext,
-    resolveProjectName,
-} from '@battlestack/core'
+import * as ui from '@battlestack/tui/ui.js'
+import { dropRetiredFromProject } from '@battlestack/preset-nuxt4/utils/declared-deps.js'
+import { addArgs, installArgs } from '@battlestack/core/utils/package-manager.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { readManifest } from '@battlestack/core/manifest.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ReservedCommand } from '@battlestack/core/types/command.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { resolveProjectName } from '@battlestack/core/project-name.js'
 
 /** Static metadata only. `run` is built per-dispatch in `project.ts`. */
 export const bumpReservedMeta: Omit<ReservedCommand, 'run'> = {

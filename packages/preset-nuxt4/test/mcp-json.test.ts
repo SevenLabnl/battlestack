@@ -2,13 +2,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-    applyPlugin,
-    BattlestackRegistries,
-    defineBattlestackPlugin,
-    finalizeRegistries,
-    type Feature,
-} from '@battlestack/core'
+import { applyPlugin, defineBattlestackPlugin, finalizeRegistries } from '@battlestack/core/plugin.js'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
 
 import { aiToolConfigFeature } from '../src/features/ai-tool-config.js'
 import { playwrightFeature } from '../src/features/playwright.js'

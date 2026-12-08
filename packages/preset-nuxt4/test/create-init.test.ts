@@ -2,16 +2,14 @@ import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-    BattlestackRegistries,
-    CLIError,
-    MANIFEST_PATH,
-    silentLoader,
-    STAGE,
-    type CommandContext,
-    type Feature,
-    type ParsedArgs,
-} from '@battlestack/core'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { CLIError } from '@battlestack/core/utils/errors.js'
+import { MANIFEST_PATH } from '@battlestack/core/manifest.js'
+import { silentLoader } from '@battlestack/core/run-context.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type CommandContext } from '@battlestack/core/types.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
 import { createCommand } from '../src/commands/create.js'
 import { initCommand } from '../src/commands/init.js'
 

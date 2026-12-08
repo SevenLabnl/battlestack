@@ -1,7 +1,10 @@
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
-import { ui } from '@battlestack/tui'
-import { readJson, writeJson, STAGE, type Feature, type RunContext } from '@battlestack/core'
+import * as ui from '@battlestack/tui/ui.js'
+import { readJson, writeJson } from '@battlestack/core/utils/fs.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
 

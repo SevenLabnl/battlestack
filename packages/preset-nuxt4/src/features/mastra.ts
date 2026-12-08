@@ -2,24 +2,22 @@ import path from 'node:path'
 import os from 'node:os'
 import { rm } from 'node:fs/promises'
 import prompts from 'prompts'
-import { ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
 import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
 import { resolveMastraAliases } from '../utils/mastra-aliases.js'
 import { describeGatewayError, fetchGatewayModelsDetailed } from '@battlestack/core/utils/ai-gateway.js'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
-import {
-    readJson,
-    writeJson,
-    writeFileEnsured,
-    allocatePort,
-    defaultPort,
-    run,
-    resolveProjectPM,
-    isFeatureEnabled,
-    STAGE,
-} from '@battlestack/core'
-import type { EnvVar, Feature, ProjectCommand, RunContext } from '@battlestack/core'
+import { readJson, writeJson, writeFileEnsured } from '@battlestack/core/utils/fs.js'
+import { allocatePort, defaultPort } from '@battlestack/core/utils/port-alloc.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { resolveProjectPM } from '@battlestack/core/utils/package-manager.js'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import type { EnvVar } from '@battlestack/core/types/env.js'
+import type { Feature } from '@battlestack/core/types/feature.js'
+import type { ProjectCommand } from '@battlestack/core/types/command.js'
+import type { RunContext } from '@battlestack/core/types/run-context.js'
 import {
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_GATEWAY_PRESET,
@@ -31,7 +29,7 @@ import {
 /** Mastra AI runtime. Talks to an OpenAI-compatible AI gateway (sluis.ai preset, or any compatible URL) via `@ai-sdk/openai-compatible`. */
 export const mastraFeature: Feature = {
     id: 'nuxt4:mastra',
-    version: '2.2.3',
+    version: '2.2.4',
     label: 'Mastra AI runtime',
     frameworks: ['nuxt4'],
     stage: STAGE.AI_CORE,

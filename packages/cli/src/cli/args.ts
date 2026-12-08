@@ -1,5 +1,7 @@
 import minimist from 'minimist'
-import { SUPPORTED_PMS, type PackageManager, type ParsedArgs } from '@battlestack/core'
+import { SUPPORTED_PMS } from '@battlestack/core/constants/package-manager.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
 
 /** Flags whose value is the next argv token, so `--pm bun` never reads `bun` as a positional. */
 const STRING_FLAGS = ['framework', 'template', 'features', 'disable', 'pm', 'package-manager', 'cwd']

@@ -3,13 +3,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import {
-    applyPlugin,
-    BattlestackRegistries,
-    finalizeRegistries,
-    hashFile,
-} from '@battlestack/core'
-import type { InstalledFeatureRecord, RunContext } from '@battlestack/core'
+import { applyPlugin, finalizeRegistries } from '@battlestack/core/plugin.js'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { hashFile } from '@battlestack/core/manifest.js'
+import type { InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
+import type { RunContext } from '@battlestack/core/types/run-context.js'
 import preset from '../src/index.js'
 import { authFeature } from '../src/features/auth.js'
 import { userAdminFeature } from '../src/features/user-admin.js'

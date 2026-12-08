@@ -6,7 +6,7 @@ import {
     parseInstalledVersion,
     semverLt,
 } from '../src/commands/self-update.js'
-import type { GatedTarget } from '@battlestack/core'
+import type { GatedTarget } from '@battlestack/core/types/self-update.js'
 
 const GATE_MINUTES = 1440 // pnpm 11 default: 24h
 

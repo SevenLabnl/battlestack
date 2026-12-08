@@ -1,24 +1,17 @@
 import path from 'node:path'
 import pc from 'picocolors'
 import type { Ora } from 'ora'
-import { ui } from '@battlestack/tui'
-import {
-    buildRunContext,
-    CLIError,
-    ErrorCode,
-    exists,
-    findProjectRoot,
-    hashFile,
-    MANIFEST_PATH,
-    readManifest,
-    toPosixRel,
-    writeJson,
-    type BattlestackRegistries,
-    type InstalledFeatureRecord,
-    type ParsedArgs,
-    type ProjectManifest,
-    type ReservedCommand,
-} from '@battlestack/core'
+import * as ui from '@battlestack/tui/ui.js'
+import { buildRunContext } from '@battlestack/core/run-context.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { exists, writeJson } from '@battlestack/core/utils/fs.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { hashFile, MANIFEST_PATH, readManifest, toPosixRel } from '@battlestack/core/manifest.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type ReservedCommand } from '@battlestack/core/types/command.js'
 
 /** Ownership is per path, so `own` and `disown` act on every feature that tracks it. */
 function featuresForPath(manifest: ProjectManifest, rel: string): InstalledFeatureRecord[] {

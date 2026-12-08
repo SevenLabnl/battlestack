@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { RunContext } from '@battlestack/core'
+import type { RunContext } from '@battlestack/core/types/run-context.js'
 
 import { buildInfoFeature } from '../src/features/build-info.js'
 import { landingShellFeature } from '../src/features/landing-shell.js'

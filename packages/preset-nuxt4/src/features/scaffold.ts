@@ -1,48 +1,36 @@
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { access } from 'node:fs/promises'
-import {
-    allocatePort,
-    CLIError,
-    ensureHostsEntry,
-    ensureWorkspaceMarker,
-    ErrorCode,
-    exists,
-    getHostServices,
-    hasMkcert,
-    isFeatureEnabled,
-    isPortFree,
-    readLocalState,
-    resolveAppPort,
-    resolvePort,
-    resolveProjectPM,
-    run,
-    supportsGateway,
-    supportsHostsFile,
-    dlxArgs,
-    dlxBinary,
-    parseIgnoredBuilds,
-    resolveSpawn,
-    writeWorkspaceReleaseAge,
-    RELEASE_AGE_DAYS,
-    STAGE,
-    type Feature,
-    type PackageManager,
-    type RunContext,
-} from '@battlestack/core'
+import { allocatePort, isPortFree, resolveAppPort, resolvePort } from '@battlestack/core/utils/port-alloc.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { ensureHostsEntry } from '@battlestack/core/utils/hosts-file.js'
+import { ensureWorkspaceMarker, resolveProjectPM, dlxArgs, dlxBinary, parseIgnoredBuilds, writeWorkspaceReleaseAge } from '@battlestack/core/utils/package-manager.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { getHostServices } from '@battlestack/core/host-services.js'
+import { hasMkcert } from '@battlestack/core/utils/mkcert.js'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { readLocalState } from '@battlestack/core/local-state.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { supportsGateway, supportsHostsFile } from '@battlestack/core/utils/platform.js'
+import { resolveSpawn } from '@battlestack/core/utils/win-exec.js'
+import { RELEASE_AGE_DAYS } from '@battlestack/core/constants/package-manager.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
 import { usersTablePopulated } from '@battlestack/core/utils/db.js'
 import { describePortAttribution, diagnosePort } from '@battlestack/core/utils/port-diagnosis.js'
 import { pmChecks } from '@battlestack/core/utils/preflight.js'
 import { PNPM_PIN } from '@battlestack/core/constants/package-manager.js'
-import { ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
 import { isDatabaseSeeded, markDatabaseSeeded } from './database.js'
 
 /** Single-shot `nuxi init` with the union of every enabled feature's modules. */
 export const scaffoldFeature: Feature = {
     id: 'nuxt4:scaffold',
-    version: '1.3.0',
+    version: '1.3.1',
     label: 'Scaffold Nuxt project',
     frameworks: ['nuxt4'],
     stage: STAGE.SCAFFOLD,
@@ -250,7 +238,7 @@ interface RunResult {
 }
 
 /** Bare modules from `nuxi module add` that did not land in package.json deps. */
-export async function missingFromPackageJson(projectDir: string, modules: string[]): Promise<string[]> {
+async function missingFromPackageJson(projectDir: string, modules: string[]): Promise<string[]> {
     const fsp = await import('node:fs/promises')
     try {
         const pkg = JSON.parse(

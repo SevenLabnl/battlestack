@@ -1,7 +1,7 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
-import type { Feature } from '@battlestack/core'
-import { STAGE } from '@battlestack/core'
+import type { Feature } from '@battlestack/core/types/feature.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
 
 /** Admin-gated user CRUD + admin pages + admin route middleware. */
 export const userAdminFeature: Feature = {

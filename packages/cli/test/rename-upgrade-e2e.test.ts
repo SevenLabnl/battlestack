@@ -17,16 +17,12 @@ vi.mock('../../core/src/constants/identity.js', () => ({
     ALL_NAMES: [NEW_NAME, OLD_NAME],
 }))
 
-const {
-    CURRENT_NAME,
-    MANIFEST_PATH,
-    STATE_DIR,
-    acquireProjectLock,
-    findProjectRoot,
-    readLocalState,
-    readManifest,
-    writeManifest,
-} = await import('@battlestack/core')
+const { CURRENT_NAME } = await import('@battlestack/core/constants/identity.js')
+const { MANIFEST_PATH, readManifest, writeManifest } = await import('@battlestack/core/manifest.js')
+const { STATE_DIR } = await import('@battlestack/core/utils/state-dir.js')
+const { acquireProjectLock } = await import('@battlestack/core/utils/lockfile.js')
+const { findProjectRoot } = await import('@battlestack/core/project-root.js')
+const { readLocalState } = await import('@battlestack/core/local-state.js')
 const { ownCommand } = await import('../src/commands/own.js')
 const { buildRegistries, defaultArgs, withCwd } = await import('./test-utils.js')
 

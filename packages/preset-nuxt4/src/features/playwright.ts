@@ -1,4 +1,5 @@
-import { type EnvVar, type Feature } from '@battlestack/core'
+import { type EnvVar } from '@battlestack/core/types/env.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
 import { STAGE } from '@battlestack/core/constants/stages.js'
 
 /** Playwright MCP server registration. `shared:ai-tool-config` emits the `.mcp.json` entry. */
