@@ -1,7 +1,7 @@
 import { Mastra } from '@mastra/core'
 import { PinoLogger } from '@mastra/loggers'
 import { PostgresStore } from '@mastra/pg'
-import { Observability, DefaultExporter } from '@mastra/observability'
+import { Observability, MastraStorageExporter } from '@mastra/observability'
 import { defaultAgent } from './agents/default'
 import { OpenAICompatGateway } from './gateways/openai-compat'
 
@@ -33,7 +33,7 @@ export const mastra = new Mastra({
         configs: {
             default: {
                 serviceName: process.env.NUXT_PROJECT_NAME ?? 'app',
-                exporters: [new DefaultExporter()],
+                exporters: [new MastraStorageExporter()],
             },
         },
     }),
