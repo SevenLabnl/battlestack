@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
         throw createError({ statusCode: 404, statusMessage: `User not found: ${email}` })
     }
 
-    const sessionId = await createDbSession(row.id, event)
+    const sessionId = await createDbSession(row.id, event, { method: 'dev-login' })
     const sessionUser: SessionUser = {
         id: row.id,
         email: row.email,

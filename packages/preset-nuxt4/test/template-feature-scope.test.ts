@@ -37,6 +37,8 @@ const WRITTEN_BY_CODE: Record<string, string> = {
 const OPTIONAL_CALLS = new Set([
     // Buttons render only for providers in runtimeConfig.public.oauthProviders, which nuxt4:oauth sets.
     'auth/app/pages/login.vue -> nuxt4:oauth',
+    // The SSO button renders only while runtimeConfig.public.sso.enabled is on, which nuxt4:oidc adds.
+    'auth/app/pages/login.vue -> nuxt4:oidc',
     // Only after login answers EMAIL_NOT_VERIFIED, which needs nuxt4:auth-verification's table.
     'auth/app/pages/login.vue -> nuxt4:auth-verification',
     // Only after login answers requiresMfa, which needs an enabled totp_secrets row.

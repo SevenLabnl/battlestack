@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import { parseSsoConfig, refreshFailureEndsSession, ssoAccountDecision, ssoSessionDecision } from '../../server/utils/sso-policy.js'
+
+const BASE = {
+    issuer: 'https://auth.example.test/application/o/app/',
+    clientId: 'client-1',
+    clientSecret: 'secret',
+    redirectUrl: 'https://app.example.test/api/auth/sso/callback',
+}
+
+describe('parseSsoConfig', () => {
+    it('is null until the four required values are set', () => {
+        expect(parseSsoConfig(undefined)).toBeNull()
+        expect(parseSsoConfig({ ...BASE, clientSecret: '' })).toBeNull()
+    })
+
+    it('fills the defaults', () => {
+        expect(parseSsoConfig(BASE)).toEqual({
+            ...BASE,
+            postLogoutRedirectUrl: 'https://app.example.test/login',
+            scopes: 'openid email profile offline_access',
+            roleMap: '',
+            revalidateMinutes: 15,
+            linkByEmail: false,
+        })
+    })
+
+    it('keeps the issuer and redirect URL as written, adding only the issuer\'s trailing slash', () => {
+        const cfg = parseSsoConfig({ ...BASE, issuer: 'https://Auth.example.test/o/app' })
+        expect(cfg?.issuer).toBe('https://Auth.example.test/o/app/')
+        expect(cfg?.redirectUrl).toBe(BASE.redirectUrl)
+    })
+
+    it('reads an all-digit client id that destr turned into a number', () => {
+        expect(parseSsoConfig({ ...BASE, clientId: 123456 })?.clientId).toBe('123456')
+    })
+
+    it('throws on a relative or non-http URL instead of returning a config that breaks later', () => {
+        expect(() => parseSsoConfig({ ...BASE, redirectUrl: '/api/auth/sso/callback' })).toThrow(/NUXT_SSO_REDIRECT_URL/)
+        expect(() => parseSsoConfig({ ...BASE, issuer: 'auth.example.test' })).toThrow(/NUXT_SSO_ISSUER/)
+        expect(() => parseSsoConfig({ ...BASE, postLogoutRedirectUrl: 'login' })).toThrow(/POST_LOGOUT/)
+        expect(() => parseSsoConfig({ ...BASE, redirectUrl: 'javascript:alert(1)' })).toThrow(/http/)
+    })
+
+    it('reads linkByEmail and revalidateMinutes from env strings', () => {
+        const cfg = parseSsoConfig({ ...BASE, linkByEmail: 'true', revalidateMinutes: '5' })
+        expect(cfg).toMatchObject({ linkByEmail: true, revalidateMinutes: 5 })
+        expect(parseSsoConfig({ ...BASE, revalidateMinutes: '' })?.revalidateMinutes).toBe(15)
+    })
+})
+
+describe('ssoSessionDecision', () => {
+    const plain = { userExists: true, linked: false, fromSso: false }
+
+    it('allows a session of an account without SSO', () => {
+        expect(ssoSessionDecision(true, plain)).toBe('allow')
+        expect(ssoSessionDecision(false, plain)).toBe('allow')
+    })
+
+    it('re-checks an SSO session, and ends it when SSO is not configured', () => {
+        const sso = { userExists: true, linked: true, fromSso: true }
+        expect(ssoSessionDecision(true, sso)).toBe('recheck')
+        expect(ssoSessionDecision(false, sso)).toBe('end')
+    })
+
+    it('ends a non-SSO session of a linked account, configured or not', () => {
+        const linked = { userExists: true, linked: true, fromSso: false }
+        expect(ssoSessionDecision(true, linked)).toBe('end')
+        expect(ssoSessionDecision(false, linked)).toBe('end')
+    })
+
+    it('lets a linked account keep a battlestack login session in dev only', () => {
+        const linked = { userExists: true, linked: true, fromSso: false }
+        expect(ssoSessionDecision(true, linked, true)).toBe('allow')
+        expect(ssoSessionDecision(false, linked, true)).toBe('allow')
+        expect(ssoSessionDecision(false, { ...linked, fromSso: true }, true)).toBe('end')
+    })
+
+    it('ends the session of a deleted user', () => {
+        expect(ssoSessionDecision(true, { ...plain, userExists: false })).toBe('end')
+    })
+})
+
+describe('refreshFailureEndsSession', () => {
+    it('ends on a refusal, keeps the session when the provider is unreachable', () => {
+        for (const status of [400, 401, 403]) expect(refreshFailureEndsSession(status)).toBe(true)
+        for (const status of [undefined, 429, 500, 503]) expect(refreshFailureEndsSession(status)).toBe(false)
+    })
+})
+
+describe('ssoAccountDecision', () => {
+    const facts = { linked: false, emailTaken: false, emailAccountHasIdentity: false, linkByEmail: false }
+
+    it('uses the linked account', () => {
+        expect(ssoAccountDecision({ ...facts, linked: true, emailTaken: true })).toBe('existing')
+    })
+
+    it('creates an account for a new email', () => {
+        expect(ssoAccountDecision(facts)).toBe('create')
+    })
+
+    it('refuses a taken email unless linking is on', () => {
+        expect(ssoAccountDecision({ ...facts, emailTaken: true })).toBe('email_in_use')
+        expect(ssoAccountDecision({ ...facts, emailTaken: true, linkByEmail: true })).toBe('link')
+    })
+
+    it('never links an account that already has another identity at this provider', () => {
+        expect(ssoAccountDecision({ ...facts, emailTaken: true, linkByEmail: true, emailAccountHasIdentity: true })).toBe('account_conflict')
+    })
+})

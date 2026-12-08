@@ -4,6 +4,32 @@
             {{ step === 'mfa' ? t('auth.login.mfaTitle') : t('auth.login.title') }}
         </h1>
 
+        <p
+            v-if="signInError && step === 'credentials'"
+            class="text-sm text-error"
+        >
+            {{ signInError }}
+        </p>
+
+        <div
+            v-if="ssoEnabled && step === 'credentials'"
+            class="space-y-2"
+        >
+            <UButton
+                block
+                icon="i-lucide-log-in"
+                to="/api/auth/sso/login"
+                external
+            >
+                {{ t('auth.login.sso.button', { label: ssoLabel }) }}
+            </UButton>
+            <div class="flex items-center gap-3 pt-2 text-xs text-muted">
+                <div class="h-px flex-1 bg-default" />
+                <span>{{ t('auth.login.orSeparator') }}</span>
+                <div class="h-px flex-1 bg-default" />
+            </div>
+        </div>
+
         <UForm
             v-if="step === 'credentials'"
             :state="state"
@@ -191,7 +217,7 @@ import { z } from 'zod'
 
 definePageMeta({ layout: 'auth' })
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const loginSchema = z.object({
     email: z.email(t('auth.login.validation.email')),
@@ -235,6 +261,38 @@ const oauthProviders = {
 }
 const anyOauthEnabled = oauthProviders.github || oauthProviders.google
 const passkeyLoading = ref(false)
+const ssoRaw = (config.public as { sso?: { enabled?: boolean, label?: string } }).sso
+const ssoEnabled = ssoRaw?.enabled === true
+const ssoLabel = ssoRaw?.label || t('auth.login.sso.defaultLabel')
+const route = useRoute()
+const ssoErrorCode = ref(typeof route.query.sso_error === 'string' ? route.query.sso_error : null)
+const ssoError = computed(() => {
+    const code = ssoErrorCode.value
+    if (!code) return null
+    const key = `auth.login.sso.errors.${code}`
+    return te(key) ? t(key, { label: ssoLabel }) : t('auth.login.sso.errors.provider_error', { label: ssoLabel })
+})
+const oauthErrorCode = ref(typeof route.query.oauth_error === 'string' ? route.query.oauth_error : null)
+const oauthError = computed(() => {
+    const code = oauthErrorCode.value
+    if (!code) return null
+    const key = `auth.login.oauth.errors.${code}`
+    return te(key) ? t(key) : t('auth.login.oauth.errors.provider_error')
+})
+const signInError = computed(() => ssoError.value ?? oauthError.value)
+
+function clearSignInError() {
+    ssoErrorCode.value = null
+    oauthErrorCode.value = null
+}
+
+/** Whether a failed sign-in was refused because the account must use SSO; shows that message when so. */
+function showSsoRequired(e: unknown): boolean {
+    const body = (e as { data?: { code?: string, data?: { code?: string } } }).data
+    if (body?.code !== 'SSO_REQUIRED' && body?.data?.code !== 'SSO_REQUIRED') return false
+    ssoErrorCode.value = 'SSO_REQUIRED'
+    return true
+}
 
 // `usePasskey` wraps `useWebAuthn`, which calls `onMounted` internally; invoking it from inside an async button
 // handler throws "no active component instance" and loses WebAuthn ceremony state, so resolve it once here at setup time.
@@ -249,6 +307,7 @@ const { fetch: refreshSession } = useUserSession()
 async function onSubmit() {
     loading.value = true
     error.value = null
+    clearSignInError()
     needsVerification.value = false
     verificationSent.value = false
     try {
@@ -260,6 +319,7 @@ async function onSubmit() {
         }
         await navigateTo('/dashboard')
     } catch (e: unknown) {
+        if (showSsoRequired(e)) return
         if ((e as { data?: { code?: string } }).data?.code === 'EMAIL_NOT_VERIFIED') {
             needsVerification.value = true
             error.value = t('auth.login.verification.required')
@@ -291,6 +351,7 @@ async function onPasskeyLogin() {
     if (!passkey) return
     passkeyLoading.value = true
     error.value = null
+    clearSignInError()
     try {
         await passkey.signIn(state.email)
         // `useWebAuthn` sets the server-side session, but `useUserSession`'s SPA cache still reports `loggedIn: false` until next mount.
@@ -298,7 +359,7 @@ async function onPasskeyLogin() {
         await refreshSession()
         await navigateTo('/dashboard')
     } catch (e: unknown) {
-        error.value = serverErrorMessage(e, t('auth.login.errors.passkey'))
+        if (!showSsoRequired(e)) error.value = serverErrorMessage(e, t('auth.login.errors.passkey'))
     } finally {
         passkeyLoading.value = false
     }

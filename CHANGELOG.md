@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+- New opt-in feature `nuxt4:oidc`: single sign-on through an OpenID Connect
+  provider such as Authentik, next to password login. It uses the
+  authorization code flow with PKCE and nonce, takes the user's role from
+  provider groups (`NUXT_SSO_ROLE_MAP`), re-checks access every 15 minutes,
+  and logs out in both directions. An account with an SSO identity signs in
+  through SSO only. A first sign-in whose email matches a local account is
+  refused unless `NUXT_SSO_LINK_BY_EMAIL=true`. The provider must send
+  `email_verified: true` (Authentik's default email mapping sends `false`).
+  Add it with `battlestack add nuxt4:oidc`, run `battlestack db:generate`,
+  fill in the `NUXT_SSO_*` variables and set `NUXT_PUBLIC_SSO_ENABLED=true`.
+  A project has to `battlestack pull` first, because the feature needs the
+  new login hooks. The SSO-only rule also holds when the SSO settings are
+  missing or invalid: SSO-linked accounts are then signed out until the
+  settings are fixed, so keep one local admin that is not linked to SSO.
+  `battlestack login <email>` works for an SSO-linked account in `nuxt dev`.
+- **Breaking:** `nuxt4:oauth` no longer links a first GitHub or Google sign-in
+  to an existing local account with the same email; it shows
+  `email_in_use` instead. Set `NUXT_OAUTH_LINK_BY_EMAIL=true` to link, which
+  then only happens for an email the provider confirms (Google
+  `email_verified`, GitHub's verified public email). A first sign-in with an
+  email the provider has not verified no longer creates an account; it shows
+  `email_unverified` (GitHub's noreply address for an account without a
+  public email still works). Emails are stored lowercased and match
+  case-insensitively, provider links are looked up per provider, and the link
+  is stored only after the session was allowed. `battlestack pull` lists this
+  change as a step.
+- `nuxt4:auth` gains server hooks that other features can use:
+  `auth:password-login` can refuse a password login after the password check, `auth:session-create`
+  can refuse any new session (password, passkey, magic link, OAuth),
+  `auth:logout` can send the browser elsewhere after logout, and
+  `auth:session-live` lets the chat WebSocket apply the same session checks
+  as the server middleware, which never runs for a WebSocket. The login page
+  shows a single sign-on button when `runtimeConfig.public.sso.enabled` is on.
+  Without a feature using them, login, logout and chat behave as before.
+  Existing projects get these files via `battlestack pull`; if you changed
+  `login.vue`, `useAuth.ts`, `login.post.ts`, `logout.post.ts`,
+  `server/utils/auth.ts`, `01.origin-check.ts` or `server/routes/_ws.ts`, you
+  merge them.
+
 ## v1.5.0 (2026-12-02)
 
 - A generated project no longer depends on `@ai-sdk/provider-utils-v5` and

@@ -151,6 +151,16 @@ Only the variables for features you enabled appear in your `.env`.
 | `NUXT_WEBAUTHN_RP_ID`, `NUXT_WEBAUTHN_RP_NAME` | Passkey relying-party identity. |
 | `OAUTH_GITHUB_CLIENT_ID`, `OAUTH_GITHUB_CLIENT_SECRET` | From your GitHub OAuth app. |
 | `OAUTH_GOOGLE_CLIENT_ID`, `OAUTH_GOOGLE_CLIENT_SECRET` | From your Google OAuth client. |
+| `NUXT_SSO_ISSUER`, `NUXT_SSO_CLIENT_ID`, `NUXT_SSO_CLIENT_SECRET` | From the OpenID Connect provider (`nuxt4:oidc`). For Authentik the issuer is `https://<authentik host>/application/o/<application slug>/`. |
+| `NUXT_SSO_REDIRECT_URL` | `<app url>/api/auth/sso/callback`, registered at the provider. |
+| `NUXT_SSO_ROLE_MAP` | Ordered `group=role` rules, comma separated. The first group the user has decides the role; no match means no access. |
+| `NUXT_OAUTH_LINK_BY_EMAIL` | Default `false`: a first GitHub or Google sign-in whose email matches an existing local account is refused. `true` links it when the provider confirms the email. A first sign-in with an unverified email is refused either way. |
+| `NUXT_SSO_LINK_BY_EMAIL` | Default `false`: a first SSO sign-in whose email matches an existing local account is refused. `true` links it; only safe when users cannot change their own email at the provider. |
+| `NUXT_PUBLIC_SSO_ENABLED`, `NUXT_PUBLIC_SSO_LABEL` | Show the sign-in button on `/login`, and its label. |
+| `NUXT_SSO_POST_LOGOUT_REDIRECT_URL`, `NUXT_SSO_REVALIDATE_MINUTES` | Optional. Where the provider sends the browser after logout (default `<app url>/login`), and how often a session is re-checked (default 15). |
+| `NUXT_SSO_SCOPES` | Optional, default `openid email profile offline_access`. The provider must send `email_verified: true`; Authentik's default email mapping sends `false`. |
+
+An account linked to SSO signs in through SSO only, also when these values are missing or invalid: those accounts are then signed out until the values are fixed, and the server logs `[sso] SSO is off: ...` once. Keep at least one local admin that is not linked to SSO. In `nuxt dev`, `battlestack login <email>` also works for an SSO-linked account.
 
 ### Storage, from `nuxt4:storage`
 
