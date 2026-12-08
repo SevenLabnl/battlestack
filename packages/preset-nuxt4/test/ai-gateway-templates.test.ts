@@ -72,7 +72,7 @@ describe('model resolution routes through the generic gateway', () => {
     })
 
     it('the admin model picker reuses the gateway module\'s models fetch', async () => {
-        const src = await read('mastra', 'server', 'api', 'ai', 'models.get.ts')
+        const src = await read('mastra-admin', 'server', 'api', 'ai', 'models.get.ts')
         expect(src).toContain("import { fetchGatewayModels } from '#server/mastra/gateways/openai-compat'")
         // Control: no second hand-rolled models request in this route (prose may
         // still name the endpoint; an actual call would need a fetch invocation).
@@ -141,5 +141,18 @@ describe('Mastra telemetry', () => {
         const optOut = src.indexOf("process.env.MASTRA_TELEMETRY_DISABLED ??= 'true'")
         expect(optOut).toBeGreaterThan(-1)
         expect(optOut).toBeLessThan(src.indexOf('new Mastra('))
+    })
+})
+
+describe('the admin model list', () => {
+    it('requires an admin before it calls the gateway', async () => {
+        const src = await read('mastra-admin', 'server', 'api', 'ai', 'models.get.ts')
+        const guard = src.indexOf('await requireRole(event, Role.Admin)')
+        expect(guard).toBeGreaterThan(-1)
+        expect(guard).toBeLessThan(src.indexOf('fetchGatewayModels()'))
+    })
+
+    it('ships only with the admin subtree, which nuxt4:user-admin gates', async () => {
+        await expect(read('mastra', 'server', 'api', 'ai', 'models.get.ts')).rejects.toThrow(/ENOENT/)
     })
 })
