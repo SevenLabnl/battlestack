@@ -1,12 +1,12 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import type { Feature } from '@battlestack/core'
 import { STAGE } from '@battlestack/core'
 
 /** Admin-gated user CRUD + admin pages + admin route middleware. */
 export const userAdminFeature: Feature = {
     id: 'nuxt4:user-admin',
-    version: '1.1.0',
+    version: '1.1.1',
     label: 'User administration (admin-gated CRUD)',
     description: 'Admin-only /dashboard/users for listing, creating, editing, and deleting users.',
     frameworks: ['nuxt4'],
@@ -49,6 +49,10 @@ export const userAdminFeature: Feature = {
         const result = await emitTemplateUpdate(ctx, 'nuxt4:user-admin', import.meta.url, 'user-admin', prev)
         await flagUserAdminEnabled(ctx.projectDir)
         return result
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['userAdmin'])
     },
 }
 

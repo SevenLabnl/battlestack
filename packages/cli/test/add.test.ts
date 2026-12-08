@@ -267,6 +267,55 @@ describe('battlestack add: accepts the ids the CLI itself reports', () => {
     })
 })
 
+describe('battlestack remove: runs the feature\'s remove hook', () => {
+    const removeOpt = (p: Project): Promise<void> => withCwd(p.dir, () =>
+        removeCommand(defaultArgs({ projectName: 'add:opt', skipInstall: true }), undefined as never, p.registries))
+
+    it('after its files are gone, with the feature no longer enabled', async () => {
+        const seen: Array<{ fileLeft: boolean, enabled: boolean }> = []
+        const p = await project(fixtures({}, [], {
+            async remove(ctx) {
+                seen.push({
+                    fileLeft: await fileExists(ctx.projectDir, 'add-opt.txt'),
+                    enabled: ctx.enabledFeatures.has(`${NS}:add:opt`),
+                })
+            },
+        }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        await removeOpt(p)
+
+        expect(seen).toEqual([{ fileLeft: false, enabled: false }])
+    })
+
+    it('still records the removal when the hook throws', async () => {
+        const p = await project(fixtures({}, [], {
+            async remove() {
+                throw new Error('config is not a literal')
+            },
+        }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        await removeOpt(p)
+
+        const after = await p.manifest()
+        expect(after.features.map((f) => f.id)).not.toContain(`${NS}:add:opt`)
+        expect(after.optedOut).toContain(`${NS}:add:opt`)
+    })
+
+    it('is skipped on --dry-run', async () => {
+        let calls = 0
+        const p = await project(fixtures({}, [], {
+            async remove() {
+                calls++
+            },
+        }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        await withCwd(p.dir, () =>
+            removeCommand(defaultArgs({ projectName: 'add:opt', skipInstall: true, dryRun: true }), undefined as never, p.registries))
+
+        expect(calls).toBe(0)
+    })
+})
+
 describe('battlestack remove: dependencies leave with the feature', () => {
     it('strips what the feature declares and what it retired, and nothing else', async () => {
         const p = await project(fixtures({}, [], {

@@ -1,12 +1,12 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import type { Feature } from '@battlestack/core'
 import { STAGE } from '@battlestack/core'
 
 /** Append-only audit trail. Best-effort on insert. */
 export const auditLogFeature: Feature = {
     id: 'nuxt4:audit-log',
-    version: '1.0.3',
+    version: '1.0.4',
     label: 'Audit log (security events)',
     description: 'Append-only trail of login, signup, role changes, and passkey events.',
     frameworks: ['nuxt4'],
@@ -39,6 +39,10 @@ export const auditLogFeature: Feature = {
         const result = await emitTemplateUpdate(ctx, 'nuxt4:audit-log', import.meta.url, 'audit-log', prev)
         await flagAuditEnabled(ctx.projectDir)
         return result
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['auditLog'])
     },
 }
 

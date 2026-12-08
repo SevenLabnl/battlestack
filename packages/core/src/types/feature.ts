@@ -83,6 +83,11 @@ export interface Feature {
     execute(ctx: RunContext): Promise<void>
     /** Idempotent re-run for an existing project. */
     update?(ctx: RunContext, prev: InstalledFeatureRecord | null): Promise<UpdateReport>
+    /**
+     * Undoes edits `execute` made to files the feature does not track, such as `nuxt.config.ts`.
+     * Runs on `battlestack remove` after the tracked files are deleted.
+     */
+    remove?(ctx: RunContext): Promise<void>
 }
 
 /** Shared state passed through `RunContext.state`. Populates incrementally; all keys optional. */

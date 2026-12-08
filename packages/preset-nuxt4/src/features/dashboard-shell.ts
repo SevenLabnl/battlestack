@@ -1,11 +1,11 @@
 import { STAGE, type Feature, type RunContext } from '@battlestack/core'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 
 /** Authenticated app shell under `/dashboard/*`. */
 export const dashboardShellFeature: Feature = {
     id: 'nuxt4:dashboard-shell',
-    version: '1.4.0',
+    version: '1.4.1',
     label: 'Authenticated app shell (/dashboard/*)',
     frameworks: ['nuxt4'],
     stage: STAGE.AUTH,
@@ -50,6 +50,10 @@ export const dashboardShellFeature: Feature = {
         await patchViteOptimize(ctx)
         await patchDashboardFlag(ctx)
         return result
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['dashboard'])
     },
 }
 
