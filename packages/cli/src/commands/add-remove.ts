@@ -153,6 +153,7 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
     ctx.enabledFeatures = new Set(manifest.features.map((f) => f.id))
     // Adding clears any prior opt-out.
     ctx.state.optedOut = (manifest.optedOut ?? []).filter((id) => id !== fqid)
+    const docsBackups = await refreshDocs(ctx, manifest, registries)
     if (args.format) await formatAndReconcile(ctx, manifest, registries)
     await writeManifest(ctx)
 
@@ -160,7 +161,7 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
     const ledger = updateLedger(ctx)
     const leftover: PullSummary = {
         merged: ledger.merged, conflicts: ledger.conflicts, staged: ledger.staged,
-        backups: [], unmanaged: [], restored: [], added: [], orphans: [], actions: ledger.actions, repairs: [],
+        backups: docsBackups, unmanaged: [], restored: [], added: [], orphans: [], actions: ledger.actions, repairs: [],
     }
     if (needsAttention(leftover)) {
         const reportPath = await writeAddReport(projectRoot, fqid, leftover)
@@ -390,6 +391,7 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
         if (registries.features.has(f.id)) ctx.state[`owned:${registries.features.get(f.id).id}`] = [...f.ownedByUser!]
     }
     ctx.state.optedOut = [...new Set([...(manifest.optedOut ?? []), featureId])]
+    const docsBackups = await refreshDocs(ctx, manifest, registries)
     await writeManifest(ctx)
 
     ui.blank()
@@ -399,6 +401,12 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
         + ')',
     )
     ui.dim(`  opted out, so \`battlestack pull\` will not restore it. Re-enable with \`battlestack add ${featureId}\`.`)
+
+    if (docsBackups.length > 0) {
+        ui.blank()
+        ui.warn('Regenerated docs had local edits, kept as backups')
+        for (const rel of docsBackups) ui.bullet(rel)
+    }
 
     if (drifted.length > 0) {
         ui.blank()
@@ -414,6 +422,28 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
         ui.dim('  .env was not modified; remove manually if you want them gone.')
     }
     ui.blank()
+}
+
+// The feature that writes what `collectDocs` contributes; `pull` reaches it only on its own version bump.
+const DOCS_WRITER = 'nuxt4:docs'
+
+/** Regenerates the `collectDocs` output for the current feature set, as `pull` does. Returns the backups of edited docs. */
+async function refreshDocs(ctx: RunContext, manifest: ProjectManifest, registries: BattlestackRegistries): Promise<string[]> {
+    if (!registries.features.has(DOCS_WRITER)) return []
+    const writer = registries.features.get(DOCS_WRITER)
+    const record = manifest.features.find((f) => f.id === writer.fqid)
+    if (!record || !writer.update || writer.upgradable === false) return []
+    // Orphan records are left out, as `pull` does; `state` stays shared so the writes reach the manifest.
+    const docsCtx = { ...ctx, enabledFeatures: new Set([...ctx.enabledFeatures].filter((id) => registries.features.has(id))) }
+    const owned = new Set([...(record.ownedByUser ?? []), ...(writer.structuralFiles?.(docsCtx) ?? [])])
+    try {
+        const report = await writer.update(docsCtx, { ...record, ownedByUser: [...owned] })
+        for (const note of report.notes) ui.dim(`  ${writer.fqid}: ${note}`)
+        return report.backups ?? []
+    } catch (err) {
+        ui.warn(`${writer.fqid}: could not regenerate the docs, run \`battlestack pull --force\`: ${(err as Error).message}`)
+        return []
+    }
 }
 
 /** Ids this project could actually `add`: registered, uninstalled, and unblocked. */
