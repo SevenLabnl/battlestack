@@ -1449,6 +1449,78 @@ describe.skipIf(process.platform === 'win32')('battlestack pull: lint errors aft
     }, 30_000)
 })
 
+// The stand-in eslint is a shebang script, which Windows cannot run.
+describe.skipIf(process.platform === 'win32')('battlestack pull: conflict markers and the format pass', () => {
+    // Like a real `eslint --fix` on a .vue file: indents marker lines, then fails on what is left.
+    const MANGLING_ESLINT = [
+        '#!/usr/bin/env node',
+        'const fs = require(\'fs\'), path = require(\'path\')',
+        'const argv = process.argv.slice(2), ignored = new Set(), files = []',
+        'const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => [\'node_modules\', \'.git\', \'.battlestack\'].includes(e.name) ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])',
+        'for (let i = 0; i < argv.length; i++) {',
+        '  if (argv[i] === \'--ignore-pattern\') ignored.add(argv[++i].replaceAll(\'\\\\\', \'\'))',
+        '  else if (argv[i] === \'.\') files.push(...walk(\'.\'))',
+        '  else if (!argv[i].startsWith(\'-\')) files.push(argv[i])',
+        '}',
+        'let bad = 0',
+        'for (const f of files.map((f) => path.normalize(f)).filter((f) => !ignored.has(f) && fs.existsSync(f))) {',
+        '  let text = fs.readFileSync(f, \'utf8\')',
+        '  if (argv.includes(\'--fix\')) { text = text.replace(/^(?=[<>|=]{7})/gm, \'    \'); fs.writeFileSync(f, text) }',
+        '  if (/^\\s*<{7}/m.test(text)) bad++',
+        '}',
+        'if (bad > 0) { console.error(`${bad} problems (0 errors)`); process.exit(1) }',
+        '',
+    ].join('\n')
+
+    it('leaves a conflicted file out of the format pass, with its markers at the start of the line', async () => {
+        const { execFileSync } = await import('node:child_process')
+        const { chmod } = await import('node:fs/promises')
+        const projectDir = await tmp('battlestack-pull-markers-')
+        const git = (...a: string[]) => {
+            execFileSync('git', a, {
+                cwd: projectDir,
+                stdio: 'ignore',
+                env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
+            })
+        }
+        const rel = 'app/pages/[id].vue'
+        const base = '<template>\n  <div>one</div>\n  <p>two</p>\n</template>\n'
+        const tplV1 = await tmp('battlestack-pull-markers-v1-')
+        const tplV2 = await tmp('battlestack-pull-markers-v2-')
+        await writeTemplateFile(tplV1, rel, base)
+        await writeTemplateFile(tplV2, rel, base.replace('one', 'upstream'))
+        const registriesV1 = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        const featV1 = makeFileFeature('test:feat-a', '1.0.0', tplV1)
+        registriesV1.features.register(featV1, origin)
+        const ctx = scaffoldCtx(projectDir, registriesV1, [fqid('test:feat-a')])
+        await featV1.execute(ctx)
+        await writeManifest(ctx)
+        await writeFile(path.join(projectDir, 'package.json'), '{ "name": "markers-test", "private": true }\n')
+        await mkdir(path.join(projectDir, 'node_modules', '.bin'), { recursive: true })
+        await writeFile(path.join(projectDir, 'node_modules', '.bin', 'eslint'), MANGLING_ESLINT)
+        await chmod(path.join(projectDir, 'node_modules', '.bin', 'eslint'), 0o755)
+        await writeFile(path.join(projectDir, '.gitignore'), '.battlestack/lock\n.battlestack/pull/\nnode_modules/\n')
+        git('init', '-q')
+        git('add', '-A')
+        git('commit', '-q', '-m', 'init')
+        await writeFile(path.join(projectDir, rel), base.replace('one', 'yours'))
+        git('commit', '-q', '-am', 'edit')
+
+        const registriesV2 = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        registriesV2.features.register(makeFileFeature('test:feat-a', '2.0.0', tplV2), origin)
+        process.exitCode = undefined
+        await withCwdCapture(projectDir, () => pullCommand(args({ format: true }), silentLoader(), registriesV2))
+        process.exitCode = undefined
+
+        const text = await readFile(path.join(projectDir, rel), 'utf8')
+        expect(text).toMatch(/^<{7} .*\(yours\)$/m)
+        expect(text).toMatch(/^>{7} .*\(upstream now, .+\)$/m)
+        const report = await readFile(path.join(projectDir, '.battlestack', 'pull', 'REPORT.md'), 'utf8')
+        expect(report).toContain(rel)
+        expect(report).not.toContain('## Lint')
+    }, 30_000)
+})
+
 describe('battlestack pull --allow-dirty', () => {
     it('leaves an uncommitted edit to a tracked file exactly as it was', async () => {
         const { execFileSync } = await import('node:child_process')
