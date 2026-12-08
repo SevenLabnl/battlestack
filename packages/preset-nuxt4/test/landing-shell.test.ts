@@ -173,4 +173,16 @@ describe('landingShellFeature: AppLogo', () => {
         await applyAppLogoVariant(runCtx)
         await expect(read(APP_LOGO)).resolves.toContain('client.svg')
     })
+
+    it('leaves the project\'s own AppLogo alone on the pull that first ships one', async () => {
+        const own = '<template><span>Own logo</span></template>\n'
+        await mkdir(path.join(projectDir, 'app/components'), { recursive: true })
+        await writeFile(path.join(projectDir, APP_LOGO), own, 'utf8')
+        const prev: InstalledFeatureRecord = { id: FEATURE_ID, version: '1.4.3', files: {} }
+        const runCtx = themedCtx()
+        await landingShellFeature.update!(runCtx, prev)
+        await expect(read(APP_LOGO)).resolves.toBe(own)
+        const recorded = (runCtx.state[`files:${FEATURE_ID}`] ?? {}) as Record<string, string>
+        expect(recorded[path.join(APP_LOGO)]).toBeUndefined()
+    })
 })

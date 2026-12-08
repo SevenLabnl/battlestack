@@ -12,7 +12,8 @@ const TEMPLATE = fileURLToPath(new URL(`../../templates/landing-shell/${REL}`, i
  * Writes `nuxt4:landing-shell`'s `<AppLogo>`: `<BsLogo>` with the theme, the app name without it.
  *
  * Also called by `nuxt4:battlestack-theme`, because `battlestack add` runs only the added
- * feature. A copy that drifted from its recorded hash belongs to the project and is left alone.
+ * feature. A copy it never recorded, or one that drifted from its recorded hash, belongs to the
+ * project and is left alone.
  */
 export async function applyAppLogoVariant(ctx: RunContext): Promise<void> {
     if (!isFeatureEnabled(ctx, LANDING_SHELL_ID)) return
@@ -22,7 +23,7 @@ export async function applyAppLogoVariant(ctx: RunContext): Promise<void> {
     if (!(await access(file).then(() => true, () => false))) return
     const recorded = (ctx.state[`files:${LANDING_SHELL_ID}`] as Record<string, string> | undefined) ?? {}
     const prevHash = recorded[path.join(REL)]
-    if (prevHash !== undefined && (await hashFile(file)) !== prevHash) return
+    if (prevHash === undefined || (await hashFile(file)) !== prevHash) return
 
     const themed = isFeatureEnabled(ctx, 'nuxt4:battlestack-theme')
     let content = await readFile(TEMPLATE, 'utf8')
