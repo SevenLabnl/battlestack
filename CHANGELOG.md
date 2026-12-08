@@ -54,8 +54,8 @@
 - The sign-in screen is a split card: an image on the left
   (`public/img/auth-cover.svg`, the Battlestack mark, replaceable by a photo)
   and the form on the right, with the logo, a short description, "Forgot
-  password?" under the password field, the passkey button below an "or"
-  separator, and an invite note when sign-up is off.
+  password?" under the password field, the single sign-on, passkey and OAuth
+  buttons below an "or" separator, and an invite note when sign-up is off.
 - Chat uses Nuxt UI's `UChatMessages` and `UChatPrompt`: your messages on the
   right, answers on the left with a copy action, a typing indicator until the
   first token, and suggestions while the chat is empty.

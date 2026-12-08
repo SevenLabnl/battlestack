@@ -19,25 +19,6 @@
             {{ signInError }}
         </p>
 
-        <div
-            v-if="ssoEnabled && step === 'credentials'"
-            class="space-y-2"
-        >
-            <UButton
-                block
-                icon="i-lucide-log-in"
-                to="/api/auth/sso/login"
-                external
-            >
-                {{ t('auth.login.sso.button', { label: ssoLabel }) }}
-            </UButton>
-            <div class="flex items-center gap-3 pt-2 text-xs text-muted">
-                <div class="h-px flex-1 bg-default" />
-                <span>{{ t('auth.login.orSeparator') }}</span>
-                <div class="h-px flex-1 bg-default" />
-            </div>
-        </div>
-
         <UForm
             v-if="step === 'credentials'"
             :state="state"
@@ -136,13 +117,25 @@
             </UButton>
 
             <div
-                v-if="passkeysEnabled || anyOauthEnabled"
+                v-if="ssoEnabled || passkeysEnabled || anyOauthEnabled"
                 class="space-y-4 pt-2"
             >
                 <USeparator
                     :label="t('auth.login.orSeparator')"
                     :ui="{ label: 'text-xs text-muted' }"
                 />
+                <UButton
+                    v-if="ssoEnabled"
+                    size="lg"
+                    block
+                    color="neutral"
+                    variant="outline"
+                    icon="i-lucide-log-in"
+                    to="/api/auth/sso/login"
+                    external
+                >
+                    {{ t('auth.login.sso.button', { label: ssoLabel }) }}
+                </UButton>
                 <UButton
                     v-if="passkeysEnabled"
                     size="lg"

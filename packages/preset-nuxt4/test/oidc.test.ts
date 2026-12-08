@@ -15,7 +15,7 @@ import {
 } from '@battlestack/core'
 import presetNuxt4 from '../src/index.js'
 import { AUTH_HOOKS_VERSION, oidcFeature } from '../src/features/oidc.js'
-import { authFeature } from '../src/features/auth.js'
+import { authFeature, versionBelow } from '../src/features/auth.js'
 import { OAUTH_NO_EMAIL_LINK_SINCE, oauthFeature } from '../src/features/oauth.js'
 import { mockRunContext } from './test-utils.js'
 
@@ -100,8 +100,8 @@ describe('nuxt4:oidc', () => {
         await expect(access(path.join(projectDir, 'server/utils/sso.ts'))).resolves.toBeUndefined()
     })
 
-    it('the hooks version is the nuxt4:auth version that ships them', () => {
-        expect(authFeature.version).toBe(AUTH_HOOKS_VERSION)
+    it('the current nuxt4:auth ships the hooks', () => {
+        expect(versionBelow(authFeature.version, AUTH_HOOKS_VERSION)).toBe(false)
     })
 })
 
