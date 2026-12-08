@@ -267,6 +267,46 @@ describe('battlestack add: accepts the ids the CLI itself reports', () => {
     })
 })
 
+describe('battlestack add: .env.example', () => {
+    const envFx = (): ReturnType<typeof fixtures> => fixtures(
+        { collectEnv: () => [{ key: 'NUXT_BASE_URL', value: 'http://factory', group: 'Base' }] },
+        [],
+        { collectEnv: () => [{ key: 'NUXT_OPT_TOKEN', value: 'opt-default', group: 'Opt' }] },
+    )
+    const edited = [
+        '# Base',
+        'NUXT_BASE_URL=https://gateway.example.test',
+        'NUXT_LOCAL_ONLY=1',
+        '',
+    ].join('\n')
+
+    it('keeps existing keys, values and order, and appends only the added feature\'s keys', async () => {
+        const p = await project(envFx())
+        await writeFile(path.join(p.dir, '.env.example'), edited)
+        await writeFile(path.join(p.dir, '.env'), edited)
+
+        await withCwd(p.dir, () => add('add:opt')(p))
+
+        const example = await readFile(path.join(p.dir, '.env.example'), 'utf8')
+        expect(example.startsWith(edited)).toBe(true)
+        expect(example.slice(edited.length)).toBe('\n# Opt\nNUXT_OPT_TOKEN=opt-default\n')
+    })
+
+    it('puts the new keys above the project-specific section', async () => {
+        const custom = '# Project-specific keys, preserved by battlestack across `battlestack install` (battlestack only manages the keys above).'
+        const p = await project(envFx())
+        const source = `# Base\nNUXT_BASE_URL=https://gateway.example.test\n\n${custom}\nNUXT_LOCAL_ONLY=1\n`
+        await writeFile(path.join(p.dir, '.env.example'), source)
+        await writeFile(path.join(p.dir, '.env'), source)
+
+        await withCwd(p.dir, () => add('add:opt')(p))
+
+        expect(await readFile(path.join(p.dir, '.env.example'), 'utf8')).toBe(
+            `# Base\nNUXT_BASE_URL=https://gateway.example.test\n\n# Opt\nNUXT_OPT_TOKEN=opt-default\n\n${custom}\nNUXT_LOCAL_ONLY=1\n`,
+        )
+    })
+})
+
 describe('battlestack remove: dependencies leave with the feature', () => {
     it('strips what the feature declares and what it retired, and nothing else', async () => {
         const p = await project(fixtures({}, [], {
