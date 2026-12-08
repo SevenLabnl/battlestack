@@ -1,12 +1,12 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import { STAGE } from '@battlestack/core'
 import type { Feature } from '@battlestack/core'
 
 /** Admin-editable AI agent prompts. */
 export const promptsFeature: Feature = {
     id: 'nuxt4:prompts',
-    version: '1.3.0',
+    version: '1.3.1',
     label: 'AI prompt management',
     description: 'Admin-editable agent prompts with shipped registry defaults.',
     frameworks: ['nuxt4'],
@@ -37,6 +37,10 @@ export const promptsFeature: Feature = {
         const result = await emitTemplateUpdate(ctx, 'nuxt4:prompts', import.meta.url, 'prompts', prev)
         await flagPromptMgmt(ctx.projectDir)
         return result
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['promptMgmt'])
     },
 }
 

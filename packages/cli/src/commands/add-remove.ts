@@ -390,6 +390,12 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
         if (registries.features.has(f.id)) ctx.state[`owned:${registries.features.get(f.id).id}`] = [...f.ownedByUser!]
     }
     ctx.state.optedOut = [...new Set([...(manifest.optedOut ?? []), featureId])]
+    // Files are already gone, so a failing hook must not abort before the manifest is written.
+    try {
+        await registries.features.get(featureId).remove?.(ctx)
+    } catch (err) {
+        ui.warn(`${featureId}: could not undo its config changes: ${(err as Error).message}`)
+    }
     await writeManifest(ctx)
 
     ui.blank()

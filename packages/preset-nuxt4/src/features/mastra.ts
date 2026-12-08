@@ -4,7 +4,7 @@ import { rm } from 'node:fs/promises'
 import prompts from 'prompts'
 import { ui } from '@battlestack/tui'
 import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import { resolveMastraAliases } from '../utils/mastra-aliases.js'
 import { describeGatewayError, fetchGatewayModelsDetailed } from '@battlestack/core/utils/ai-gateway.js'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
@@ -31,7 +31,7 @@ import {
 /** Mastra AI runtime. Talks to an OpenAI-compatible AI gateway (sluis.ai preset, or any compatible URL) via `@ai-sdk/openai-compatible`. */
 export const mastraFeature: Feature = {
     id: 'nuxt4:mastra',
-    version: '2.2.3',
+    version: '2.2.4',
     label: 'Mastra AI runtime',
     frameworks: ['nuxt4'],
     stage: STAGE.AI_CORE,
@@ -316,6 +316,10 @@ export const mastraFeature: Feature = {
         return {
             'mastra:studio': { label: 'Start Mastra Studio (dev only)', run: studioRun },
         }
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['mastraAdmin'])
     },
 }
 
