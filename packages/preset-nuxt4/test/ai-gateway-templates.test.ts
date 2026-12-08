@@ -143,3 +143,14 @@ describe('Mastra telemetry', () => {
         expect(optOut).toBeLessThan(src.indexOf('new Mastra('))
     })
 })
+
+describe('observability', () => {
+    it('stores traces with MastraStorageExporter, not the deprecated DefaultExporter', async () => {
+        const src = await read('mastra', 'server', 'mastra', 'index.ts')
+        expect(src).toContain('exporters: [new MastraStorageExporter()]')
+        expect(src).not.toContain('DefaultExporter')
+        const rule = await read('mastra', '.claude', 'rules', 'mastra.md')
+        expect(rule).toContain('`MastraStorageExporter`')
+        expect(rule).not.toContain('DefaultExporter')
+    })
+})
