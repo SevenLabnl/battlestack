@@ -272,13 +272,27 @@ const ssoError = computed(() => {
     const key = `auth.login.sso.errors.${code}`
     return te(key) ? t(key, { label: ssoLabel }) : t('auth.login.sso.errors.provider_error', { label: ssoLabel })
 })
-const oauthErrorCode = typeof route.query.oauth_error === 'string' ? route.query.oauth_error : null
+const oauthErrorCode = ref(typeof route.query.oauth_error === 'string' ? route.query.oauth_error : null)
 const oauthError = computed(() => {
-    if (!oauthErrorCode) return null
-    const key = `auth.login.oauth.errors.${oauthErrorCode}`
+    const code = oauthErrorCode.value
+    if (!code) return null
+    const key = `auth.login.oauth.errors.${code}`
     return te(key) ? t(key) : t('auth.login.oauth.errors.provider_error')
 })
 const signInError = computed(() => ssoError.value ?? oauthError.value)
+
+function clearSignInError() {
+    ssoErrorCode.value = null
+    oauthErrorCode.value = null
+}
+
+/** Whether a failed sign-in was refused because the account must use SSO; shows that message when so. */
+function showSsoRequired(e: unknown): boolean {
+    const body = (e as { data?: { code?: string, data?: { code?: string } } }).data
+    if (body?.code !== 'SSO_REQUIRED' && body?.data?.code !== 'SSO_REQUIRED') return false
+    ssoErrorCode.value = 'SSO_REQUIRED'
+    return true
+}
 
 // `usePasskey` wraps `useWebAuthn`, which calls `onMounted` internally; invoking it from inside an async button
 // handler throws "no active component instance" and loses WebAuthn ceremony state, so resolve it once here at setup time.
@@ -293,6 +307,7 @@ const { fetch: refreshSession } = useUserSession()
 async function onSubmit() {
     loading.value = true
     error.value = null
+    clearSignInError()
     needsVerification.value = false
     verificationSent.value = false
     try {
@@ -304,10 +319,8 @@ async function onSubmit() {
         }
         await navigateTo('/dashboard')
     } catch (e: unknown) {
-        const body = (e as { data?: { code?: string, data?: { code?: string } } }).data
-        if (ssoEnabled && (body?.code === 'SSO_REQUIRED' || body?.data?.code === 'SSO_REQUIRED')) {
-            ssoErrorCode.value = 'SSO_REQUIRED'
-        } else if ((e as { data?: { code?: string } }).data?.code === 'EMAIL_NOT_VERIFIED') {
+        if (showSsoRequired(e)) return
+        if ((e as { data?: { code?: string } }).data?.code === 'EMAIL_NOT_VERIFIED') {
             needsVerification.value = true
             error.value = t('auth.login.verification.required')
         } else {
@@ -338,6 +351,7 @@ async function onPasskeyLogin() {
     if (!passkey) return
     passkeyLoading.value = true
     error.value = null
+    clearSignInError()
     try {
         await passkey.signIn(state.email)
         // `useWebAuthn` sets the server-side session, but `useUserSession`'s SPA cache still reports `loggedIn: false` until next mount.
@@ -345,7 +359,7 @@ async function onPasskeyLogin() {
         await refreshSession()
         await navigateTo('/dashboard')
     } catch (e: unknown) {
-        error.value = serverErrorMessage(e, t('auth.login.errors.passkey'))
+        if (!showSsoRequired(e)) error.value = serverErrorMessage(e, t('auth.login.errors.passkey'))
     } finally {
         passkeyLoading.value = false
     }

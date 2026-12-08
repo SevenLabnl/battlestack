@@ -55,6 +55,34 @@ export const oidcFeature: Feature = {
                 group: 'OpenID Connect SSO',
                 description: 'Shows the SSO button on /login. Set to true once the values above are filled in.',
             },
+            {
+                key: 'NUXT_PUBLIC_SSO_LABEL',
+                value: '',
+                example: 'Authentik',
+                group: 'OpenID Connect SSO',
+                description: 'Name on the button ("Sign in with <label>"). Empty shows "SSO".',
+            },
+            {
+                key: 'NUXT_SSO_POST_LOGOUT_REDIRECT_URL',
+                value: '',
+                example: 'http://localhost:3000/login',
+                group: 'OpenID Connect SSO',
+                description: 'Where the provider sends the browser after logout. Empty means `<redirect url origin>/login`.',
+            },
+            {
+                key: 'NUXT_SSO_SCOPES',
+                value: '',
+                example: 'openid email profile offline_access',
+                group: 'OpenID Connect SSO',
+                description: 'Empty means `openid email profile offline_access`; `offline_access` gives the refresh token the re-check needs.',
+            },
+            {
+                key: 'NUXT_SSO_REVALIDATE_MINUTES',
+                value: '',
+                example: '15',
+                group: 'OpenID Connect SSO',
+                description: 'How often a session is re-checked with the provider. Empty means 15.',
+            },
         ]
     },
 
@@ -76,6 +104,8 @@ export const oidcFeature: Feature = {
                     'Behaviour:',
                     '- Accounts: a first sign-in creates a passwordless account. If a local account with the same email exists, sign-in is refused (`email_in_use`) unless `NUXT_SSO_LINK_BY_EMAIL=true`; then it links to that account. Turn that on only if users cannot set an email they do not own at the provider, or anyone could claim a local account.',
                     '- An account with an SSO identity is SSO-only: its password is cleared, its other sessions end, and every other way to sign in is refused.',
+                    '- This also holds when the SSO settings are missing or invalid (a relative URL, for example): SSO-linked accounts are then signed out and cannot sign in at all until the settings are fixed, and the server logs `[sso] SSO is off: ...` once. Keep at least one local admin that is not linked to SSO, so a bad deploy cannot lock everyone out.',
+                    '- `battlestack login <email>` also works for an SSO-linked account, in `nuxt dev` only.',
                     '- Roles come from `NUXT_SSO_ROLE_MAP` at every sign-in and every re-check (`NUXT_SSO_REVALIDATE_MINUTES`, default 15) through the refresh token. A user without a mapped group is refused or signed out.',
                     '- Logging out in the app ends the provider session too (end-session endpoint, back to `NUXT_SSO_POST_LOGOUT_REDIRECT_URL`, default `/login`). Logging out at the provider ends the app session through back-channel logout, but Authentik only sends it while the app holds a valid access token for that session (default 1 hour). Set the provider\'s access token validity at least as long as an app session if that matters.',
                     '- The provider tokens are stored sealed with a key derived from `NUXT_SSO_CLIENT_SECRET`; rotating the secret signs SSO users out at their next re-check.',

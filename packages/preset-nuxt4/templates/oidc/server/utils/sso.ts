@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { H3Event } from 'h3'
-import { and, eq, lt, sql } from 'drizzle-orm'
+import { and, eq, inArray, lt, ne, sql } from 'drizzle-orm'
 import { createRemoteJWKSet } from 'jose'
 import { db } from '#server/database/client'
 import { users, Role } from '#server/database/schema/users'
@@ -8,19 +8,10 @@ import { ssoIdentities, ssoLogins, ssoLogoutTokens } from '#server/database/sche
 import { sessions } from '#server/database/schema/sessions'
 import { parseSsoRoleMap, resolveSsoRole, ssoGroupsClaim } from '#server/utils/sso-roles'
 import { openSsoToken, sealSsoToken } from '#server/utils/sso-tokens'
-import { sameString, verifySsoIdToken, verifySsoLogoutToken } from '#server/utils/sso-jwt'
+import { sameString, SsoLogoutTokenError, verifySsoIdToken, verifySsoLogoutToken } from '#server/utils/sso-jwt'
+import { parseSsoConfig, refreshFailureEndsSession, ssoAccountDecision, ssoSessionDecision, type SsoConfig } from '#server/utils/sso-policy'
 
-export interface SsoConfig {
-    issuer: string
-    clientId: string
-    clientSecret: string
-    redirectUrl: string
-    postLogoutRedirectUrl: string
-    scopes: string
-    roleMap: string
-    revalidateMinutes: number
-    linkByEmail: boolean
-}
+export type { SsoConfig }
 
 interface Discovery {
     issuer: string
@@ -55,24 +46,18 @@ export const SSO_STATE_COOKIE = 'sso_state'
 const STATE_COOKIE_PATH = '/api/auth/sso'
 const DISCOVERY_TTL_MS = 10 * 60_000
 
-/** The SSO settings from `NUXT_SSO_*`, or null when SSO is not configured. */
+let warnedInvalidConfig = false
+
+/** The SSO settings from `NUXT_SSO_*`, or null when SSO is not configured or a value is unusable. */
 export function ssoConfig(event?: H3Event): SsoConfig | null {
-    const c = useRuntimeConfig(event).sso as Partial<Record<keyof SsoConfig, string | number | boolean>> | undefined
-    const s = (v: unknown) => (typeof v === 'string' ? v : '')
-    if (!s(c?.issuer) || !s(c?.clientId) || !s(c?.clientSecret) || !s(c?.redirectUrl)) return null
-    const issuer = s(c!.issuer)
-    const redirectUrl = s(c!.redirectUrl)
-    const minutes = Number(c!.revalidateMinutes)
-    return {
-        issuer: issuer.endsWith('/') ? issuer : `${issuer}/`,
-        clientId: s(c!.clientId),
-        clientSecret: s(c!.clientSecret),
-        redirectUrl,
-        postLogoutRedirectUrl: s(c!.postLogoutRedirectUrl) || new URL('/login', redirectUrl).toString(),
-        scopes: s(c!.scopes) || 'openid email profile offline_access',
-        roleMap: s(c!.roleMap),
-        revalidateMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 15,
-        linkByEmail: c!.linkByEmail === true || c!.linkByEmail === 'true',
+    try {
+        return parseSsoConfig(useRuntimeConfig(event).sso as Record<string, unknown> | undefined)
+    } catch (err) {
+        if (!warnedInvalidConfig) {
+            warnedInvalidConfig = true
+            console.warn(`[sso] SSO is off: ${(err as Error).message}`)
+        }
+        return null
     }
 }
 
@@ -205,6 +190,17 @@ export function ssoRoleFor(cfg: SsoConfig, groups: string[]): Role {
  * passwordless account. The role is re-synced from the provider on every login.
  */
 export async function upsertSsoUser(cfg: SsoConfig, claims: SsoClaims, role: Role) {
+    try {
+        return await upsertSsoUserOnce(cfg, claims, role)
+    } catch (err) {
+        // 23505 = unique_violation: a parallel first sign-in for the same identity won; this attempt now finds its row.
+        const e = err as { code?: string, cause?: { code?: string } }
+        if ((e.code ?? e.cause?.code) !== '23505') throw err
+        return upsertSsoUserOnce(cfg, claims, role)
+    }
+}
+
+async function upsertSsoUserOnce(cfg: SsoConfig, claims: SsoClaims, role: Role) {
     return db.transaction(async (tx) => {
         const [linked] = await tx
             .select({ user: users })
@@ -212,25 +208,35 @@ export async function upsertSsoUser(cfg: SsoConfig, claims: SsoClaims, role: Rol
             .innerJoin(users, eq(ssoIdentities.userId, users.id))
             .where(and(eq(ssoIdentities.issuer, cfg.issuer), eq(ssoIdentities.subject, claims.sub)))
             .limit(1)
-
-        let user = linked?.user
-        let outcome: 'existing' | 'linked' | 'created' = 'existing'
-        if (!user) {
-            const [byEmail] = await tx
-                .select()
-                .from(users)
-                .where(sql`lower(${users.email}) = ${claims.email}`)
-                .limit(1)
-            if (byEmail) {
-                if (!cfg.linkByEmail) throw new SsoError('email_in_use')
-                const [other] = await tx
+        const [byEmail] = linked
+            ? []
+            : await tx.select().from(users).where(sql`lower(${users.email}) = ${claims.email}`).limit(1)
+        const [emailIdentity] = byEmail
+            ? await tx
                     .select({ id: ssoIdentities.id })
                     .from(ssoIdentities)
                     .where(and(eq(ssoIdentities.userId, byEmail.id), eq(ssoIdentities.issuer, cfg.issuer)))
                     .limit(1)
-                if (other) throw new SsoError('account_conflict')
-                user = byEmail
-                outcome = 'linked'
+            : []
+
+        const decision = ssoAccountDecision({
+            linked: linked !== undefined,
+            emailTaken: byEmail !== undefined,
+            emailAccountHasIdentity: emailIdentity !== undefined,
+            linkByEmail: cfg.linkByEmail,
+        })
+        if (decision === 'email_in_use' || decision === 'account_conflict') throw new SsoError(decision)
+
+        let user: typeof users.$inferSelect
+        if (decision === 'existing') {
+            user = linked!.user
+            await tx
+                .update(ssoIdentities)
+                .set({ email: claims.email, groups: claims.groups, lastLoginAt: new Date() })
+                .where(and(eq(ssoIdentities.issuer, cfg.issuer), eq(ssoIdentities.subject, claims.sub)))
+        } else {
+            if (decision === 'link') {
+                user = byEmail!
             } else {
                 // An empty hash never verifies, so the account has no usable password.
                 const [created] = await tx
@@ -239,7 +245,6 @@ export async function upsertSsoUser(cfg: SsoConfig, claims: SsoClaims, role: Rol
                     .returning()
                 if (!created) throw new Error('Failed to create SSO user')
                 user = created
-                outcome = 'created'
             }
             await tx.insert(ssoIdentities).values({
                 userId: user.id,
@@ -248,18 +253,22 @@ export async function upsertSsoUser(cfg: SsoConfig, claims: SsoClaims, role: Rol
                 email: claims.email,
                 groups: claims.groups,
             })
-        } else {
-            await tx
-                .update(ssoIdentities)
-                .set({ email: claims.email, groups: claims.groups, lastLoginAt: new Date() })
-                .where(and(eq(ssoIdentities.issuer, cfg.issuer), eq(ssoIdentities.subject, claims.sub)))
         }
 
         const patch: Partial<typeof users.$inferInsert> = {}
-        if (outcome === 'linked') {
+        if (decision === 'link') {
             // A linked account signs in through the provider only: its password and earlier sessions end here.
             patch.passwordHash = ''
             await tx.delete(sessions).where(eq(sessions.userId, user.id))
+        }
+        if (decision === 'existing' && user.email.toLowerCase() !== claims.email) {
+            const [taken] = await tx
+                .select({ id: users.id })
+                .from(users)
+                .where(and(sql`lower(${users.email}) = ${claims.email}`, ne(users.id, user.id)))
+                .limit(1)
+            if (taken) console.warn('[sso] provider email belongs to another account, keeping the old one', { userId: user.id })
+            else patch.email = claims.email
         }
         if (user.role !== role) patch.role = role
         if (!user.name && claims.name) patch.name = claims.name
@@ -267,6 +276,7 @@ export async function upsertSsoUser(cfg: SsoConfig, claims: SsoClaims, role: Rol
             patch.updatedAt = new Date()
             await tx.update(users).set(patch).where(eq(users.id, user.id))
         }
+        const outcome = decision === 'link' ? 'linked' : decision === 'create' ? 'created' : 'existing'
         return { user: { ...user, ...patch }, outcome, previousRole: user.role }
     })
 }
@@ -319,59 +329,53 @@ export async function ssoEndSessionUrl(cfg: SsoConfig, sessionId: string): Promi
     return url.toString()
 }
 
-/** Records a logout token's `jti`; false when it was already used. Kept in the database so every replica sees it. */
-async function rememberJti(issuer: string, jti: string): Promise<boolean> {
-    await db.delete(ssoLogoutTokens).where(lt(ssoLogoutTokens.expiresAt, new Date()))
-    const inserted = await db
-        .insert(ssoLogoutTokens)
-        .values({ issuer, jti, expiresAt: new Date(Date.now() + 10 * 60_000) })
-        .onConflictDoNothing()
-        .returning({ jti: ssoLogoutTokens.jti })
-    return inserted.length > 0
-}
-
 /**
  * Validate a back-channel `logout_token` (OIDC Back-Channel Logout 1.0, 2.6) and end the matching app sessions.
- * Returns the number of sessions ended; throws on an invalid token.
+ * Returns the number of sessions ended. Throws `SsoLogoutTokenError` for a token to refuse, anything else on a
+ * failure worth retrying; the `jti` is only kept once the sessions are gone.
  */
 export async function ssoBackchannelLogout(cfg: SsoConfig, logoutToken: string): Promise<number> {
     const { doc, jwks } = await discover(cfg)
     const { sid, sub, jti } = await verifySsoLogoutToken(logoutToken, jwks, { issuer: doc.issuer, audience: cfg.clientId })
-    if (!(await rememberJti(cfg.issuer, jti))) throw new Error('logout_token replayed')
-
     const match = sid
         ? and(eq(ssoLogins.issuer, cfg.issuer), eq(ssoLogins.sid, sid), ...(sub ? [eq(ssoLogins.subject, sub)] : []))
         : and(eq(ssoLogins.issuer, cfg.issuer), eq(ssoLogins.subject, sub!))
-    const rows = await db.select({ sessionId: ssoLogins.sessionId }).from(ssoLogins).where(match)
-    for (const { sessionId } of rows) {
-        await db.delete(sessions).where(eq(sessions.id, sessionId))
-    }
-    return rows.length
+
+    return db.transaction(async (tx) => {
+        await tx.delete(ssoLogoutTokens).where(lt(ssoLogoutTokens.expiresAt, new Date()))
+        const fresh = await tx
+            .insert(ssoLogoutTokens)
+            .values({ issuer: cfg.issuer, jti, expiresAt: new Date(Date.now() + 10 * 60_000) })
+            .onConflictDoNothing()
+            .returning({ jti: ssoLogoutTokens.jti })
+        if (fresh.length === 0) throw new SsoLogoutTokenError('logout_token replayed')
+        const rows = await tx.select({ sessionId: ssoLogins.sessionId }).from(ssoLogins).where(match)
+        if (rows.length) await tx.delete(sessions).where(inArray(sessions.id, rows.map((r) => r.sessionId)))
+        return rows.length
+    })
 }
+
+type SsoLogin = typeof ssoLogins.$inferSelect
 
 /**
  * The SSO sign-in behind an app session, re-checked with the provider every `revalidateMinutes` through the refresh
- * token: a person deactivated or removed from every mapped group loses the session, a changed role is applied.
- * Returns false when the session must end, else the role to keep (null = unchanged). A provider that cannot be
- * reached does not end the session.
+ * token: a person deactivated or removed from every mapped group loses the session, a changed role is written to
+ * `users.role`. Returns false when the session must end. A provider that cannot be reached does not end the session.
  */
-export async function ssoSessionStillValid(cfg: SsoConfig, sessionId: string): Promise<false | { role: Role | null }> {
-    const [login] = await db.select().from(ssoLogins).where(eq(ssoLogins.sessionId, sessionId)).limit(1)
-    if (!login) return false
-    const keep: { role: Role | null } = { role: null }
+async function ssoSessionStillValid(cfg: SsoConfig, login: SsoLogin): Promise<boolean> {
     const due = new Date(Date.now() - cfg.revalidateMinutes * 60_000)
-    if (login.checkedAt > due) return keep
+    if (login.checkedAt > due) return true
 
     // Claim the check so concurrent requests do not each spend the (rotating) refresh token.
     const claimed = await db
         .update(ssoLogins)
         .set({ checkedAt: new Date() })
-        .where(and(eq(ssoLogins.sessionId, sessionId), lt(ssoLogins.checkedAt, due)))
+        .where(and(eq(ssoLogins.sessionId, login.sessionId), lt(ssoLogins.checkedAt, due)))
         .returning({ sessionId: ssoLogins.sessionId })
-    if (claimed.length === 0) return keep
+    if (claimed.length === 0) return true
 
     const refreshToken = login.refreshToken ? openSsoToken(login.refreshToken, cfg.clientSecret) : null
-    if (!refreshToken) return endSsoSession(sessionId, 'no_refresh_token')
+    if (!refreshToken) return endSsoSession(login.sessionId, 'no_refresh_token')
 
     let tokens: TokenResponse
     try {
@@ -379,52 +383,73 @@ export async function ssoSessionStillValid(cfg: SsoConfig, sessionId: string): P
     } catch (err) {
         const status = (err as { statusCode?: number, response?: { status?: number } }).response?.status
             ?? (err as { statusCode?: number }).statusCode
-        if (status === 400 || status === 401 || status === 403) return endSsoSession(sessionId, 'refresh_refused')
+        if (refreshFailureEndsSession(status)) return endSsoSession(login.sessionId, 'refresh_refused')
         console.error('[sso] re-check failed, keeping the session', err)
-        return keep
+        return true
     }
-    if (!tokens.access_token) return endSsoSession(sessionId, 'refresh_refused')
+    if (!tokens.access_token) return endSsoSession(login.sessionId, 'refresh_refused')
     // A rotated refresh token is spent once used, so store the new one before anything else can fail.
     const rotated = {
         ...(tokens.refresh_token ? { refreshToken: sealSsoToken(tokens.refresh_token, cfg.clientSecret) } : {}),
         ...(tokens.id_token ? { idToken: sealSsoToken(tokens.id_token, cfg.clientSecret) } : {}),
     }
     if (Object.keys(rotated).length) {
-        await db.update(ssoLogins).set(rotated).where(eq(ssoLogins.sessionId, sessionId))
+        await db.update(ssoLogins).set(rotated).where(eq(ssoLogins.sessionId, login.sessionId))
     }
 
     let role: Role
     try {
         const claims = await userinfo(cfg, tokens.access_token)
-        if (claims.sub !== login.subject) return endSsoSession(sessionId, 'subject_changed')
+        if (claims.sub !== login.subject) return endSsoSession(login.sessionId, 'subject_changed')
         role = ssoRoleFor(cfg, claims.groups)
         await db
             .update(ssoIdentities)
             .set({ groups: claims.groups })
             .where(and(eq(ssoIdentities.issuer, cfg.issuer), eq(ssoIdentities.subject, claims.sub)))
     } catch (err) {
-        if (err instanceof SsoError) return endSsoSession(sessionId, err.code)
+        if (err instanceof SsoError) return endSsoSession(login.sessionId, err.code)
         console.error('[sso] re-check failed, keeping the session', err)
-        return keep
+        return true
     }
     await db.update(users).set({ role, updatedAt: new Date() }).where(and(eq(users.id, login.userId), sql`${users.role} <> ${role}`))
-    return { role }
+    return true
 }
 
 /**
- * Whether an app session may continue. A session from the SSO callback must pass the periodic re-check; any other
- * session must belong to an account without an SSO link. Returns false to end it, else the role to apply (null = keep).
+ * Whether an app session may continue, and the role it must carry. The role is read from `users.role` on every
+ * call, so a change made by a re-check elsewhere (another request, a WebSocket) reaches this session's cookie too.
+ * `cfg` may be null: a linked account then loses its sessions instead of escaping the SSO-only rule.
  */
-export async function ssoSessionAllowed(cfg: SsoConfig, userId: string, sessionId: string | null): Promise<false | { role: Role | null }> {
-    if (sessionId) {
-        const [login] = await db.select({ sessionId: ssoLogins.sessionId }).from(ssoLogins).where(eq(ssoLogins.sessionId, sessionId)).limit(1)
-        if (login) return ssoSessionStillValid(cfg, sessionId)
+export async function ssoSessionAllowed(cfg: SsoConfig | null, userId: string, sessionId: string | null): Promise<false | { role: Role }> {
+    const [row] = await db
+        .select({
+            role: users.role,
+            linked: sql<boolean>`exists (select 1 from ${ssoIdentities} where ${ssoIdentities.userId} = ${users.id})`,
+            login: ssoLogins,
+        })
+        .from(users)
+        .leftJoin(ssoLogins, sessionId ? and(eq(ssoLogins.sessionId, sessionId), eq(ssoLogins.userId, users.id)) : sql`false`)
+        .where(eq(users.id, userId))
+        .limit(1)
+
+    const decision = ssoSessionDecision(cfg !== null, {
+        userExists: row !== undefined,
+        linked: row?.linked === true,
+        fromSso: row?.login != null,
+    }, import.meta.dev)
+    if (decision === 'end') {
+        if (sessionId) await endSsoSession(sessionId, row?.login ? 'sso_not_configured' : 'sso_required')
+        return false
     }
-    return (await isSsoLinked(userId)) ? false : { role: null }
+    if (decision === 'recheck' && !(await ssoSessionStillValid(cfg!, row!.login!))) return false
+    if (decision === 'allow') return { role: row!.role as Role }
+
+    const [fresh] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1)
+    return fresh ? { role: fresh.role as Role } : false
 }
 
 async function endSsoSession(sessionId: string, reason: string): Promise<false> {
-    console.info('[sso] ending session after re-check', { sessionId, reason })
+    console.info('[sso] ending session', { sessionId, reason })
     await db.delete(sessions).where(eq(sessions.id, sessionId))
     return false
 }

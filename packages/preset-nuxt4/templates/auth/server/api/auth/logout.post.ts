@@ -9,7 +9,12 @@ export default defineEventHandler(async (event) => {
     const sessionId = (session as { secure?: { sessionId?: string } }).secure?.sessionId
     const hookCtx: { event: typeof event, userId: string | null, sessionId: string | null, redirectTo?: string }
         = { event, userId, sessionId: sessionId ?? null }
-    await useNitroApp().hooks.callHook('auth:logout', hookCtx)
+    try {
+        await useNitroApp().hooks.callHook('auth:logout', hookCtx)
+    } catch (err) {
+        // A listener failing must not keep the user signed in here.
+        console.error('[auth] auth:logout listener failed', err)
+    }
     if (sessionId) {
         await db.delete(sessions).where(eq(sessions.id, sessionId))
     }

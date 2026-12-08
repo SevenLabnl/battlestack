@@ -1,5 +1,6 @@
 import { sendRedirect } from 'nuxt/server'
 import { signInWithOAuth } from '#server/utils/oauth-link'
+import { oauthRefusalPath } from '#server/utils/oauth-policy'
 import { tryLogAudit } from '#server/utils/audit-bridge'
 
 export default defineOAuthGitHubEventHandler({
@@ -11,9 +12,10 @@ export default defineOAuthGitHubEventHandler({
             providerUserId: String(gh.id),
             email,
             emailVerified: Boolean(gh.email) && gh.email_verified !== false,
+            syntheticEmail: !gh.email,
             name: (gh.name as string | null) ?? gh.login,
         })
-        if (result === 'email_in_use') return sendRedirect(event, '/login?oauth_error=email_in_use')
+        if (typeof result === 'string') return sendRedirect(event, oauthRefusalPath(result))
         await tryLogAudit(event, 'auth.oauth.signin', result.userId, { provider: 'github' })
         return sendRedirect(event, '/dashboard')
     },

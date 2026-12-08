@@ -44,6 +44,7 @@ export const ssoLogins = pgTable('sso_logins', {
 }, (t) => [
     index('sso_logins_issuer_sid_idx').on(t.issuer, t.sid),
     index('sso_logins_issuer_subject_idx').on(t.issuer, t.subject),
+    index('sso_logins_user_id_idx').on(t.userId),
 ])
 
 export type SsoLogin = typeof ssoLogins.$inferSelect

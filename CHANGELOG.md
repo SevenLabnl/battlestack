@@ -13,14 +13,21 @@
   Add it with `battlestack add nuxt4:oidc`, run `battlestack db:generate`,
   fill in the `NUXT_SSO_*` variables and set `NUXT_PUBLIC_SSO_ENABLED=true`.
   A project has to `battlestack pull` first, because the feature needs the
-  new login hooks.
+  new login hooks. The SSO-only rule also holds when the SSO settings are
+  missing or invalid: SSO-linked accounts are then signed out until the
+  settings are fixed, so keep one local admin that is not linked to SSO.
+  `battlestack login <email>` works for an SSO-linked account in `nuxt dev`.
 - **Breaking:** `nuxt4:oauth` no longer links a first GitHub or Google sign-in
   to an existing local account with the same email; it shows
   `email_in_use` instead. Set `NUXT_OAUTH_LINK_BY_EMAIL=true` to link, which
   then only happens for an email the provider confirms (Google
-  `email_verified`, GitHub's verified public email). Emails now match
+  `email_verified`, GitHub's verified public email). A first sign-in with an
+  email the provider has not verified no longer creates an account; it shows
+  `email_unverified` (GitHub's noreply address for an account without a
+  public email still works). Emails are stored lowercased and match
   case-insensitively, provider links are looked up per provider, and the link
-  is stored only after the session was allowed.
+  is stored only after the session was allowed. `battlestack pull` lists this
+  change as a step.
 - `nuxt4:auth` gains server hooks that other features can use:
   `auth:password-login` can refuse a password login after the password check, `auth:session-create`
   can refuse any new session (password, passkey, magic link, OAuth),

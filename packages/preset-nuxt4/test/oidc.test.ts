@@ -8,13 +8,15 @@ import {
     CLIError,
     finalizeRegistries,
     MANIFEST_PATH,
+    type InstalledFeatureRecord,
     type ProjectManifest,
     type RunContext,
+    updateLedger,
 } from '@battlestack/core'
 import presetNuxt4 from '../src/index.js'
 import { AUTH_HOOKS_VERSION, oidcFeature } from '../src/features/oidc.js'
 import { authFeature } from '../src/features/auth.js'
-import { oauthFeature } from '../src/features/oauth.js'
+import { OAUTH_NO_EMAIL_LINK_SINCE, oauthFeature } from '../src/features/oauth.js'
 import { mockRunContext } from './test-utils.js'
 
 let registries: BattlestackRegistries
@@ -111,5 +113,24 @@ describe('nuxt4:oauth next to nuxt4:oidc', () => {
         const config = await readFile(path.join(projectDir, 'nuxt.config.ts'), 'utf8')
         expect(config).toMatch(/oauth:\s*\{\s*linkByEmail: false/)
         expect(config).not.toMatch(/issuer/)
+    })
+})
+
+describe('nuxt4:oauth: the email-linking change on an existing project', () => {
+    async function pullFrom(version: string): Promise<string[]> {
+        const c = ctx()
+        const prev: InstalledFeatureRecord = { id: 'nuxt4:oauth', version, files: {} }
+        await oauthFeature.update!(c, prev)
+        return updateLedger(c).suggestions
+    }
+
+    it('lists the step on the pull that crosses the change', async () => {
+        const steps = await pullFrom('1.0.5')
+        expect(steps).toHaveLength(1)
+        expect(steps[0]).toContain('NUXT_OAUTH_LINK_BY_EMAIL=true')
+    })
+
+    it('says nothing to a project already past it', async () => {
+        expect(await pullFrom(OAUTH_NO_EMAIL_LINK_SINCE)).toHaveLength(0)
     })
 })

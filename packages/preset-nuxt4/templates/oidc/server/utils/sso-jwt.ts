@@ -10,15 +10,29 @@ export interface SsoJwtOptions {
     audience: string
 }
 
+/** A logout token to refuse with 400. Anything else thrown while handling one is a failure worth retrying. */
+export class SsoLogoutTokenError extends Error {}
+
 export function sameString(a: string, b: string): boolean {
     const x = Buffer.from(a)
     const y = Buffer.from(b)
     return x.length === y.length && timingSafeEqual(x, y)
 }
 
-/** Verify an ID token's signature, issuer, audience, expiry and nonce. */
+/** Verify an ID token's signature, issuer, audience, `azp`, expiry and nonce. */
 export async function verifySsoIdToken(token: string, keys: JWTVerifyGetKey, opts: SsoJwtOptions & { nonce: string }): Promise<JWTPayload> {
-    const { payload } = await jwtVerify(token, keys, { ...opts, algorithms: ALGS, clockTolerance: 60 })
+    const { payload } = await jwtVerify(token, keys, {
+        issuer: opts.issuer,
+        audience: opts.audience,
+        algorithms: ALGS,
+        clockTolerance: 60,
+        requiredClaims: ['exp', 'iat'],
+    })
+    // OIDC Core 3.1.3.7: with several audiences the token must name this client as its authorized party.
+    const multiAudience = Array.isArray(payload.aud) && payload.aud.length > 1
+    if ((multiAudience || payload.azp !== undefined) && payload.azp !== opts.audience) {
+        throw new Error('ID token azp is not this client')
+    }
     if (typeof payload.nonce !== 'string' || !sameString(payload.nonce, opts.nonce)) {
         throw new Error('ID token nonce mismatch')
     }
@@ -28,15 +42,24 @@ export async function verifySsoIdToken(token: string, keys: JWTVerifyGetKey, opt
 
 /** Validate a back-channel `logout_token` per OIDC Back-Channel Logout 1.0, 2.6 (replay is checked by the caller). */
 export async function verifySsoLogoutToken(token: string, keys: JWTVerifyGetKey, opts: SsoJwtOptions): Promise<{ sid: string | null, sub: string | null, jti: string }> {
-    const { payload } = await jwtVerify(token, keys, { ...opts, algorithms: ALGS, clockTolerance: 60, maxTokenAge: '5m' })
+    let payload: JWTPayload
+    try {
+        ;({ payload } = await jwtVerify(token, keys, { ...opts, algorithms: ALGS, clockTolerance: 60, maxTokenAge: '5m' }))
+    } catch (err) {
+        // A key set that cannot be fetched is the app's problem; a token jose rejects is the sender's.
+        const code = (err as { code?: string }).code ?? ''
+        if (code.startsWith('ERR_JWKS_') && code !== 'ERR_JWKS_NO_MATCHING_KEY') throw err
+        if (code.startsWith('ERR_J')) throw new SsoLogoutTokenError((err as Error).message)
+        throw err
+    }
     const events = payload.events as Record<string, unknown> | undefined
     if (!events || typeof events !== 'object' || !(BACKCHANNEL_EVENT in events)) {
-        throw new Error('logout_token without the back-channel event')
+        throw new SsoLogoutTokenError('logout_token without the back-channel event')
     }
-    if ('nonce' in payload) throw new Error('logout_token must not carry a nonce')
+    if ('nonce' in payload) throw new SsoLogoutTokenError('logout_token must not carry a nonce')
     const sid = typeof payload.sid === 'string' && payload.sid ? payload.sid : null
     const sub = typeof payload.sub === 'string' && payload.sub ? payload.sub : null
-    if (!sid && !sub) throw new Error('logout_token without sid or sub')
-    if (typeof payload.jti !== 'string' || !payload.jti) throw new Error('logout_token without jti')
+    if (!sid && !sub) throw new SsoLogoutTokenError('logout_token without sid or sub')
+    if (typeof payload.jti !== 'string' || !payload.jti) throw new SsoLogoutTokenError('logout_token without jti')
     return { sid, sub, jti: payload.jti }
 }
