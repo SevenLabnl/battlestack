@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.6.0 (2026-12-08)
 
 - `@battlestack/theme` requires `@nuxt/kit` `^4.7.1`.
 - New opt-in feature `nuxt4:oidc`: single sign-on through an OpenID Connect
@@ -72,6 +72,23 @@
 - Existing projects get the new templates via `battlestack pull`, which
   stages the new version under `.battlestack/pull/` for any file you have
   changed instead of overwriting it.
+
+### Commits
+
+- fix(nuxt4): leave a project's own AppLogo.vue alone on the first pull (3d9b432)
+- fix(nuxt4): fit the single sign-on button into the new sign-in screen (290b5d8)
+- fix: address review on the default styling PR (66090b5)
+- feat(nuxt4): Battlestack design as the default styling (49bb5f0)
+- chore(deps): bump vite to 8.4.1 and the theme's @nuxt/kit to 4.7.1 (7e7b8e4)
+- fix(oidc): drop the SsoConfig re-export that Nitro auto-imports twice (1223a35)
+- fix(nuxt4): address the review of nuxt4:oidc and the nuxt4:oauth linking change (a7d1a86)
+- refactor(nuxt4): move OpenID Connect SSO into its own nuxt4:oidc feature (2f384fd)
+- docs(changelog): mark the OAuth email-linking change as breaking (4d0b4a2)
+- refactor(nuxt4): fold OpenID Connect SSO into nuxt4:oauth (61b8606)
+- fix(nuxt4): no account linking by email unless enabled, password-login hook after the password check (4220194)
+- feat(nuxt4): opt-in nuxt4:authentik feature for OpenID Connect sign-in (f34ea4b)
+
+[Full changelog](https://github.com/SevenLabnl/battlestack/compare/v1.5.0...v1.6.0)
 
 ## v1.5.0 (2026-12-02)
 
