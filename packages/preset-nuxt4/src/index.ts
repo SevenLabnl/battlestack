@@ -1,4 +1,4 @@
-import { defineBattlestackPlugin } from '@battlestack/core'
+import { defineBattlestackPlugin } from '@battlestack/core/plugin.js'
 import { dockerFeature } from './features/docker.js'
 import { envFeature } from './features/env.js'
 import { formattingFeature } from './features/formatting.js'
@@ -44,13 +44,6 @@ import { redisFeature } from './features/redis.js'
 import { registerNuxtTemplates } from './templates.js'
 import { createCommand } from './commands/create.js'
 import { initCommand } from './commands/init.js'
-
-// Re-exported for `packages/cli`.
-export { applyEnv, collectEnvForFeature } from './features/env.js'
-export { dropRetiredDeps, dropRetiredFromProject, formatProject } from './features/install.js'
-export { generatePulledMigration, hashSchemaFiles } from './utils/migrations.js'
-export { checkLockfileAgainstReleaseAge, hasReleaseAgePolicy } from './utils/release-age.js'
-export { patchNuxtConfig, takeSkippedNuxtConfigDefaults } from './utils/nuxt-config.js'
 
 /** The shared cross-cutting features, the Nuxt-framework features, and the three templates. */
 

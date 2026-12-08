@@ -1,7 +1,11 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { ownedAnywhere, reconcilePostFormat, snapshotTrackedHashes, toPosixRel, type BattlestackRegistries, type ProjectManifest, type RunContext } from '@battlestack/core'
-import { formatProject } from '@battlestack/preset-nuxt4'
+import { ownedAnywhere, reconcilePostFormat, snapshotTrackedHashes } from '@battlestack/core/utils/templates.js'
+import { toPosixRel } from '@battlestack/core/manifest.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { formatProject } from '@battlestack/preset-nuxt4/features/install.js'
 
 /** Runs `eslint --fix` over the project and re-records tracked files that were pristine before it. */
 export async function formatAndReconcile(

@@ -3,15 +3,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-    applyPlugin,
-    BattlestackRegistries,
-    finalizeRegistries,
-    hashFile,
-    topoOrder,
-    type InstalledFeatureRecord,
-    type RunContext,
-} from '@battlestack/core'
+import { applyPlugin, finalizeRegistries } from '@battlestack/core/plugin.js'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { hashFile } from '@battlestack/core/manifest.js'
+import { topoOrder } from '@battlestack/core/utils/topo-order.js'
+import { type InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 
 import presetNuxt4 from '../src/index.js'
 import { nuxtUiFeature } from '../src/features/nuxt-ui.js'

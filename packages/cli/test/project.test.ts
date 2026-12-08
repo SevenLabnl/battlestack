@@ -5,16 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { claimedProjectCommands, collectFeatureCommandHelp, projectCommand } from '../src/commands/project.js'
 import { parseArgs } from '../src/cli/args.js'
-import {
-    BattlestackRegistries,
-    silentLoader,
-    STAGE,
-    type CommandContext,
-    type Feature,
-    type ParsedArgs,
-    type ProjectManifest,
-    type Provenance,
-} from '@battlestack/core'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { silentLoader } from '@battlestack/core/run-context.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type CommandContext, type Provenance } from '@battlestack/core/types.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
 
 let projectDir: string
 let executed: string[]

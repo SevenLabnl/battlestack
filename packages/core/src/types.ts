@@ -1,33 +1,8 @@
-/** Barrel for `./types/*.ts`, plus the contracts native to the plugin surface itself. */
+/** The contracts native to the plugin surface itself. */
 
 import type { Ora } from 'ora'
 import type { BattlestackRegistries } from './registry.js'
 import type { ParsedArgs } from './types/cli.js'
-
-export * from './types/ai-tool.js'
-export * from './types/build-secret.js'
-export * from './types/chat-transport.js'
-export * from './types/cli.js'
-export * from './types/command.js'
-export * from './types/doc-section.js'
-export * from './types/env.js'
-export * from './types/feature.js'
-export * from './types/framework.js'
-export * from './types/hosts-entry.js'
-export * from './types/ai-gateway.js'
-export * from './types/local-state.js'
-export * from './types/package-manager.js'
-export * from './types/platform.js'
-export * from './types/ports.js'
-export * from './types/preflight.js'
-export * from './types/project-manifest.js'
-export * from './types/resolved-selection.js'
-export * from './types/run-context.js'
-export * from './types/run.js'
-export * from './types/self-update.js'
-export * from './types/stage.js'
-export * from './types/template.js'
-export * from './types/update-report.js'
 
 /**
  * A plugin's request to add features to a template it did not define. Every feature

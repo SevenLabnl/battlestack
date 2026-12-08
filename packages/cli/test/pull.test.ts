@@ -5,28 +5,19 @@ import prompts from 'prompts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { pullCommand } from '../src/commands/pull.js'
 import { ownCommand } from '../src/commands/own.js'
-import {
-    BattlestackRegistries,
-    copyTemplateDirRecorded,
-    exists,
-    hashContent,
-    hashFile,
-    MANIFEST_PATH,
-    readManifest,
-    renameProject,
-    silentLoader,
-    storeBase,
-    STAGE,
-    updateFromTemplateDir,
-    writeManifest,
-    writeRecorded,
-    type Feature,
-    type ParsedArgs,
-    type ProjectManifest,
-    type Provenance,
-    type RunContext,
-} from '@battlestack/core'
-import { patchNuxtConfig } from '@battlestack/preset-nuxt4'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { copyTemplateDirRecorded, updateFromTemplateDir, writeRecorded } from '@battlestack/core/utils/templates.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { hashContent, hashFile, MANIFEST_PATH, readManifest, renameProject, writeManifest } from '@battlestack/core/manifest.js'
+import { silentLoader } from '@battlestack/core/run-context.js'
+import { storeBase } from '@battlestack/core/utils/merge.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type Provenance } from '@battlestack/core/types.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { patchNuxtConfig } from '@battlestack/preset-nuxt4/utils/nuxt-config.js'
 import { buildRegistries, defaultArgs, withCwd, withCwdCapture } from './test-utils.js'
 
 /**

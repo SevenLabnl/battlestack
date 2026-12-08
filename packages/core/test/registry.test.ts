@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'vitest'
 import { Registry, BattlestackRegistries } from '../src/registry.js'
-import type { Feature, Provenance } from '../src/types.js'
+import type { Feature } from '../src/types/feature.js'
+import type { Provenance } from '../src/types.js'
 
 const battlestackOrigin: Provenance = { plugin: '@battlestack/preset-nuxt', namespace: 'battlestack' }
 const acmeOrigin: Provenance = { plugin: '@acme/battlestack-plugin', namespace: 'acme' }

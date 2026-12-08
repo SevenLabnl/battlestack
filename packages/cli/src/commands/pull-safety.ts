@@ -1,28 +1,15 @@
 import { spawnSync } from 'node:child_process'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import {
-    CLIError,
-    ErrorCode,
-    exists,
-    findBase,
-    hashContent,
-    hasMergeMarkers,
-    isBinaryPath,
-    mergeLabels,
-    pruneBases,
-    recordedFiles,
-    run,
-    stageUpstream,
-    storeBase,
-    threeWayMerge,
-    toPosixRel,
-    trackersOf,
-    updateLedger,
-    type BattlestackRegistries,
-    type ProjectManifest,
-    type RunContext,
-} from '@battlestack/core'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { findBase, hasMergeMarkers, mergeLabels, pruneBases, stageUpstream, storeBase, threeWayMerge } from '@battlestack/core/utils/merge.js'
+import { hashContent, recordedFiles, toPosixRel, trackersOf } from '@battlestack/core/manifest.js'
+import { isBinaryPath, updateLedger } from '@battlestack/core/utils/templates.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 
 const PULL_DIR = path.join('.battlestack', 'pull')
 export const REPORT_PATH = path.join(PULL_DIR, 'REPORT.md')

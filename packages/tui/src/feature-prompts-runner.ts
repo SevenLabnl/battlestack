@@ -1,4 +1,7 @@
-import { STAGE_ORDER, type BattlestackRegistries, type Feature, type RunContext } from '@battlestack/core'
+import { STAGE_ORDER } from '@battlestack/core/constants/stages.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 
 /** Invokes each enabled feature's `prompt(ctx)` hook in stage-then-id order. */
 export async function runFeaturePromptHooks(

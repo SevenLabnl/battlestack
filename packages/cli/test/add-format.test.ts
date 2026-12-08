@@ -2,20 +2,16 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-    hashFile,
-    MANIFEST_PATH,
-    STAGE,
-    writeManifest,
-    writeRecorded,
-    type Feature,
-    type ProjectManifest,
-    type RunContext,
-} from '@battlestack/core'
+import { hashFile, MANIFEST_PATH, writeManifest } from '@battlestack/core/manifest.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { writeRecorded } from '@battlestack/core/utils/templates.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { buildRegistries, defaultArgs, withCwd } from './test-utils.js'
 
 const formatProject = vi.fn()
-vi.mock('@battlestack/preset-nuxt4', async (importOriginal) => ({
+vi.mock('@battlestack/preset-nuxt4/features/install.js', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     formatProject: (...a: unknown[]) => formatProject(...a),
 }))

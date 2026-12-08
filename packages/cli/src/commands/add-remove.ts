@@ -1,38 +1,26 @@
 import path from 'node:path'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import type { Ora } from 'ora'
-import {
-    acquireProjectLock,
-    classifyFileState,
-    CLIError,
-    ErrorCode,
-    exists,
-    findProjectRoot,
-    installArgs,
-    readJson,
-    readManifest,
-    recordOwned,
-    run,
-    ownedPaths,
-    toPosixRel,
-    MANIFEST_PATH,
-    writeJson,
-    writeManifest,
-    type BattlestackRegistries,
-    type EnvVar,
-    type Feature,
-    type PackageManager,
-    type ParsedArgs,
-    type ReservedCommand,
-    type RunContext,
-    resolveProjectName,
-    UPDATING_STATE_KEY,
-    updateLedger,
-    type InstalledFeatureRecord,
-    type ProjectManifest,
-} from '@battlestack/core'
-import { applyEnv, collectEnvForFeature, dropRetiredDeps } from '@battlestack/preset-nuxt4'
-import { ui } from '@battlestack/tui'
+import { acquireProjectLock } from '@battlestack/core/utils/lockfile.js'
+import { classifyFileState, UPDATING_STATE_KEY, updateLedger } from '@battlestack/core/utils/templates.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { exists, readJson, writeJson } from '@battlestack/core/utils/fs.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { installArgs } from '@battlestack/core/utils/package-manager.js'
+import { readManifest, recordOwned, ownedPaths, toPosixRel, MANIFEST_PATH, writeManifest } from '@battlestack/core/manifest.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type EnvVar } from '@battlestack/core/types/env.js'
+import { type Feature, type InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ReservedCommand } from '@battlestack/core/types/command.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { resolveProjectName } from '@battlestack/core/project-name.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { applyEnv, collectEnvForFeature } from '@battlestack/preset-nuxt4/features/env.js'
+import { dropRetiredDeps } from '@battlestack/preset-nuxt4/features/install.js'
+import * as ui from '@battlestack/tui/ui.js'
 import { formatAndReconcile } from './format-project.js'
 import { needsAttention, NEEDS_ATTENTION_EXIT_CODE, renderReport, REPORT_PATH, writeReport, type PullSummary } from './pull-safety.js'
 

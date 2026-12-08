@@ -1,4 +1,6 @@
-import { STAGE, isFeatureEnabled, type Feature } from '@battlestack/core'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
 import { templatesDir, updateFromTemplateDirs } from '@battlestack/core/utils/templates.js'
 import { emitTemplate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'

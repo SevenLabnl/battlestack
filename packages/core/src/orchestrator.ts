@@ -5,8 +5,6 @@ import { getUiPort } from './ui-port.js'
 import { skillsOutcome } from './utils/skills.js'
 import { topoOrder } from './utils/topo-order.js'
 
-export { topoOrder }
-
 /** Host-injected formatting hook, run after every feature and before the manifest is persisted. */
 export type PostRunFormatter = (ctx: RunContext) => Promise<void>
 

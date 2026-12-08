@@ -1,4 +1,5 @@
-import { STAGE, type Feature } from '@battlestack/core'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 
 /** Pinia + persistedstate Nuxt modules. */

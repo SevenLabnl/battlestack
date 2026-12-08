@@ -21,7 +21,10 @@ const { execFile, resolveSpawn } = vi.hoisted(() => ({
 }))
 
 vi.mock('node:child_process', async (importOriginal) => ({ ...await importOriginal<object>(), execFile }))
-vi.mock('@battlestack/core', async (importOriginal) => ({ ...await importOriginal<object>(), resolveSpawn }))
+vi.mock('@battlestack/core/utils/win-exec.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    resolveSpawn,
+}))
 
 let projectDir: string
 

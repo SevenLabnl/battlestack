@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BattlestackRegistries, allocatePort } from '@battlestack/core'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { allocatePort } from '@battlestack/core/utils/port-alloc.js'
 import { defaultArgs, withCwd, withCwdCapture } from './test-utils.js'
 
 /**

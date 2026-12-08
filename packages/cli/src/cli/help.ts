@@ -1,8 +1,9 @@
 import pc from 'picocolors'
-import { ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
 import { claimedProjectCommands, collectFeatureCommandHelp, RESERVED_COMMANDS } from '../commands/project.js'
 import { pluginCommandGroups, pluginCommandUsage } from './plugin-commands.js'
-import type { BattlestackRegistries, HelpMode } from '@battlestack/core'
+import type { BattlestackRegistries } from '@battlestack/core/registry.js'
+import type { HelpMode } from '@battlestack/core/types/cli.js'
 
 /** `printScaffoldHelp`'s template ids and examples are preset-nuxt-specific. */
 export async function printHelp(

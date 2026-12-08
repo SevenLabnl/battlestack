@@ -120,7 +120,7 @@ describe('the rename mock premise', () => {
     // Without this, a mock that stopped applying would leave every assertion below
     // testing the unrenamed constants.
     it('puts the product on the new name with the old one as prior', async () => {
-        const { CURRENT_NAME, PRIOR_NAMES } = await import('@battlestack/core')
+        const { CURRENT_NAME, PRIOR_NAMES } = await import('@battlestack/core/constants/identity.js')
         expect(CURRENT_NAME).toBe(NEW_NAME)
         expect(PRIOR_NAMES).toEqual([OLD_NAME])
     })

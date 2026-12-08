@@ -1,12 +1,14 @@
 import path from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
-import { type Feature, type RunContext, type PackageManager } from '@battlestack/core'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
 import { readJson, writeJson } from '@battlestack/core/utils/fs.js'
 import { run } from '@battlestack/core/utils/run.js'
 import { ensureWorkspaceMarker, installArgs, lockfileSyncArgs } from '@battlestack/core/utils/package-manager.js'
 import { collectSkillSources, installSkills } from '@battlestack/core/utils/skills.js'
 import { STAGE } from '@battlestack/core/constants/stages.js'
-import { ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
 
 /** Aggregates `collectDeps()` into `package.json`, then installs. Runs on `pull` too. */
 export const installFeature: Feature = {

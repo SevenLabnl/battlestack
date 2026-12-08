@@ -4,25 +4,17 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises'
 import pc from 'picocolors'
 import type { Ora } from 'ora'
-import { ui } from '@battlestack/tui'
-import {
-    CLIError,
-    CURRENT_NAME,
-    dotDirName,
-    ErrorCode,
-    exists,
-    hasMkcert,
-    installLocalCa,
-    issueWildcardCert,
-    openBrowser,
-    PRIOR_NAMES,
-    run,
-    supportsGateway,
-    supportsHostsFile,
-    supportsLocalTls,
-    type ParsedArgs,
-    type ReservedCommand,
-} from '@battlestack/core'
+import * as ui from '@battlestack/tui/ui.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { CURRENT_NAME, PRIOR_NAMES } from '@battlestack/core/constants/identity.js'
+import { dotDirName } from '@battlestack/core/utils/state-dir.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { hasMkcert, installLocalCa, issueWildcardCert } from '@battlestack/core/utils/mkcert.js'
+import { openBrowser } from '@battlestack/core/utils/browser.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { supportsGateway, supportsHostsFile, supportsLocalTls } from '@battlestack/core/utils/platform.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ReservedCommand } from '@battlestack/core/types/command.js'
 
 // DNS-visible constant baked into generated compose/traefik/hosts entries.
 export const GATEWAY_BASE_DOMAIN = `${CURRENT_NAME}.test`
@@ -381,7 +373,7 @@ export async function gatewayUp(priorNames: readonly string[] = PRIOR_NAMES): Pr
 }
 
 async function ensureGatewayHostsEntry(hostname: string): Promise<void> {
-    const { ensureHostsEntry } = await import('@battlestack/core')
+    const { ensureHostsEntry } = await import('@battlestack/core/utils/hosts-file.js')
     await ensureHostsEntry({ ip: '127.0.0.1', hostname })
 }
 

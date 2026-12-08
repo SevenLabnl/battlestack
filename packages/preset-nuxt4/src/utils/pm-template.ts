@@ -1,4 +1,4 @@
-import type { PackageManager } from '@battlestack/core'
+import type { PackageManager } from '@battlestack/core/types/package-manager.js'
 
 /** Package-manager substitution for emitted templates. */
 

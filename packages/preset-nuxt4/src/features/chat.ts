@@ -1,6 +1,9 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
-import { saveFeatureState, STAGE, type Feature, type ChatTransport } from '@battlestack/core'
+import { saveFeatureState } from '@battlestack/core/manifest.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ChatTransport } from '@battlestack/core/types/chat-transport.js'
 
 /** Streaming chat on Mastra's default agent. Transport from `state.chatTransport`. */
 export const chatFeature: Feature = {

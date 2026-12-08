@@ -20,12 +20,11 @@ export default defineConfig({
         // Tests must run against source without requiring a `pnpm build`
         // first, so alias the workspace package names straight to source,
         // ahead of normal node_modules/exports resolution. Order matters:
-        // the subpath regex (`@battlestack/core/utils/fs.js` etc., used by
-        // ported feature files) must come before the bare-package alias.
+        // the subpath regexes must come before the preset's bare-package alias.
         alias: [
             { find: /^@battlestack\/core\/(.*)\.js$/, replacement: `${src('core')}/$1.ts` },
-            { find: /^@battlestack\/core$/, replacement: path.join(src('core'), 'index.ts') },
-            { find: /^@battlestack\/tui$/, replacement: path.join(src('tui'), 'index.ts') },
+            { find: /^@battlestack\/tui\/(.*)\.js$/, replacement: `${src('tui')}/$1.ts` },
+            { find: /^@battlestack\/preset-nuxt4\/(.*)\.js$/, replacement: `${src('preset-nuxt4')}/$1.ts` },
             {
                 find: /^@battlestack\/preset-nuxt4$/,
                 replacement: path.join(src('preset-nuxt4'), 'index.ts'),

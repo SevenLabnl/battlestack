@@ -2,17 +2,14 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promise
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import {
-    applyPlugin,
-    BattlestackRegistries,
-    CLIError,
-    finalizeRegistries,
-    MANIFEST_PATH,
-    type InstalledFeatureRecord,
-    type ProjectManifest,
-    type RunContext,
-    updateLedger,
-} from '@battlestack/core'
+import { applyPlugin, finalizeRegistries } from '@battlestack/core/plugin.js'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { CLIError } from '@battlestack/core/utils/errors.js'
+import { MANIFEST_PATH } from '@battlestack/core/manifest.js'
+import { type InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { updateLedger } from '@battlestack/core/utils/templates.js'
 import presetNuxt4 from '../src/index.js'
 import { AUTH_HOOKS_VERSION, oidcFeature } from '../src/features/oidc.js'
 import { authFeature } from '../src/features/auth.js'

@@ -1,6 +1,10 @@
 import path from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
-import { STAGE, hashFile, ownedAnywhere, rebaselineRecordedFile, type Feature, type RunContext } from '@battlestack/core'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { hashFile, rebaselineRecordedFile } from '@battlestack/core/manifest.js'
+import { ownedAnywhere } from '@battlestack/core/utils/templates.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
 

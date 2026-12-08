@@ -2,8 +2,10 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promise
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { exists, updateLedger, type PackageManager } from '@battlestack/core'
-import { ui } from '@battlestack/tui'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { updateLedger } from '@battlestack/core/utils/templates.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
+import * as ui from '@battlestack/tui/ui.js'
 import { generatePulledMigration, hashSchemaFiles } from '../src/utils/migrations.js'
 import { mockRunContext } from './test-utils.js'
 

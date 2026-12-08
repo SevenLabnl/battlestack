@@ -1,17 +1,13 @@
 import prompts from 'prompts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-    applyPlugin,
-    defineBattlestackPlugin,
-    finalizeRegistries,
-    BattlestackRegistries,
-    STAGE,
-    type Feature,
-    type ParsedArgs,
-    type Provenance,
-    type RunContext,
-    type Template,
-} from '@battlestack/core'
+import { applyPlugin, defineBattlestackPlugin, finalizeRegistries } from '@battlestack/core/plugin.js'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type Provenance } from '@battlestack/core/types.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { type Template } from '@battlestack/core/types/template.js'
 import {
     confirmOverwriteOwned,
     confirmProceed,

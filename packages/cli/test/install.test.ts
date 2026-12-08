@@ -2,13 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-    BattlestackRegistries,
-    installArgs,
-    type EnvDiff,
-    type Provenance,
-    type RunContext,
-} from '@battlestack/core'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { installArgs } from '@battlestack/core/utils/package-manager.js'
+import { type EnvDiff } from '@battlestack/core/types/env.js'
+import { type Provenance } from '@battlestack/core/types.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { bootstrapProject, installCommand, pgWaitTiming } from '../src/commands/install.js'
 import { defaultArgs, withCwd, withCwdCapture } from './test-utils.js'
 
@@ -29,12 +27,15 @@ const run = vi.fn(defaultRunImpl)
 const spawnSyncResolved = vi.fn()
 const applyEnvMock = vi.fn(async (): Promise<EnvDiff> => ({ newKeys: [], valueChanged: [] }))
 
-vi.mock('@battlestack/core', async (importOriginal) => ({
+vi.mock('@battlestack/core/utils/run.js', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     run: (...a: Parameters<typeof run>) => run(...a),
+}))
+vi.mock('@battlestack/core/utils/win-exec.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     spawnSyncResolved: (...a: unknown[]) => spawnSyncResolved(...a),
 }))
-vi.mock('@battlestack/preset-nuxt4', async (importOriginal) => ({
+vi.mock('@battlestack/preset-nuxt4/features/env.js', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     applyEnv: (...a: Parameters<typeof applyEnvMock>) => applyEnvMock(...a),
 }))

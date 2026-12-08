@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import pc from 'picocolors'
 import type { Ora } from 'ora'
-import { confirmOverwriteOwned, ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
+import { confirmOverwriteOwned } from '@battlestack/tui/feature-selection.js'
 import { formatAndReconcile } from './format-project.js'
 import {
     lintCleanWhereTouched,
@@ -20,41 +21,25 @@ import {
     writeReport,
     type PullSummary,
 } from './pull-safety.js'
-import {
-    acquireProjectLock,
-    buildRunContext,
-    CLIError,
-    ErrorCode,
-    exists,
-    findProjectRoot,
-    ownedPaths,
-    queueObsoleteDeletions,
-    readManifest,
-    recordOwned,
-    removeQueuedObsoleteFiles,
-    skillsOutcome,
-    toPosixRel,
-    trackersOf,
-    updateLedger,
-    UPDATING_STATE_KEY,
-    writeManifest,
-    type BattlestackRegistries,
-    type EnvDiff,
-    type Feature,
-    type InstalledFeatureRecord,
-    type ParsedArgs,
-    type ProjectManifest,
-    type ReservedCommand,
-    type RunContext,
-    type UpdateReport,
-} from '@battlestack/core'
-import {
-    checkLockfileAgainstReleaseAge,
-    generatePulledMigration,
-    hashSchemaFiles,
-    hasReleaseAgePolicy,
-    takeSkippedNuxtConfigDefaults,
-} from '@battlestack/preset-nuxt4'
+import { acquireProjectLock } from '@battlestack/core/utils/lockfile.js'
+import { buildRunContext } from '@battlestack/core/run-context.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { ownedPaths, readManifest, recordOwned, toPosixRel, trackersOf, writeManifest } from '@battlestack/core/manifest.js'
+import { queueObsoleteDeletions, removeQueuedObsoleteFiles, updateLedger, UPDATING_STATE_KEY } from '@battlestack/core/utils/templates.js'
+import { skillsOutcome } from '@battlestack/core/utils/skills.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type EnvDiff } from '@battlestack/core/types/env.js'
+import { type Feature, type InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type ReservedCommand } from '@battlestack/core/types/command.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { type UpdateReport } from '@battlestack/core/types/update-report.js'
+import { checkLockfileAgainstReleaseAge, hasReleaseAgePolicy } from '@battlestack/preset-nuxt4/utils/release-age.js'
+import { generatePulledMigration, hashSchemaFiles } from '@battlestack/preset-nuxt4/utils/migrations.js'
+import { takeSkippedNuxtConfigDefaults } from '@battlestack/preset-nuxt4/utils/nuxt-config.js'
 
 /** Static metadata only. `run` is built per-dispatch in `project.ts`. */
 export const pullReservedMeta: Omit<ReservedCommand, 'run'> = {
@@ -428,7 +413,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
 
         // `--skills-only`: skills only, skipping template updates, dep install and formatting.
         if (args.skillsOnly) {
-            const { collectSkillSources, installSkills } = await import('@battlestack/core')
+            const { collectSkillSources, installSkills } = await import('@battlestack/core/utils/skills.js')
             await installSkills(ctx, collectSkillSources(ctx, registries))
             ui.blank()
             const outcome = skillsOutcome(ctx, 'Skills refreshed (--skills-only)')

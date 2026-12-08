@@ -1,4 +1,7 @@
-import type { DeployTarget, Feature, Framework, Template, TemplateExtension, BattlestackCommand } from './types.js'
+import type { DeployTarget, TemplateExtension, BattlestackCommand } from './types.js'
+import type { Feature } from './types/feature.js'
+import type { Framework } from './types/framework.js'
+import type { Template } from './types/template.js'
 import type { BattlestackRegistries } from './registry.js'
 
 export const BATTLESTACK_PLUGIN_API_VERSION = 1

@@ -20,10 +20,10 @@
         // No `baseUrl`: TypeScript 7 removed it. `paths` targets are relative to this
         // file's directory instead, which is the same repo root `baseUrl` pointed at.
         "paths": {
-            "@battlestack/core": ["./packages/core/src/index.ts"],
             "@battlestack/core/*": ["./packages/core/src/*"],
-            "@battlestack/tui": ["./packages/tui/src/index.ts"],
-            "@battlestack/preset-nuxt4": ["./packages/preset-nuxt4/src/index.ts"]
+            "@battlestack/tui/*": ["./packages/tui/src/*"],
+            "@battlestack/preset-nuxt4": ["./packages/preset-nuxt4/src/index.ts"],
+            "@battlestack/preset-nuxt4/*": ["./packages/preset-nuxt4/src/*"]
         }
     },
     "include": ["packages/**/src/**/*.ts", "packages/**/test/**/*.ts"],

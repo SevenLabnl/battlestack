@@ -1,15 +1,11 @@
 import { vi } from 'vitest'
-import {
-    applyPlugin,
-    BattlestackRegistries,
-    defineBattlestackPlugin,
-    finalizeRegistries,
-    type Feature,
-    type Framework,
-    type ParsedArgs,
-    type Template,
-    type TemplateExtension,
-} from '@battlestack/core'
+import { applyPlugin, defineBattlestackPlugin, finalizeRegistries } from '@battlestack/core/plugin.js'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type Framework } from '@battlestack/core/types/framework.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type Template } from '@battlestack/core/types/template.js'
+import { type TemplateExtension } from '@battlestack/core/types.js'
 
 /**
  * Shared `ParsedArgs` builder for CLI command tests. Every field defaults to its

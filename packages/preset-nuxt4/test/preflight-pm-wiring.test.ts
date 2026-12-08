@@ -2,14 +2,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-    BattlestackRegistries,
-    silentLoader,
-    STAGE,
-    type CommandContext,
-    type Feature,
-    type ParsedArgs,
-} from '@battlestack/core'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { silentLoader } from '@battlestack/core/run-context.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type CommandContext } from '@battlestack/core/types.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
 
 const { gatedPms } = vi.hoisted(() => ({ gatedPms: [] as string[] }))
 

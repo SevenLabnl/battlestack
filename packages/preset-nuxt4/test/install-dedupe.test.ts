@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { run } from '@battlestack/core/utils/run.js'
-import type { PackageManager } from '@battlestack/core'
+import type { PackageManager } from '@battlestack/core/types/package-manager.js'
 import { installFeature } from '../src/features/install.js'
 import { mockRunContext } from './test-utils.js'
 

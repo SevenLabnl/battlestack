@@ -1,6 +1,9 @@
 import path from 'node:path'
 import pc from 'picocolors'
-import { enabledHas, type BattlestackRegistries, type FeatureState, type Template } from '@battlestack/core'
+import { enabledHas } from '@battlestack/core/run-context.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type FeatureState } from '@battlestack/core/types/feature.js'
+import { type Template } from '@battlestack/core/types/template.js'
 import * as ui from './ui.js'
 
 /** Prints resolved settings and feature-prompt answers before scaffold writes. */

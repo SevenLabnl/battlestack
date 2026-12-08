@@ -1,4 +1,6 @@
-import { writeManifest, STAGE, type Feature } from '@battlestack/core'
+import { writeManifest } from '@battlestack/core/manifest.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
 
 export const finalizeFeature: Feature = {
     id: 'nuxt4:finalize',

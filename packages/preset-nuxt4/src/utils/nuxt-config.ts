@@ -2,7 +2,7 @@ import path from 'node:path'
 import { writeFile as fsWriteFile } from 'node:fs/promises'
 import { generateCode, loadFile, parseModule } from 'magicast'
 import { defaultObject, mergeDefaults, pushUnique, pushUniqueAll } from '@battlestack/core/utils/ts-file.js'
-import { ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
 
 type Mod = Awaited<ReturnType<typeof loadFile>>
 

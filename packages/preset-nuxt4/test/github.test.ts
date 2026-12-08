@@ -9,8 +9,8 @@ const execFileAsync = promisify(execFile)
 
 import { githubFeature } from '../src/features/github.js'
 import { mockRunContext } from './test-utils.js'
-import { hashFile } from '@battlestack/core'
-import type { PackageManager } from '@battlestack/core'
+import { hashFile } from '@battlestack/core/manifest.js'
+import type { PackageManager } from '@battlestack/core/types/package-manager.js'
 
 let projectDir: string
 

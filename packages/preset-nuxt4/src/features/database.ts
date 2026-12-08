@@ -1,31 +1,22 @@
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
-import {
-    allocatePort,
-    defaultPort,
-    CLIError,
-    ErrorCode,
-    hashFile,
-    isFeatureEnabled,
-    MANIFEST_PATH,
-    readJson,
-    readManifest,
-    recordFile,
-    resolveProjectPM,
-    run,
-    storeBase,
-    templatesDir,
-    writeFileEnsured,
-    writeJson,
-    STAGE,
-    type EnvVar,
-    type Feature,
-    type ProjectCommand,
-    type RunContext,
-} from '@battlestack/core'
+import { allocatePort, defaultPort } from '@battlestack/core/utils/port-alloc.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { hashFile, MANIFEST_PATH, readManifest, recordFile } from '@battlestack/core/manifest.js'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { readJson, writeFileEnsured, writeJson } from '@battlestack/core/utils/fs.js'
+import { resolveProjectPM } from '@battlestack/core/utils/package-manager.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { storeBase } from '@battlestack/core/utils/merge.js'
+import { templatesDir } from '@battlestack/core/utils/templates.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type EnvVar } from '@battlestack/core/types/env.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ProjectCommand } from '@battlestack/core/types/command.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { applyDbExtensions, waitForPgReady } from '@battlestack/core/utils/db.js'
-import { ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
 import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
 

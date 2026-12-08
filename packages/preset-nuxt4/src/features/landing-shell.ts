@@ -1,6 +1,12 @@
 import path from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
-import { STAGE, exists, isFeatureEnabled, hashFile, ownedAnywhere, rebaselineRecordedFile, recordFile, updateLedger, type Feature, type RunContext } from '@battlestack/core'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { hashFile, rebaselineRecordedFile, recordFile } from '@battlestack/core/manifest.js'
+import { ownedAnywhere, updateLedger } from '@battlestack/core/utils/templates.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { applyColorAliases } from './battlestack-theme.js'
 

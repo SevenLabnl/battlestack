@@ -1,12 +1,9 @@
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
-import {
-    hashFile,
-    recordFile,
-    type Feature,
-    type RunContext,
-    type PackageManager,
-} from '@battlestack/core'
+import { hashFile, recordFile } from '@battlestack/core/manifest.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
 import { readJson, writeFileEnsured, writeJson } from '@battlestack/core/utils/fs.js'
 import { run } from '@battlestack/core/utils/run.js'
 import { templatesDir } from '@battlestack/core/utils/templates.js'

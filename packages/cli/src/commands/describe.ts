@@ -2,22 +2,19 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import pc from 'picocolors'
 import type { Ora } from 'ora'
-import { ui } from '@battlestack/tui'
-import {
-    CLIError,
-    enabledHas,
-    ErrorCode,
-    exists,
-    findProjectRoot,
-    readLocalState,
-    readManifest,
-    resolvePort,
-    type BattlestackRegistries,
-    type ParsedArgs,
-    type PortKind,
-    type ReservedCommand,
-    resolveProjectName,
-} from '@battlestack/core'
+import * as ui from '@battlestack/tui/ui.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { enabledHas } from '@battlestack/core/run-context.js'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { readLocalState } from '@battlestack/core/local-state.js'
+import { readManifest } from '@battlestack/core/manifest.js'
+import { resolvePort } from '@battlestack/core/utils/port-alloc.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type PortKind } from '@battlestack/core/types/ports.js'
+import { type ReservedCommand } from '@battlestack/core/types/command.js'
+import { resolveProjectName } from '@battlestack/core/project-name.js'
 
 export const describeReservedMeta: Omit<ReservedCommand, 'run'> = {
     name: 'describe',

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { PackageManager } from '@battlestack/core'
+import type { PackageManager } from '@battlestack/core/types/package-manager.js'
 import { githubFeature } from '../src/features/github.js'
 import { mockRunContext } from './test-utils.js'
 

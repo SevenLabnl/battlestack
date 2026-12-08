@@ -3,23 +3,20 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { createHmac } from 'node:crypto'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
-import {
-    allocatePort,
-    classifyFileState,
-    resolveAppPort,
-    writeFileEnsured,
-    exists,
-    hashFile,
-    recordFile,
-    openBrowser,
-    CLIError,
-    ErrorCode,
-    isFeatureEnabled,
-    STAGE,
-} from '@battlestack/core'
+import { allocatePort, resolveAppPort } from '@battlestack/core/utils/port-alloc.js'
+import { classifyFileState } from '@battlestack/core/utils/templates.js'
+import { writeFileEnsured, exists } from '@battlestack/core/utils/fs.js'
+import { hashFile, recordFile } from '@battlestack/core/manifest.js'
+import { openBrowser } from '@battlestack/core/utils/browser.js'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
-import { ui } from '@battlestack/tui'
-import type { EnvVar, Feature, InstalledFeatureRecord, ProjectCommand, RunContext } from '@battlestack/core'
+import * as ui from '@battlestack/tui/ui.js'
+import type { EnvVar } from '@battlestack/core/types/env.js'
+import type { Feature, InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
+import type { ProjectCommand } from '@battlestack/core/types/command.js'
+import type { RunContext } from '@battlestack/core/types/run-context.js'
 
 function titleCase(slug: string): string {
     return slug

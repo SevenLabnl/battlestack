@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { findBattlestackArtefacts, findStagedArtefacts, findStaleRecords } from '../src/commands/cleanup.js'
-import type { ProjectManifest } from '@battlestack/core'
+import type { ProjectManifest } from '@battlestack/core/types/project-manifest.js'
 
 let tmpDir: string
 

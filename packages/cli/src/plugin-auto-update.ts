@@ -1,7 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
 import { semverLt } from './commands/self-update.js'
 import { readStoreEntries, resolvePluginRelease, storeDir, type PluginRelease } from './plugin-store.js'
 

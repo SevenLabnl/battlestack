@@ -1,7 +1,8 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { loadPlugins, PLUGIN_NAME_RE, spawnSyncResolved, type PluginSource } from '@battlestack/core'
+import { loadPlugins, PLUGIN_NAME_RE, type PluginSource } from '@battlestack/core/loader.js'
+import { spawnSyncResolved } from '@battlestack/core/utils/win-exec.js'
 import { computeGatedTarget, formatWindow, semverLt } from './commands/self-update.js'
 
 /** A minimal npm project owned by the CLI at `<battlestackHome>/plugins`. Uses the user's npm auth. */

@@ -1,5 +1,8 @@
 import prompts from 'prompts'
-import { CLIError, ErrorCode, type BattlestackRegistries, type ParsedArgs, type Template } from '@battlestack/core'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { type BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type Template } from '@battlestack/core/types/template.js'
 import * as ui from './ui.js'
 
 const onCancel = (): never => {

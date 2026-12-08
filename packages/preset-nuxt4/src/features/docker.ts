@@ -1,21 +1,19 @@
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
 import pc from 'picocolors'
-import {
-    isFeatureEnabled,
-    readLocalState,
-    type BuildSecret,
-    type Feature,
-    type ProjectCommand,
-    type RunContext,
-    type PackageManager,
-} from '@battlestack/core'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { readLocalState } from '@battlestack/core/local-state.js'
+import { type BuildSecret } from '@battlestack/core/types/build-secret.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ProjectCommand } from '@battlestack/core/types/command.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { type PackageManager } from '@battlestack/core/types/package-manager.js'
 import { templatesDir, writeRecorded } from '@battlestack/core/utils/templates.js'
 import { run } from '@battlestack/core/utils/run.js'
 import { resolvePort } from '@battlestack/core/utils/port-alloc.js'
 import { pmInstallGlobalCommands, resolveProjectPM } from '@battlestack/core/utils/package-manager.js'
 import { STAGE } from '@battlestack/core/constants/stages.js'
-import { ui } from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
 
 // Profile-gated `app` service in the shared docker-compose.yml.
 const PROFILE_FLAGS = ['--profile', 'prod']

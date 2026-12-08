@@ -1,11 +1,7 @@
 import type { Ora } from 'ora'
-import {
-    CLIError,
-    ErrorCode,
-    type BattlestackCommand,
-    type BattlestackRegistries,
-    type Registered,
-} from '@battlestack/core'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { type BattlestackCommand } from '@battlestack/core/types.js'
+import { type BattlestackRegistries, type Registered } from '@battlestack/core/registry.js'
 import { parseArgs } from './args.js'
 
 /**

@@ -1,5 +1,7 @@
 import path from 'node:path'
-import { readJson, writeJson, STAGE, type Feature } from '@battlestack/core'
+import { readJson, writeJson } from '@battlestack/core/utils/fs.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
 
 export const namingFeature: Feature = {
     id: 'nuxt4:naming',

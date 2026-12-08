@@ -1,23 +1,14 @@
 import path from 'node:path'
-import {
-    CLIError,
-    ErrorCode,
-    MANIFEST_PATH,
-    migrateStateDir,
-    resolvePackageManager,
-    writeManifest,
-    type CommandContext,
-    type RunContext,
-} from '@battlestack/core'
+import { CLIError, ErrorCode } from '@battlestack/core/utils/errors.js'
+import { MANIFEST_PATH, writeManifest } from '@battlestack/core/manifest.js'
+import { migrateStateDir } from '@battlestack/core/utils/state-dir.js'
+import { resolvePackageManager } from '@battlestack/core/utils/package-manager.js'
+import { type CommandContext } from '@battlestack/core/types.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 import { exists } from '@battlestack/core/utils/fs.js'
-import {
-    isNonInteractive,
-    promptFramework,
-    promptPackageManager,
-    promptTemplate,
-    resolveOptionalFeatures,
-    ui,
-} from '@battlestack/tui'
+import * as ui from '@battlestack/tui/ui.js'
+import { isNonInteractive, resolveOptionalFeatures } from '@battlestack/tui/feature-selection.js'
+import { promptFramework, promptPackageManager, promptTemplate } from '@battlestack/tui/prompts.js'
 
 /** Adopts a directory into project mode by writing `.battlestack/manifest.json`. Hashes stay empty. */
 export async function initCommand(context: CommandContext): Promise<void> {

@@ -1,4 +1,5 @@
-import { BattlestackRegistries, type RunContext } from '@battlestack/core'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 
 /**
  * Test-only `RunContext` factory. Not exported from `@battlestack/core`'s package

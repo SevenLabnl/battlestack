@@ -3,19 +3,14 @@ import path from 'node:path'
 import os from 'node:os'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import {
-    CLIError,
-    discoverPlugins,
-    ErrorCode,
-    findProjectRoot,
-    loadPlugins,
-    notifyIfOutdated,
-    setHostServices,
-    wrapError,
-    type LoadResult,
-    type RunContext,
-} from '@battlestack/core'
-import { installUiPort, ui } from '@battlestack/tui'
+import { CLIError, ErrorCode, wrapError } from '@battlestack/core/utils/errors.js'
+import { discoverPlugins, loadPlugins, type LoadResult } from '@battlestack/core/loader.js'
+import { findProjectRoot } from '@battlestack/core/project-root.js'
+import { notifyIfOutdated } from '@battlestack/core/utils/update-check.js'
+import { setHostServices } from '@battlestack/core/host-services.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import * as ui from '@battlestack/tui/ui.js'
+import { installUiPort } from '@battlestack/tui/install-ui-port.js'
 import { parseArgs, stripCommandToken } from './cli/args.js'
 import { dispatchPluginCommand } from './cli/plugin-commands.js'
 import { printCommandHelp, printHelp } from './cli/help.js'

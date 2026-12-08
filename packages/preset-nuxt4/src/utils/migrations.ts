@@ -1,7 +1,13 @@
 import path from 'node:path'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
-import { exists, hashFile, isFeatureEnabled, resolveProjectPM, run, updateLedger, type RunContext } from '@battlestack/core'
-import { ui } from '@battlestack/tui'
+import { exists } from '@battlestack/core/utils/fs.js'
+import { hashFile } from '@battlestack/core/manifest.js'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { resolveProjectPM } from '@battlestack/core/utils/package-manager.js'
+import { run } from '@battlestack/core/utils/run.js'
+import { updateLedger } from '@battlestack/core/utils/templates.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import * as ui from '@battlestack/tui/ui.js'
 import { LOCKFILE_BLOCKED_STATE_KEY } from './release-age.js'
 
 /** Drizzle migrations for scaffold and `pull`: production applies only the committed SQL. */

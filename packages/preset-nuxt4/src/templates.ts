@@ -1,4 +1,4 @@
-import type { BattlestackPluginContext } from '@battlestack/core'
+import type { BattlestackPluginContext } from '@battlestack/core/plugin.js'
 
 /**
  * No template hardcodes a private deploy feature. A private plugin adds one via `extendTemplate`.

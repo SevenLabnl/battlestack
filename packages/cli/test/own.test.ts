@@ -3,19 +3,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { disownCommand, ownCommand } from '../src/commands/own.js'
-import {
-    BattlestackRegistries,
-    copyTemplateDirRecorded,
-    hashFile,
-    MANIFEST_PATH,
-    STAGE,
-    writeManifest,
-    type Feature,
-    type ParsedArgs,
-    type Provenance,
-    type ProjectManifest,
-    type RunContext,
-} from '@battlestack/core'
+import { BattlestackRegistries } from '@battlestack/core/registry.js'
+import { copyTemplateDirRecorded } from '@battlestack/core/utils/templates.js'
+import { hashFile, MANIFEST_PATH, writeManifest } from '@battlestack/core/manifest.js'
+import { STAGE } from '@battlestack/core/constants/stages.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
+import { type ParsedArgs } from '@battlestack/core/types/cli.js'
+import { type Provenance } from '@battlestack/core/types.js'
+import { type ProjectManifest } from '@battlestack/core/types/project-manifest.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
 
 const FW = 'own-test-fw'
 const TPL = 'own-test-tpl'

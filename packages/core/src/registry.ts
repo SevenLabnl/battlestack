@@ -1,4 +1,7 @@
-import type { DeployTarget, Feature, Framework, Provenance, Template, BattlestackCommand } from './types.js'
+import type { DeployTarget, Provenance, BattlestackCommand } from './types.js'
+import type { Feature } from './types/feature.js'
+import type { Framework } from './types/framework.js'
+import type { Template } from './types/template.js'
 
 /** A registered entity plus loader-assigned provenance and its fully-qualified id. */
 export type Registered<T> = T & { origin: Provenance; fqid: string }

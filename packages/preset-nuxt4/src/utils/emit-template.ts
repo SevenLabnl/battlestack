@@ -1,12 +1,7 @@
-import {
-    copyTemplateDirRecorded,
-    templatesDir,
-    updateFromTemplateDir,
-    updateFromTemplateDirs,
-    type InstalledFeatureRecord,
-    type RunContext,
-    type UpdateReport,
-} from '@battlestack/core'
+import { copyTemplateDirRecorded, templatesDir, updateFromTemplateDir, updateFromTemplateDirs } from '@battlestack/core/utils/templates.js'
+import { type InstalledFeatureRecord } from '@battlestack/core/types/feature.js'
+import { type RunContext } from '@battlestack/core/types/run-context.js'
+import { type UpdateReport } from '@battlestack/core/types/update-report.js'
 
 /** Template-emit helpers resolving `<caller-dir>/../../templates/<name>`. */
 export function emitTemplate(

@@ -1,7 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { patchNuxtConfig, type NuxtConfig } from '../utils/nuxt-config.js'
-import { isFeatureEnabled, type Feature } from '@battlestack/core'
+import { isFeatureEnabled } from '@battlestack/core/run-context.js'
+import { type Feature } from '@battlestack/core/types/feature.js'
 import { STAGE } from '@battlestack/core/constants/stages.js'
 
 const RATE_LIMIT_GATE = 'process.env.NUXT_RATE_LIMIT_DISABLED === \'true\' ? false : '

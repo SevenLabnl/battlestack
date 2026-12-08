@@ -56,16 +56,28 @@ async function defaultRunImpl(cmd: string, args: string[]): Promise<{ stdout: st
 }
 const run = vi.fn(defaultRunImpl)
 
-vi.mock('@battlestack/core', async (importOriginal) => ({
+vi.mock('@battlestack/core/utils/run.js', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     run: (...a: Parameters<typeof run>) => run(...a),
+}))
+vi.mock('@battlestack/core/utils/platform.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     supportsGateway: () => supportsGateway(),
     supportsHostsFile: () => supportsHostsFile(),
     supportsLocalTls: () => supportsLocalTls(),
+}))
+vi.mock('@battlestack/core/utils/mkcert.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     hasMkcert: () => hasMkcert(),
     installLocalCa: () => installLocalCa(),
     issueWildcardCert: (...a: Parameters<typeof issueWildcardCert>) => issueWildcardCert(...a),
+}))
+vi.mock('@battlestack/core/utils/hosts-file.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     ensureHostsEntry: (...a: Parameters<typeof ensureHostsEntry>) => ensureHostsEntry(...a),
+}))
+vi.mock('@battlestack/core/utils/browser.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     openBrowser: (...a: Parameters<typeof openBrowser>) => openBrowser(...a),
 }))
 
