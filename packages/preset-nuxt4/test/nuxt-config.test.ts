@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { patchNuxtConfig } from '../src/utils/nuxt-config.js'
+import { patchNuxtConfig, takeAddedNuxtConfigKeys } from '../src/utils/nuxt-config.js'
 
 let dir: string
 
@@ -69,5 +69,23 @@ describe('patchNuxtConfig', () => {
         const out = await patched(source, (c) => c.addExtends('@battlestack/theme'))
 
         expect(out).toMatch(/compatibilityDate: '2025-07-15',\n {4}extends: \['\.\/layers\/base', '@battlestack\/theme'\],/)
+    })
+})
+
+describe('takeAddedNuxtConfigKeys', () => {
+    it('names the outermost keys a patch added, not the ones already there, and clears them', async () => {
+        takeAddedNuxtConfigKeys(dir)
+        await patched(LINTED, (c) => {
+            c.mergeRuntimePublic({ chat: true })
+            c.addModule('@nuxt/ui')
+            c.mutate((cfg) => {
+                cfg.app.head.title = 'renamed'
+                cfg.eslint = { config: { stylistic: { indent: 4 } } }
+            })
+        })
+        await patched(await readFile(path.join(dir, 'nuxt.config.ts'), 'utf8'), (c) => c.mergeRuntimePublic({ chat: true, docs: false }))
+
+        expect(takeAddedNuxtConfigKeys(dir).sort()).toEqual(['eslint', 'runtimeConfig', 'runtimeConfig.public.docs'])
+        expect(takeAddedNuxtConfigKeys(dir)).toEqual([])
     })
 })
