@@ -104,6 +104,12 @@ describe('preflight', () => {
             .rejects.toThrow(/a\.ts still has conflict markers/)
     })
 
+    it('refuses on markers a formatter indented', async () => {
+        await write('a.vue', MERGED.split('\n').map((l) => (/^[<>]{7}/.test(l) ? `        ${l}` : l)).join('\n'))
+        await expect(preflight(projectDir, manifestWith({ 'a.vue': sha256('y\n') }), { allowDirty: true }))
+            .rejects.toThrow(/a\.vue still has conflict markers/)
+    })
+
     it('starts over conflict markers battlestack did not write', async () => {
         await write('a.ts', '<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> feature/login\n')
         await write('docs/git.md', 'Git marks a conflict like this:\n\n<<<<<<< yours\nx\n>>>>>>> theirs\n')

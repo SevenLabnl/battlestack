@@ -109,6 +109,7 @@ describe('threeWayMerge', () => {
         expect(hasMergeMarkers(text)).toBe(true)
         expect(hasMergeMarkers(text.replaceAll('\n', '\r\n'))).toBe(true)
         expect(hasMergeMarkers('<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> main\n')).toBe(false)
+        expect(hasMergeMarkers(text.replaceAll(/^(?=[<>]{7} )/gm, '\t    '))).toBe(true)
     })
 })
 
