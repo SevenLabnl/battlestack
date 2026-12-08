@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BattlestackRegistries, exists, ownedAnywhere, ownedPaths, updateLedger, type ProjectManifest, type RunContext } from '@battlestack/core'
 import { parseArgs } from '../src/cli/args.js'
 import {
+    importersOfStaged,
     needsAttention,
     preflight,
     recordedAtStart,
@@ -424,6 +425,21 @@ describe('report', () => {
         expect(text).not.toMatch(/—/)
     })
 
+    it('warns that staged files can break the build and says why they had no earlier version', () => {
+        const text = renderReport({ ...EMPTY, staged: ['b.ts'] })
+        expect(text).toContain('may not build or type-check until these are merged')
+        expect(text).toContain('created by an older version')
+    })
+
+    it('names the files that import a staged file under the staged list', () => {
+        const text = renderReport({ ...EMPTY, staged: ['server/utils/ai-model.ts'], stagedImporters: ['server/utils/agent-runtime.ts'] })
+        expect(text).toMatch(/## Staged for a manual merge[\s\S]*import a staged file[\s\S]*- `server\/utils\/agent-runtime\.ts`/)
+    })
+
+    it('asks for typecheck and tests over cleanly merged files', () => {
+        expect(renderReport({ ...EMPTY, merged: ['a.ts'] })).toMatch(/## Merged cleanly\n\n.*run typecheck and the tests over these files/)
+    })
+
     it('lists a suggestion under Optional without counting it as work left', () => {
         const summary = { ...EMPTY, suggestions: ['Add the header actions slot'] }
         expect(needsAttention(summary)).toBe(false)
@@ -437,3 +453,33 @@ describe('report', () => {
     })
 })
 
+describe('importersOfStaged', () => {
+    it('names changed and new files that import a staged file, through relative paths and Nuxt aliases', async () => {
+        git('init', '-q')
+        await write('server/utils/ai-model.ts', 'export const a = 1\n')
+        await write('server/utils/agent-runtime.ts', 'export {}\n')
+        await write('server/api/chat.ts', 'export {}\n')
+        await write('server/api/untouched.ts', "import { a } from '../utils/ai-model'\n")
+        await write('app/components/Other.vue', '<script setup lang="ts"></script>\n')
+        await commitAll()
+
+        await write('server/utils/agent-runtime.ts', "import { getActiveReasoningEffort } from './ai-model'\n")
+        await write('server/api/chat.ts', "const m = await import('#server/utils/ai-model.js')\n")
+        await write('app/components/Other.vue', "<script setup lang=\"ts\">\nimport { x } from '~/utils/other'\n</script>\n")
+        await write('server/api/new.ts', "export { a } from '~~/server/utils/ai-model'\n")
+
+        expect(await importersOfStaged(projectDir, ['server/utils/ai-model.ts'])).toEqual([
+            'server/api/chat.ts',
+            'server/api/new.ts',
+            'server/utils/agent-runtime.ts',
+        ])
+    })
+
+    it('finds nothing when no staged file is source code', async () => {
+        git('init', '-q')
+        await write('a.ts', 'export {}\n')
+        await commitAll()
+        await write('a.ts', "import x from './logo.png'\n")
+        expect(await importersOfStaged(projectDir, ['logo.png'])).toEqual([])
+    })
+})

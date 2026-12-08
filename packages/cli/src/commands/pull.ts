@@ -5,6 +5,7 @@ import type { Ora } from 'ora'
 import { confirmOverwriteOwned, ui } from '@battlestack/tui'
 import { formatAndReconcile } from './format-project.js'
 import {
+    importersOfStaged,
     isGitRepo,
     lintCleanWhereTouched,
     missingAtStart,
@@ -570,10 +571,12 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
         }
         // What an earlier run left and the user has not finished stays listed, and keeps the exit code.
         const leftover = await leftoverArtifacts(projectDir)
+        const staged = [...new Set([...ledger.staged, ...leftover.staged])]
         const summary: PullSummary = {
             merged: ledger.merged,
             conflicts: ledger.conflicts,
-            staged: [...new Set([...ledger.staged, ...leftover.staged])],
+            staged,
+            stagedImporters: safety.clean ? await importersOfStaged(projectDir, staged) : [],
             backups: [...new Set([...collected.backups, ...leftover.backups])],
             unmanaged: [...new Set([
                 ...collected.unmanaged.map(toPosixRel),
