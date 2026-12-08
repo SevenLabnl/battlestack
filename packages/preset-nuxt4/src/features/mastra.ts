@@ -1,11 +1,12 @@
 import path from 'node:path'
 import os from 'node:os'
-import { rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import prompts from 'prompts'
 import { ui } from '@battlestack/tui'
 import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
 import { resolveMastraAliases } from '../utils/mastra-aliases.js'
+import { versionBelow } from './auth.js'
 import { describeGatewayError, fetchGatewayModelsDetailed } from '@battlestack/core/utils/ai-gateway.js'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
 import {
@@ -31,7 +32,7 @@ import {
 /** Mastra AI runtime. Talks to an OpenAI-compatible AI gateway (sluis.ai preset, or any compatible URL) via `@ai-sdk/openai-compatible`. */
 export const mastraFeature: Feature = {
     id: 'nuxt4:mastra',
-    version: '2.2.3',
+    version: '2.3.0',
     label: 'Mastra AI runtime',
     frameworks: ['nuxt4'],
     stage: STAGE.AI_CORE,
@@ -280,6 +281,11 @@ export const mastraFeature: Feature = {
             ? ['mastra', 'mastra-admin']
             : ['mastra']
         const result = await emitTemplateUpdateMany(ctx, 'nuxt4:mastra', import.meta.url, subtrees, prev)
+        const migrated = await migrateGatewayEnv(ctx.projectDir, mastraFeature.collectEnv?.(ctx) ?? [])
+        // Deployed environments need the new keys even when the local files were moved already.
+        if (migrated || (prev && versionBelow(prev.version, AI_GATEWAY_RENAMED_IN))) {
+            result.actions = [...(result.actions ?? []), AI_GATEWAY_ENV_ACTION]
+        }
         await patchBundling(ctx.projectDir)
         await emitStudioBundlerConfig(ctx)
         await addStudioScript(ctx)
@@ -361,4 +367,91 @@ async function patchBundling(projectDir: string): Promise<void> {
 // Runtime flag gating the dashboard layout's "AI settings" nav entry.
 async function flagMastraAdminEnabled(projectDir: string): Promise<void> {
     await patchNuxtConfig(projectDir, (c) => c.mergeRuntimePublic({ mastraAdmin: true }))
+}
+
+export const AI_GATEWAY_RENAMED_IN = '2.0.0'
+
+/** Pre-2.0 key, its replacement, and the description 1.x wrote above it. */
+const LEGACY_GATEWAY_KEYS = [
+    {
+        from: 'NUXT_LITELLM_URL',
+        to: 'NUXT_AI_GATEWAY_URL',
+        description: 'LiteLLM proxy base URL. Mastra calls it via @ai-sdk/openai. '
+            + 'Required before AI features will work; no default is shipped.',
+    },
+    { from: 'NUXT_LITELLM_KEY', to: 'NUXT_AI_GATEWAY_KEY', description: 'LiteLLM proxy API key.' },
+    { from: 'NUXT_LITELLM_CHAT_MODEL', to: 'NUXT_AI_GATEWAY_CHAT_MODEL', description: 'Default chat model id served by the proxy.' },
+    { from: 'NUXT_LITELLM_EMBEDDING_MODEL', to: 'NUXT_AI_GATEWAY_EMBEDDING_MODEL', description: 'Default embedding model id (used by RAG).' },
+]
+
+export const AI_GATEWAY_ENV_ACTION = '`nuxt4:mastra` 2.0 renamed the AI gateway settings from `NUXT_LITELLM_*` to '
+    + '`NUXT_AI_GATEWAY_*`: `NUXT_LITELLM_URL`, `NUXT_LITELLM_KEY`, `NUXT_LITELLM_CHAT_MODEL` and '
+    + '`NUXT_LITELLM_EMBEDDING_MODEL` are now `NUXT_AI_GATEWAY_URL`, `NUXT_AI_GATEWAY_KEY`, '
+    + '`NUXT_AI_GATEWAY_CHAT_MODEL` and `NUXT_AI_GATEWAY_EMBEDDING_MODEL`. Before deploying, rename them in every '
+    + 'deployed environment and CI secret, keeping their values. Without them AI chat and embeddings stop working.'
+
+/** Renames `NUXT_LITELLM_*` in `.env` and `.env.example`; true when it found anything to move. */
+export async function migrateGatewayEnv(projectDir: string, current: EnvVar[]): Promise<boolean> {
+    let migrated = false
+    for (const file of ['.env', '.env.example']) {
+        const p = path.join(projectDir, file)
+        const raw = await readFile(p, 'utf8').catch(() => null)
+        if (raw === null) continue
+        const next = renameGatewayEnvKeys(raw, current)
+        if (next !== raw) {
+            await writeFile(p, next, 'utf8')
+            migrated = true
+        }
+    }
+    return migrated
+}
+
+/** Groups: prefix (`export `), key, `=`, value, line-ending `\r`. */
+const ENV_LINE = /^(\s*(?:export\s+)?)([A-Za-z_]\w*)(\s*=\s*)(.*?)(\r?)$/
+const PLACEHOLDER_VALUES = new Set(['', 'change-me', 'changeme', 'replace-me', 'replaceme'])
+
+const unquote = (value: string) => value.trim().replace(/^(['"])(.*)\1$/, '$2').trim()
+
+/**
+ * Renames each legacy key in place, or drops it when the new key is already set. A new key that is
+ * still a placeholder or the default a 2.x pull appended takes the legacy value instead.
+ */
+export function renameGatewayEnvKeys(raw: string, current: EnvVar[]): string {
+    const lines = raw.split('\n')
+    const parsed = lines.map((l) => ENV_LINE.exec(l))
+    const drop = new Set<number>()
+    for (const { from, to, description } of LEGACY_GATEWAY_KEYS) {
+        const legacy = parsed.flatMap((m, i) => m?.[2] === from ? [i] : [])
+        if (legacy.length === 0) continue
+        // dotenv lets the last occurrence win.
+        const value = parsed[legacy.at(-1)!]![4]!
+        const descOf = (i: number) => i > 0 && lines[i - 1]!.replace(/\r$/, '') === `# ${description}` ? i - 1 : undefined
+        const spec = current.find((v) => v.key === to)
+
+        const existing = parsed.findLastIndex((m) => m?.[2] === to)
+        if (existing >= 0) {
+            const m = parsed[existing]!
+            const now = unquote(m[4]!)
+            const appendedDefault = typeof spec?.value === 'string' && now === spec.value
+            if (PLACEHOLDER_VALUES.has(now.toLowerCase()) || appendedDefault) {
+                lines[existing] = m[1]! + m[2]! + m[3]! + value + m[5]!
+            }
+        }
+        const keep = existing < 0 ? legacy[0]! : undefined
+        if (keep !== undefined) {
+            const m = parsed[keep]!
+            lines[keep] = m[1]! + to + m[3]! + value + m[5]!
+            const d = descOf(keep)
+            if (d !== undefined && spec?.description) {
+                lines[d] = `# ${spec.description}${lines[d]!.endsWith('\r') ? '\r' : ''}`
+            }
+        }
+        for (const i of legacy) {
+            if (i === keep) continue
+            drop.add(i)
+            const d = descOf(i)
+            if (d !== undefined && !legacy.includes(d)) drop.add(d)
+        }
+    }
+    return lines.filter((_, i) => !drop.has(i)).join('\n')
 }
