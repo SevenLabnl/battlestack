@@ -3,6 +3,7 @@ import pc from 'picocolors'
 import type { Ora } from 'ora'
 import { ui } from '@battlestack/tui'
 import {
+    acquireProjectLock,
     buildRunContext,
     CLIError,
     ErrorCode,
@@ -11,13 +12,17 @@ import {
     hashFile,
     MANIFEST_PATH,
     readManifest,
+    RESTORE_ONLY_STATE_KEY,
     toPosixRel,
+    UPDATING_STATE_KEY,
     writeJson,
     type BattlestackRegistries,
     type InstalledFeatureRecord,
     type ParsedArgs,
     type ProjectManifest,
     type ReservedCommand,
+    type RunContext,
+    updateLedger,
 } from '@battlestack/core'
 
 /** Ownership is per path, so `own` and `disown` act on every feature that tracks it. */
@@ -195,6 +200,107 @@ export async function disownCommand(args: ParsedArgs, _loader: Ora, registries?:
     if (mutated) await persist(projectRoot, manifest)
     ui.section('battlestack disown')
     for (const line of lines) console.log('  ' + line)
+    ui.blank()
+}
+
+export const restoreReservedMeta: Omit<ReservedCommand, 'run'> = {
+    name: 'restore',
+    usage: 'battlestack restore <path...>',
+    label: 'bring back a declined file (one pull left deleted)',
+    group: 'Lifecycle',
+}
+
+/** Removes paths from `declinedFiles` and writes them now from each feature that ships them. */
+export async function restoreCommand(args: ParsedArgs, _loader: Ora, registries: BattlestackRegistries): Promise<void> {
+    const paths = collectPaths(args)
+    if (paths.length === 0) {
+        throw new CLIError(ErrorCode.SCAFFOLD_FAILED, 'Usage: battlestack restore <path> [path...]')
+    }
+    const projectRoot = await requireProjectRoot()
+    const releaseLock = await acquireProjectLock(projectRoot, 'battlestack restore', { dryRun: args.dryRun })
+    try {
+        await restoreLocked(projectRoot, paths, args, registries)
+    } finally {
+        await releaseLock()
+    }
+}
+
+async function restoreLocked(projectRoot: string, paths: string[], args: ParsedArgs, registries: BattlestackRegistries): Promise<void> {
+    const manifest = await readManifest(projectRoot, registries)
+    if (!manifest) {
+        throw new CLIError(ErrorCode.SCAFFOLD_FAILED, `No manifest at ${projectRoot}/.battlestack/manifest.json`)
+    }
+
+    const targets = new Set<string>()
+    const decliners = new Set<InstalledFeatureRecord>()
+    for (const raw of paths) {
+        const rel = normalize(projectRoot, raw)
+        const records = manifest.features.filter((f) => (f.declinedFiles ?? []).some((d) => toPosixRel(d) === rel))
+        if (records.length === 0) {
+            throw new CLIError(ErrorCode.UNKNOWN_FEATURE, `${rel} is not declined by any feature.`)
+        }
+        targets.add(rel)
+        for (const record of records) decliners.add(record)
+    }
+    if (args.dryRun) {
+        ui.info(`dry-run: would restore ${[...targets].join(', ')}`)
+        return
+    }
+    for (const record of decliners) {
+        const left = (record.declinedFiles ?? []).filter((d) => !targets.has(toPosixRel(d)))
+        if (left.length > 0) record.declinedFiles = left
+        else delete record.declinedFiles
+    }
+    await persist(projectRoot, manifest)
+
+    // Only a feature at its recorded version runs here; a stale one writes the file on its next pull.
+    const runnable = [...decliners].filter((r) => {
+        if (!registries.features.has(r.id)) return false
+        const feature = registries.features.get(r.id)
+        return feature.version === r.version && feature.upgradable !== false && Boolean(feature.update)
+    })
+    let ctx: RunContext | undefined
+    if (runnable.length > 0) {
+        ctx = buildRunContext({
+            projectDir: projectRoot,
+            manifest,
+            debug: args.debug,
+            state: { [UPDATING_STATE_KEY]: true, [RESTORE_ONLY_STATE_KEY]: targets },
+        }, registries)
+        for (const f of manifest.features) {
+            if (!registries.features.has(f.id)) continue
+            const bare = registries.features.get(f.id).id
+            ctx.state[`files:${bare}`] = { ...f.files }
+            if (f.ownedByUser) ctx.state[`owned:${bare}`] = [...f.ownedByUser]
+            if (f.stagedFiles) ctx.state[`staged:${bare}`] = { ...f.stagedFiles }
+            if (f.declinedFiles) ctx.state[`declined:${bare}`] = [...f.declinedFiles]
+        }
+        for (const record of runnable) {
+            await registries.features.get(record.id).update!(ctx, record)
+        }
+        // Versions stay as recorded: only the restored files' hashes change.
+        for (const f of manifest.features) {
+            if (!registries.features.has(f.id)) continue
+            const bare = registries.features.get(f.id).id
+            const files = ctx.state[`files:${bare}`] as Record<string, string> | undefined
+            if (files) f.files = files
+            const staged = ctx.state[`staged:${bare}`] as Record<string, string> | undefined
+            if (staged && Object.keys(staged).length > 0) f.stagedFiles = staged
+        }
+        await persist(projectRoot, manifest)
+    }
+
+    const staged = new Set(ctx ? updateLedger(ctx).staged : [])
+    ui.section('battlestack restore')
+    for (const rel of targets) {
+        if (staged.has(rel)) {
+            console.log(`  ${ui.sym.warn} ${rel} ${pc.dim(`already on disk and different; the shipped version is in .battlestack/pull/${rel}.new`)}`)
+        } else if (await exists(path.join(projectRoot, rel))) {
+            console.log(`  ${ui.sym.ok} ${rel} ${pc.dim('restored')}`)
+        } else {
+            console.log(`  ${ui.sym.warn} ${rel} ${pc.dim('no longer declined; the next `battlestack pull` that updates its feature writes it')}`)
+        }
+    }
     ui.blank()
 }
 
