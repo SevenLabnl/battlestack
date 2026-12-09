@@ -50,6 +50,7 @@ recorded when battlestack last wrote it, and with the new content.
 | **Missing**: you deleted a tracked file | Restored, and listed in the report. |
 | **Converged**: your edit happens to match the new version | Recorded as up to date. Nothing written. |
 | **Owned**: you claimed it with `battlestack own` | Skipped entirely. |
+| **Declined**: listed in the feature's `declinedFiles` | Left deleted. See below. |
 | **Edited**: you changed it, and upstream changed too | Merged. See below. |
 
 An edited file is merged three ways: the version battlestack last wrote, your
@@ -129,7 +130,29 @@ changes file protection, not the feature-version gate; reapplying an already
 recorded version with a deliberate reset requires `--force --overwrite`.
 Neither option automatically ports custom code from a retired file.
 
-## When you want it to just overwrite
+## Files a split-out feature leaves deleted
+
+Sometimes part of a feature moves into a feature of its own, as the chat page
+did when `nuxt4:chat` was split out of `nuxt4:mastra`. `pull` adds the new
+feature to existing projects. If your project had deleted some of those files
+while they still belonged to the old feature, `pull` does not write them back.
+It records them under `declinedFiles` in the new feature's manifest record and
+lists them in `REPORT.md` under "Not restored".
+
+Later pulls leave a declined file deleted, including `--force` and
+`--overwrite`. `battlestack doctor` counts it as declined, not missing. When a
+feature stops shipping a declined path, `pull` drops it from the list.
+
+To get one back:
+
+```bash
+battlestack restore app/pages/chat.vue
+```
+
+This removes the path from `declinedFiles` and writes the shipped version right
+away. If the feature has a newer version waiting, the file arrives with the next
+`battlestack pull` instead.
+
 
 ```bash
 battlestack pull --force
@@ -145,7 +168,8 @@ battlestack pull --overwrite
 
 Overwrites every shipped file, keeping no artefacts at all. This is the blunt
 instrument: "put this project back to exactly what battlestack would generate".
-It confirms first if any files are owned.
+It confirms first if any files are owned. Declined files stay deleted; bring one
+back with `battlestack restore`.
 
 Reach for `--force` when you have read the conflicts and decided upstream is
 right everywhere. Reach for `--overwrite` when you want a clean slate.
@@ -214,6 +238,7 @@ the exit code.
 
 - Feature versions that have moved on since your project was created.
 - Files that drifted from what battlestack wrote.
+- Files the project declined, so you can see what `pull` leaves deleted.
 - Missing or incomplete configuration.
 - Environment readiness: Node, package manager, Docker, git.
 - Ports, and what is holding them.

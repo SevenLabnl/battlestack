@@ -250,6 +250,13 @@ export async function pruneStoredBases(projectDir: string, manifest: ProjectMani
 }
 
 
+/** A file a feature split out of `parent` would have restored, recorded as declined on it instead. */
+export interface DeclinedOnSplit {
+    rel: string
+    featureId: string
+    parent: string
+}
+
 export interface PullSummary {
     merged: string[]
     conflicts: string[]
@@ -262,6 +269,8 @@ export interface PullSummary {
     actions: string[]
     /** Shown once and not counted as work left. */
     suggestions?: string[]
+    /** Informational: these files stay deleted, so nothing is left to do. */
+    declined?: DeclinedOnSplit[]
     formatError?: string
     repairs: OverwriteRepair[]
 }
@@ -373,6 +382,11 @@ export function renderReport(s: PullSummary): string {
             'New files',
             'Pull added these. Check `git log --diff-filter=D -- <path>` for each one: if the project deleted it on purpose, remove the feature with `battlestack remove <feature>` instead of deleting the file again.',
             [...new Set([...s.added, ...s.restored])].map((r) => `\`${r}\``),
+        ),
+        ...section(
+            'Not restored',
+            'A feature this pull added ships these files, but the project deleted them while they belonged to the feature it was split out of. Pull left them deleted and records them as declined, so later pulls leave them deleted too.',
+            (s.declined ?? []).map((d) => `\`${d.rel}\` (${d.featureId}): not restored, deleted while it belonged to ${d.parent}; run \`battlestack restore ${d.rel}\` to get it back`),
         ),
         ...section(
             'Merged cleanly',

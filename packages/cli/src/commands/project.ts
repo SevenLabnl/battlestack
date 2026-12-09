@@ -29,7 +29,7 @@ import { pullCommand, pullReservedMeta, upgradeReservedMeta } from './pull.js'
 import { syncCommand, syncReservedMeta } from './sync.js'
 import { installCommand, installReservedMeta } from './install.js'
 import { gatewayCommand, gatewayReservedMetas, mitmCommand } from './gateway.js'
-import { disownCommand, disownReservedMeta, ownCommand, ownReservedMeta } from './own.js'
+import { disownCommand, disownReservedMeta, ownCommand, ownReservedMeta, restoreCommand, restoreReservedMeta } from './own.js'
 import { renameCommand, renameReservedMeta } from './rename.js'
 
 /** Reserved subcommands, outside the per-feature `projectCommands()` map. */
@@ -46,6 +46,7 @@ export const RESERVED_COMMANDS: Array<Omit<ReservedCommand, 'run'>> = [
     removeReservedMeta,
     ownReservedMeta,
     disownReservedMeta,
+    restoreReservedMeta,
     renameReservedMeta,
     ...gatewayReservedMetas,
 ]
@@ -68,6 +69,7 @@ function buildReservedRunners(
         'remove': (args, loader) => removeCommand({ ...args, projectName: args.secondPositional }, loader, registries),
         'own': (args, loader) => ownCommand(args, loader),
         'disown': (args, loader) => disownCommand(args, loader, registries),
+        'restore': (args, loader) => restoreCommand(args, loader, registries),
         'rename': (args, loader) => renameCommand(args, loader),
         'gateway:up': (args, loader) => gatewayCommand({ ...args, secondPositional: 'up' }, loader),
         'gateway:down': (args, loader) => gatewayCommand({ ...args, secondPositional: 'down' }, loader),

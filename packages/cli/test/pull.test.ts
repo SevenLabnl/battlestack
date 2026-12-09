@@ -4,7 +4,8 @@ import path from 'node:path'
 import prompts from 'prompts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { pullCommand } from '../src/commands/pull.js'
-import { ownCommand } from '../src/commands/own.js'
+import { ownCommand, restoreCommand } from '../src/commands/own.js'
+import { doctorCommand } from '../src/commands/doctor.js'
 import {
     BattlestackRegistries,
     copyTemplateDirRecorded,
@@ -755,6 +756,125 @@ describe('battlestack pull: rehydrating missing features (fqid defaultEnabledOpt
         expect(await readFile(path.join(projectDir, 'c.ts'), 'utf8')).toBe('c-content\n')
         const manifest = await readManifestRaw(projectDir)
         expect(manifest.features.find((f) => f.id === fqid('test:feat-c'))).toBeDefined()
+    })
+})
+
+describe('battlestack pull: a feature split out of an installed one', () => {
+    const PARENT = 'test:agent'
+    const CHILD = 'test:chat'
+    const pageRel = path.join('app', 'pages', 'chat.vue')
+    const boxRel = path.join('app', 'components', 'ChatBox.vue')
+    const composableRel = path.join('app', 'composables', 'useChat.ts')
+    const posix = (rel: string): string => rel.split(path.sep).join('/')
+
+    function childFeature(version: string, dir: string): Feature {
+        return { ...makeFileFeature(CHILD, version, dir), splitFrom: PARENT }
+    }
+
+    /** v1: the parent ships the chat files and the project deletes two of them. v2: they move to a split-out child. */
+    async function setup(opts: { parentBumped: boolean }): Promise<{
+        projectDir: string
+        v2: (childVersion?: string) => BattlestackRegistries
+    }> {
+        const projectDir = await tmp('battlestack-pull-split-')
+        const parentV1 = await tmp('battlestack-pull-split-parent-v1-')
+        const parentV2 = await tmp('battlestack-pull-split-parent-v2-')
+        const childDir = await tmp('battlestack-pull-split-child-')
+        await writeTemplateFile(parentV1, 'server/agent.ts', 'agent\n')
+        await writeTemplateFile(parentV1, pageRel, 'page\n')
+        await writeTemplateFile(parentV1, boxRel, 'box\n')
+        await writeTemplateFile(parentV1, composableRel, 'composable\n')
+        await writeTemplateFile(parentV2, 'server/agent.ts', 'agent\n')
+        await writeTemplateFile(childDir, pageRel, 'page\n')
+        await writeTemplateFile(childDir, boxRel, 'box\n')
+        await writeTemplateFile(childDir, composableRel, 'composable\n')
+        await writeTemplateFile(childDir, 'app/chat.css', 'css\n')
+
+        const registriesV1 = makeRegistries({ requiredFeatures: [fqid(PARENT)] })
+        const parent = makeFileFeature(PARENT, '1.0.0', parentV1)
+        registriesV1.features.register(parent, origin)
+        const ctx = scaffoldCtx(projectDir, registriesV1, [fqid(PARENT)])
+        await parent.execute(ctx)
+        await writeManifest(ctx)
+        await rm(path.join(projectDir, pageRel))
+        await rm(path.join(projectDir, boxRel))
+
+        const v2 = (childVersion = '1.0.0'): BattlestackRegistries => {
+            const r = makeRegistries({ requiredFeatures: [fqid(PARENT), fqid(CHILD)] })
+            r.features.register(opts.parentBumped
+                ? makeFileFeature(PARENT, '1.1.0', parentV2)
+                : makeFileFeature(PARENT, '1.0.0', parentV1), origin)
+            r.features.register(childFeature(childVersion, childDir), origin)
+            return r
+        }
+        return { projectDir, v2 }
+    }
+
+    const recordOf = (manifest: ProjectManifest, bareId: string) => manifest.features.find((f) => f.id === fqid(bareId))!
+
+    it('leaves the files the project deleted under the parent deleted, records them declined and lists them in REPORT.md', async () => {
+        const { projectDir, v2 } = await setup({ parentBumped: true })
+        process.exitCode = undefined
+        await runPull(projectDir, v2())
+
+        expect(await exists(path.join(projectDir, pageRel))).toBe(false)
+        expect(await exists(path.join(projectDir, boxRel))).toBe(false)
+        // Files the project kept, and files new to the child, are written as before.
+        expect(await readFile(path.join(projectDir, composableRel), 'utf8')).toBe('composable\n')
+        expect(await readFile(path.join(projectDir, 'app', 'chat.css'), 'utf8')).toBe('css\n')
+
+        const manifest = await readManifestRaw(projectDir)
+        const child = recordOf(manifest, CHILD)
+        expect([...(child.declinedFiles ?? [])].sort()).toEqual([posix(boxRel), posix(pageRel)])
+        expect(Object.keys(child.files).map(posix)).not.toContain(posix(pageRel))
+        expect(Object.keys(recordOf(manifest, PARENT).files).map(posix)).not.toContain(posix(pageRel))
+
+        const report = await readFile(path.join(projectDir, '.battlestack', 'pull', 'REPORT.md'), 'utf8')
+        expect(report).toContain('## Not restored')
+        expect(report).toContain(`\`${posix(pageRel)}\` (${fqid(CHILD)}): not restored, deleted while it belonged to ${fqid(PARENT)}`)
+        expect(report).toContain(`battlestack restore ${posix(boxRel)}`)
+        expect(process.exitCode ?? 0).toBe(0)
+    })
+
+    it('keeps them deleted on a later pull that updates the child, and doctor reports them declined, not missing', async () => {
+        const { projectDir, v2 } = await setup({ parentBumped: true })
+        await runPull(projectDir, v2())
+        await runPull(projectDir, v2('1.1.0'))
+
+        expect(await exists(path.join(projectDir, pageRel))).toBe(false)
+        expect(await exists(path.join(projectDir, boxRel))).toBe(false)
+        const manifest = await readManifestRaw(projectDir)
+        expect(recordOf(manifest, CHILD).version).toBe('1.1.0')
+        expect([...(recordOf(manifest, CHILD).declinedFiles ?? [])].sort()).toEqual([posix(boxRel), posix(pageRel)])
+
+        const lines = await withCwdCapture(projectDir, () => doctorCommand(args(), silentLoader(), v2('1.1.0')))
+        expect(lines.join('\n')).not.toMatch(/\d+ missing|tracked file\(s\) missing/)
+        expect(lines.join('\n')).toContain('2 file(s) declined')
+    })
+
+    it('doctor does not report the files missing while the parent, not yet updated, still tracks them', async () => {
+        const { projectDir, v2 } = await setup({ parentBumped: false })
+        await runPull(projectDir, v2())
+
+        const manifest = await readManifestRaw(projectDir)
+        expect(Object.keys(recordOf(manifest, PARENT).files).map(posix)).toContain(posix(pageRel))
+        const lines = await withCwdCapture(projectDir, () => doctorCommand(args(), silentLoader(), v2()))
+        expect(lines.join('\n')).not.toMatch(/\d+ missing|tracked file\(s\) missing/)
+        expect(lines.join('\n')).toContain('2 file(s) declined')
+    })
+
+    it('`battlestack restore` writes a declined file back and stops declining it', async () => {
+        const { projectDir, v2 } = await setup({ parentBumped: true })
+        const registries = v2()
+        await runPull(projectDir, registries)
+        await withCwd(projectDir, () => restoreCommand(args({ positionals: ['restore', posix(pageRel)] }), silentLoader(), registries))
+
+        expect(await readFile(path.join(projectDir, pageRel), 'utf8')).toBe('page\n')
+        expect(await exists(path.join(projectDir, boxRel))).toBe(false)
+        const child = recordOf(await readManifestRaw(projectDir), CHILD)
+        expect(child.declinedFiles).toEqual([posix(boxRel)])
+        expect(child.files[pageRel]).toBe(hashContent('page\n'))
+        expect(child.version).toBe('1.0.0')
     })
 })
 

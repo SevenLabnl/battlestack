@@ -19,7 +19,9 @@ import {
     recordedAtStart,
     repairOverwrites,
     writeReport,
+    type DeclinedOnSplit,
     type PullSummary,
+    type StartRecords,
 } from './pull-safety.js'
 import {
     acquireProjectLock,
@@ -65,7 +67,7 @@ export const pullReservedMeta: Omit<ReservedCommand, 'run'> = {
     group: 'Sync with upstream',
     helpExtra: [
         ['battlestack pull --force', 'overwrite drifted files (saves `.battlestack/pull/<path>.bak`)'],
-        ['battlestack pull --overwrite', 'overwrite EVERY shipped file, no artefacts (confirms first if any are `own`ed)'],
+        ['battlestack pull --overwrite', 'overwrite EVERY shipped file, no artefacts (confirms first if any are `own`ed; declined files stay deleted)'],
         ['battlestack pull --skills-only', 'refresh ONLY AI-agent skills (skip everything else)'],
         ['battlestack pull --no-skills', 'skip the AI-agent skill refresh'],
         ['battlestack pull --no-format', 'skip the trailing prettier pass'],
@@ -276,6 +278,27 @@ async function maybeSwitchTemplate(
     return true
 }
 
+/** What a feature split out of an installed one needs: who tracked which file, and which were gone before the pull. */
+interface SplitContext {
+    startRecorded: StartRecords
+    missingBefore: ReadonlySet<string>
+    /** Collects the files declined on each split feature this run, for the report. */
+    declined: DeclinedOnSplit[]
+}
+
+/** The parent's fqid and the files it tracked that the project had deleted, or null without a resolvable `splitFrom`. */
+function splitCandidates(feature: Feature, split: SplitContext, registries: BattlestackRegistries): { parent: string, rels: string[] } | null {
+    if (!feature.splitFrom) return null
+    let parent: string
+    try {
+        parent = registries.features.get(feature.splitFrom).fqid
+    } catch {
+        return null
+    }
+    const rels = [...split.missingBefore].filter((rel) => split.startRecorded.get(rel)?.has(parent))
+    return { parent, rels }
+}
+
 /** Executes, records and enables any feature in `wanted` missing from `manifest.features`. */
 async function rehydrateMissingFeatures(
     manifest: ProjectManifest,
@@ -284,6 +307,7 @@ async function rehydrateMissingFeatures(
     label: string,
     loader: Ora,
     registries: BattlestackRegistries,
+    split: SplitContext,
 ): Promise<void> {
     const present = new Set(manifest.features.map((f) => f.id))
     const optedOut = new Set(manifest.optedOut ?? [])
@@ -301,6 +325,11 @@ async function rehydrateMissingFeatures(
             continue
         }
         loader.start(`${feature.label} ${feature.version} (${label})`)
+        // Files the project deleted while the parent shipped them are declined before the split feature writes.
+        const candidates = splitCandidates(feature, split, registries)
+        const declinedKey = `declined:${feature.id}`
+        if (candidates?.rels.length) ctx.state[declinedKey] = candidates.rels
+        const declinedMark = updateLedger(ctx).declined.length
         try {
             ctx.enabledFeatures.add(id)
             await feature.execute(ctx)
@@ -311,6 +340,17 @@ async function rehydrateMissingFeatures(
             const msg = error instanceof Error ? error.message : String(error)
             loader.fail(`${feature.label}: ${msg}`)
             if (!feature.failureIsNonFatal) throw error
+        } finally {
+            if (candidates?.rels.length) {
+                // Only the files this feature tried to write are its to decline; the rest stay the parent's.
+                const hit = new Set(updateLedger(ctx).declined.slice(declinedMark))
+                const kept = candidates.rels.filter((rel) => hit.has(rel))
+                ctx.state[declinedKey] = kept
+                for (const rel of kept) {
+                    split.declined.push({ rel, featureId: feature.fqid, parent: candidates.parent })
+                    ui.dim(`  ${feature.label}: not restored, deleted while it belonged to ${candidates.parent}: ${rel}`)
+                }
+            }
         }
     }
 }
@@ -421,10 +461,12 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             ctx.state[`files:${bare}`] = { ...f.files }
             if (f.ownedByUser) ctx.state[`owned:${bare}`] = [...f.ownedByUser]
             if (f.stagedFiles) ctx.state[`staged:${bare}`] = { ...f.stagedFiles }
+            if (f.declinedFiles) ctx.state[`declined:${bare}`] = [...f.declinedFiles]
         }
         // An orphan's ownership still holds: its plugin may only have failed to load.
         for (const f of orphans) {
             if (f.ownedByUser) ctx.state[`owned:${f.id}`] = [...f.ownedByUser]
+            if (f.declinedFiles) ctx.state[`declined:${f.id}`] = [...f.declinedFiles]
         }
 
         // `--skills-only`: skills only, skipping template updates, dep install and formatting.
@@ -463,6 +505,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
         const hadReleaseAgePolicy = await hasReleaseAgePolicy(projectDir)
 
         // Rehydration runs before the update pass, whose doc aggregator reads enabled features.
+        const split: SplitContext = { startRecorded, missingBefore: new Set(missingBefore), declined: [] }
         await rehydrateMissingFeatures(
             manifest,
             ctx,
@@ -470,11 +513,12 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             'new required',
             loader,
             registries,
+            split,
         )
 
         if (templateSwitched) {
             const defaults = ctx.template.defaultEnabledOptional ?? []
-            await rehydrateMissingFeatures(manifest, ctx, defaults, 'new default-on', loader, registries)
+            await rehydrateMissingFeatures(manifest, ctx, defaults, 'new default-on', loader, registries, split)
         }
 
         const renamedFrom = manifest.renderedName && manifest.renderedName !== ctx.projectName
@@ -584,6 +628,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             orphans: orphans.map((f) => f.id),
             actions: [...new Set([...collected.actions, ...ledger.actions, ...earlierSteps])],
             suggestions: ledger.suggestions,
+            declined: split.declined,
             formatError: ctx.state['format:error'] as string | undefined,
             repairs,
         }

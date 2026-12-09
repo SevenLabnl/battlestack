@@ -31,6 +31,8 @@ export interface InstalledFeatureRecord {
     ownedByUser?: string[]
     /** Relative path → hash of the upstream version last staged as a `.new` for it and not written since. */
     stagedFiles?: Record<string, string>
+    /** Posix paths the project deleted on purpose; pull does not write them back. */
+    declinedFiles?: string[]
     /** Free-form state recorded by the feature for later migrations. */
     state?: Record<string, unknown>
 }
@@ -53,6 +55,11 @@ export interface Feature {
     version: string
     /** Other feature ids that must run before this one. */
     requires?: string[]
+    /**
+     * Bare id of the feature this one was split out of. When pull adds it to an existing
+     * project, files the parent tracked and the project deleted are declined, not restored.
+     */
+    splitFrom?: string
     /** When true, failures log a warning instead of aborting the run. */
     failureIsNonFatal?: boolean
     /** Whether this feature can be re-applied via `battlestack pull`. Default `true`. */
