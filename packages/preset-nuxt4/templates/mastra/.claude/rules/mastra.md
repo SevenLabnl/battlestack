@@ -79,6 +79,11 @@ every agent on the Mastra instance: insert-if-missing, never deletes. For a
 fixed system prompt with no admin control, pass an `instructions` string
 instead and leave `promptKey` null in the registry.
 
+A prompt's default text lives in `server/prompts/<key>.md`: frontmatter with
+`name` and `description`, then the prompt as the body. Add a new prompt as a
+new file there. Prompts tuned in the admin come back into these files with
+`pnpm prompts:export` (when `nuxt4:prompts` is installed).
+
 Use `getActiveModelId(key)` directly only for non-agent model lookups (it backs
 `getAgentModelId`).
 

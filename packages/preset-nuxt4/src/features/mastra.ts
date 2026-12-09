@@ -6,6 +6,7 @@ import { ui } from '@battlestack/tui'
 import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
 import { resolveMastraAliases } from '../utils/mastra-aliases.js'
+import { versionBelow } from './auth.js'
 import { describeGatewayError, fetchGatewayModelsDetailed } from '@battlestack/core/utils/ai-gateway.js'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
 import {
@@ -18,6 +19,7 @@ import {
     resolveProjectPM,
     isFeatureEnabled,
     STAGE,
+    updateLedger,
 } from '@battlestack/core'
 import type { EnvVar, Feature, ProjectCommand, RunContext } from '@battlestack/core'
 import {
@@ -28,10 +30,12 @@ import {
     presetChatModel,
 } from '@battlestack/core/constants/ai.js'
 
+export const PROMPT_FILES_SINCE = '2.3.0'
+
 /** Mastra AI runtime. Talks to an OpenAI-compatible AI gateway (sluis.ai preset, or any compatible URL) via `@ai-sdk/openai-compatible`. */
 export const mastraFeature: Feature = {
     id: 'nuxt4:mastra',
-    version: '2.2.3',
+    version: '2.3.0',
     label: 'Mastra AI runtime',
     frameworks: ['nuxt4'],
     stage: STAGE.AI_CORE,
@@ -242,6 +246,7 @@ export const mastraFeature: Feature = {
                     '',
                     '- Runtime: `server/mastra/index.ts`',
                     '- Default agent: `server/mastra/agents/default.ts`',
+                    '- Prompt defaults: one `server/prompts/<key>.md` per prompt (frontmatter `name`, `description`; the body is the prompt), read by `getDefaultPrompts()` in `server/utils/prompts/defaults.ts`',
                     '- Add agents/tools/workflows to the Mastra constructor in `index.ts`',
                     '- Swap models by editing the agent (no code path change)',
                     '',
@@ -280,6 +285,14 @@ export const mastraFeature: Feature = {
             ? ['mastra', 'mastra-admin']
             : ['mastra']
         const result = await emitTemplateUpdateMany(ctx, 'nuxt4:mastra', import.meta.url, subtrees, prev)
+        if (prev && versionBelow(prev.version, PROMPT_FILES_SINCE)) {
+            updateLedger(ctx).suggestions.push(
+                'Prompt defaults now live in `server/prompts/<key>.md`, one file per prompt. Entries you added to '
+                + '`server/utils/prompts/defaults.ts` keep working once they sit in its `inCode` list; resolve any merge '
+                + 'conflict there by moving them into that list, or move each into its own `server/prompts/<key>.md`. '
+                + 'A file wins over an `inCode` entry with the same key.',
+            )
+        }
         await patchBundling(ctx.projectDir)
         await emitStudioBundlerConfig(ctx)
         await addStudioScript(ctx)
