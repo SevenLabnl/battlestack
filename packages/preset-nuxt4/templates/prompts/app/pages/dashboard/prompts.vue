@@ -7,6 +7,8 @@ interface PromptRow {
     name: string
     description: string
     content: string
+    defaultContent: string
+    defaultChanged: boolean
     version: number
     updatedAt: string
 }
@@ -53,6 +55,29 @@ async function save(p: PromptRow) {
     }
 }
 
+interface DiffLine {
+    text: string
+    changed: boolean
+}
+
+/** Marks the lines of `text` that `other` does not contain. */
+function markLines(text: string, other: string): DiffLine[] {
+    const otherLines = new Set(other.split('\n'))
+    return text.split('\n').map((line) => ({ text: line, changed: !otherLines.has(line) }))
+}
+
+async function keep(p: PromptRow) {
+    try {
+        await $fetch(`/api/prompts/${p.id}/keep`, { method: 'POST' })
+        await refresh()
+        toast.add({ title: t('prompts.keptTitle', { name: p.name }), color: 'success' })
+    } catch (e) {
+        const msg = serverErrorMessage(e, t('prompts.keepFailed'))
+        errors.value[p.id] = msg
+        toast.add({ title: t('prompts.keepFailedTitle'), description: msg, color: 'error' })
+    }
+}
+
 async function reset(p: PromptRow) {
     if (!confirm(t('prompts.resetConfirm', { key: p.key }))) return
     try {
@@ -93,8 +118,16 @@ async function reset(p: PromptRow) {
                 <template #header>
                     <div class="flex items-center justify-between">
                         <div>
-                            <div class="text-sm font-medium">
+                            <div class="flex items-center gap-2 text-sm font-medium">
                                 {{ p.name }}
+                                <UBadge
+                                    v-if="p.defaultChanged"
+                                    color="warning"
+                                    variant="subtle"
+                                    size="sm"
+                                >
+                                    {{ t('prompts.defaultChangedBadge') }}
+                                </UBadge>
                             </div>
                             <div class="font-mono text-xs text-muted">
                                 {{ p.key }} · {{ t('prompts.version', { n: p.version }) }}
@@ -130,6 +163,61 @@ async function reset(p: PromptRow) {
                     </div>
                 </template>
 
+                <UAlert
+                    v-if="p.defaultChanged"
+                    color="warning"
+                    variant="subtle"
+                    icon="i-lucide-git-compare"
+                    class="mb-4"
+                    :title="t('prompts.defaultChangedTitle')"
+                    :description="t('prompts.defaultChangedDescription')"
+                >
+                    <template #actions>
+                        <UButton
+                            size="sm"
+                            color="warning"
+                            @click="reset(p)"
+                        >
+                            {{ t('prompts.useNewDefault') }}
+                        </UButton>
+                        <UButton
+                            size="sm"
+                            color="neutral"
+                            variant="outline"
+                            @click="keep(p)"
+                        >
+                            {{ t('prompts.keepMine') }}
+                        </UButton>
+                    </template>
+                </UAlert>
+                <div
+                    v-if="p.defaultChanged"
+                    class="mb-4 grid gap-4 md:grid-cols-2"
+                >
+                    <div>
+                        <div class="mb-1 text-xs font-medium text-muted">
+                            {{ t('prompts.yourVersion') }}
+                        </div>
+                        <pre class="whitespace-pre-wrap rounded border border-default p-2 text-sm"><span
+                            v-for="(line, i) in markLines(p.content, p.defaultContent)"
+                            :key="i"
+                            class="block"
+                            :class="line.changed ? 'bg-error/10' : ''"
+                        >{{ line.text || ' ' }}</span></pre>
+                    </div>
+                    <div>
+                        <div class="mb-1 text-xs font-medium text-muted">
+                            {{ t('prompts.newDefault') }}
+                        </div>
+                        <pre class="whitespace-pre-wrap rounded border border-default p-2 text-sm"><span
+                            v-for="(line, i) in markLines(p.defaultContent, p.content)"
+                            :key="i"
+                            class="block"
+                            :class="line.changed ? 'bg-success/10' : ''"
+                        >{{ line.text || ' ' }}</span></pre>
+                    </div>
+                </div>
+
                 <UTextarea
                     v-if="p.id in editing"
                     v-model="editing[p.id]"
@@ -137,7 +225,7 @@ async function reset(p: PromptRow) {
                     class="w-full font-mono text-sm"
                 />
                 <pre
-                    v-else
+                    v-else-if="!p.defaultChanged"
                     class="whitespace-pre-wrap text-sm"
                 >{{ p.content }}</pre>
 
