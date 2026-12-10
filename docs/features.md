@@ -109,7 +109,7 @@ you do not need it to be safe.
 | `nuxt4:mastra` | The Mastra AI runtime: agents, tools, and the server wiring around them. |
 | `nuxt4:chat` | Streaming chat UI at `/chat`, backed by Mastra's `default` agent, exposed through a `useChatAgent()` composable. |
 | `nuxt4:rag` | Retrieval over pgvector: ingest, chunk, embed and query documents through Mastra. |
-| `nuxt4:prompts` | Admin-editable agent prompts, with the shipped registry as defaults. |
+| `nuxt4:prompts` | Admin-editable agent prompts. Defaults are `server/prompts/<key>.md` files, and `pnpm prompts:export` writes prompts tuned in the admin back to them. |
 
 Everything here talks to one OpenAI-compatible AI gateway rather than to model
 providers directly. See [Configuration](configuration.md#ai-gateway).

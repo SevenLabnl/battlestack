@@ -1,3 +1,5 @@
+import { parsePromptSources, readPromptSources } from './files.js'
+
 export interface DefaultPrompt {
     key: string
     name: string
@@ -5,18 +7,23 @@ export interface DefaultPrompt {
     defaultContent: string
 }
 
+/** Prompt defaults: one `server/prompts/<key>.md` file per prompt, plus any listed in `inCode`. */
 export function getDefaultPrompts(): DefaultPrompt[] {
-    return [
-        {
-            key: 'agent.default.system',
-            name: 'Default agent system prompt',
-            description:
-                'Base system prompt every agent inherits unless it overrides with its own key.',
-            defaultContent: [
-                'You are a helpful, honest assistant. Keep replies focused and concise.',
-                'When uncertain, say so rather than guessing.',
-                'Cite sources or context when relevant.',
-            ].join('\n'),
-        },
-    ]
+    // A file with the same key wins over an entry here.
+    const inCode: DefaultPrompt[] = []
+    return mergeDefaultPrompts(inCode, parsePromptSources(readPromptSources()))
+}
+
+const warnedShadowed = new Set<string>()
+
+export function mergeDefaultPrompts(inCode: DefaultPrompt[], fromFiles: DefaultPrompt[]): DefaultPrompt[] {
+    const merged = new Map(inCode.map((p) => [p.key, p]))
+    for (const p of fromFiles) {
+        if (merged.has(p.key) && !warnedShadowed.has(p.key)) {
+            warnedShadowed.add(p.key)
+            console.warn(`[prompts] server/prompts/${p.key}.md overrides the "${p.key}" entry in server/utils/prompts/defaults.ts`)
+        }
+        merged.set(p.key, p)
+    }
+    return [...merged.values()]
 }
