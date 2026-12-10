@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `nuxt4:mastra`: `server/mastra/index.ts` stores traces with
+  `MastraStorageExporter` instead of the deprecated `DefaultExporter`, and the
+  Mastra Claude rule names it too. Traces and Mastra Studio work as before.
+  Existing projects get the change with `battlestack pull`.
+
 ## v1.6.0 (2026-12-08)
 
 ### Breaking changes: read before upgrading
