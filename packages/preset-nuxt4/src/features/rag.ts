@@ -1,6 +1,6 @@
 import prompts from 'prompts'
 import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import { STAGE } from '@battlestack/core'
 import type { EnvVar, Feature, RunContext } from '@battlestack/core'
 import { DEFAULT_EMBEDDING_MODEL } from '@battlestack/core/constants/ai.js'
@@ -32,7 +32,7 @@ function defaultDimensionsFor(model: string | undefined): number {
 /** RAG on Mastra: chunk → embedMany → PgVector.upsert/query. pgvector ships with `nuxt4:database`. */
 export const ragFeature: Feature = {
     id: 'nuxt4:rag',
-    version: '1.4.2',
+    version: '1.4.3',
     label: 'RAG (Mastra + pgvector)',
     description: 'Ingest, chunk, embed, and query documents with Mastra + pgvector.',
     frameworks: ['nuxt4'],
@@ -157,6 +157,10 @@ export const ragFeature: Feature = {
         const report = await emitTemplateUpdateMany(ctx, 'nuxt4:rag', import.meta.url, ['rag'], prev)
         await registerRuntimeConfig(ctx)
         return report
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['rag'])
     },
 }
 

@@ -1,6 +1,6 @@
 import { CLIError, ErrorCode, readManifest, STAGE, type EnvVar, type Feature, type RunContext } from '@battlestack/core'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import { versionBelow } from './auth.js'
 
 const ID = 'nuxt4:oidc'
@@ -10,7 +10,7 @@ export const AUTH_HOOKS_VERSION = '1.12.0'
 /** Single sign-on through an OpenID Connect provider such as Authentik, next to password login. */
 export const oidcFeature: Feature = {
     id: ID,
-    version: '1.0.0',
+    version: '1.0.1',
     label: 'SSO (OpenID Connect)',
     description: 'Single sign-on through an OpenID Connect provider such as Authentik, with roles from provider groups and logout in both directions.',
     frameworks: ['nuxt4'],
@@ -128,6 +128,10 @@ export const oidcFeature: Feature = {
         const result = await emitTemplateUpdate(ctx, ID, import.meta.url, 'oidc', prev)
         await configure(ctx.projectDir)
         return result
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['sso'])
     },
 }
 

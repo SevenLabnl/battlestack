@@ -219,6 +219,7 @@ the feature that owns it.
 | `prompt` | At scaffold, for feature-specific follow-up questions. It **must** bypass itself under `--yes`, or non-interactive runs hang. |
 | `execute` | The initial install, during scaffold. |
 | `update` | `battlestack pull` against an existing project. Must be idempotent. |
+| `remove` | `battlestack remove`, after the feature's tracked files are deleted. Undoes edits to files the feature does not track, such as a flag it set in `nuxt.config.ts`. A failure is reported and the removal still completes. |
 | `preCheck` | Before every project-mode command. For idempotent maintenance. |
 | `structuralFiles` | Declares paths that belong to the user from the start, so `pull` never touches them. |
 

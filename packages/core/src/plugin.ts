@@ -142,6 +142,7 @@ const FEATURE_ID_ROLES = {
     prompt: 'opaque',
     execute: 'opaque',
     update: 'opaque',
+    remove: 'opaque',
 } satisfies IdRoleTable<Feature>
 
 /** Keys of `T` whose value is a string array, ignoring optionality. */
