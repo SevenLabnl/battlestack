@@ -236,6 +236,43 @@ export function newlyAddedFiles(ctx: RunContext): string[] {
     return r.out.toString().split('\0').filter((f) => recorded.has(f))
 }
 
+const SOURCE_EXT = /\.(?:[cm]?[jt]sx?|vue)$/
+const IMPORT_SPEC = /\b(?:from|import)\s*\(?\s*['"]([^'"\n]+)['"]/g
+// Nuxt 4 resolves `~` and `@` to `app/`; auto-imports are not followed.
+const ALIASES: [string, string][] = [['~~/', ''], ['@@/', ''], ['~/', 'app/'], ['@/', 'app/'], ['#shared/', 'shared/'], ['#server/', 'server/']]
+
+function resolveSpecifier(fromRel: string, spec: string): string | null {
+    if (spec.startsWith('.')) return path.posix.join(path.posix.dirname(fromRel), spec)
+    const alias = ALIASES.find(([prefix]) => spec.startsWith(prefix))
+    return alias ? path.posix.normalize(alias[1] + spec.slice(alias[0].length)) : null
+}
+
+const stripExt = (rel: string): string => rel.replace(/\.(?:[cm]?[jt]sx?|vue)$/, '').replace(/\/index$/, '')
+
+/** Source files changed or added since HEAD, other than the staged ones, that import a staged file. */
+export async function importersOfStaged(projectDir: string, staged: string[]): Promise<string[]> {
+    const targets = new Set(staged.filter((rel) => SOURCE_EXT.test(rel)).map(stripExt))
+    if (targets.size === 0) return []
+    const list = (args: string[]): string[] => git(projectDir, args).out.toString().split('\0').filter(Boolean)
+    const touched = new Set([
+        ...list(['diff', '--name-only', '-z', '--relative', '--diff-filter=d', 'HEAD']),
+        ...list(['ls-files', '--others', '--exclude-standard', '-z']),
+    ])
+    const importers: string[] = []
+    for (const rel of [...touched].sort()) {
+        if (!SOURCE_EXT.test(rel) || staged.includes(rel)) continue
+        const content = await readFile(path.join(projectDir, rel), 'utf8').catch(() => '')
+        for (const [, spec] of content.matchAll(IMPORT_SPEC)) {
+            const resolved = resolveSpecifier(rel, spec!)
+            if (resolved !== null && targets.has(stripExt(resolved))) {
+                importers.push(rel)
+                break
+            }
+        }
+    }
+    return importers
+}
+
 /** Drops stored bases nothing will merge against any more. */
 export async function pruneStoredBases(projectDir: string, manifest: ProjectManifest): Promise<void> {
     const keep = new Set<string>()
@@ -254,6 +291,8 @@ export interface PullSummary {
     merged: string[]
     conflicts: string[]
     staged: string[]
+    /** Files this pull wrote that import a staged file. */
+    stagedImporters?: string[]
     backups: string[]
     unmanaged: string[]
     restored: string[]
@@ -338,9 +377,12 @@ export function renderReport(s: PullSummary): string {
         ),
         ...section(
             'Staged for a manual merge',
-            'No earlier upstream version of these files was found, so there was nothing to merge against. Your file is unchanged. The new upstream version is in `.battlestack/pull/<path>.new`. Compare the two and carry over what you want, then delete the `.new` and the `.patch`. The `.patch` replaces your file wholesale, so do not apply it blindly. A later pull lists every `.new` still there.',
+            'No earlier upstream version of these files was found, so there was nothing to merge against. This is expected for a file last written before battlestack kept upstream versions, as in a project created by an older version. Your file is unchanged, but other files this pull updated may already rely on the new version, so the project may not build or type-check until these are merged. The new upstream version is in `.battlestack/pull/<path>.new`. Compare the two and carry over what you want, then delete the `.new` and the `.patch`. The `.patch` replaces your file wholesale, so do not apply it blindly. A later pull lists every `.new` still there.',
             s.staged.map((r) => `\`${r}\``),
         ),
+        ...(s.staged.length > 0 && (s.stagedImporters?.length ?? 0) > 0
+            ? ['These files this pull wrote import a staged file, so they are the first to break:', '', ...s.stagedImporters!.map((r) => `- \`${r}\``), '']
+            : []),
         ...section(
             'Local edits a feature wrote over',
             'These features replaced a file that had local edits. Pull put your version back and merged or staged theirs, as listed in the sections above, or under `--force` kept theirs and saved yours as `.battlestack/pull/<path>.bak`. A file you own with `battlestack own` is simply put back. Check the result.',
@@ -376,7 +418,7 @@ export function renderReport(s: PullSummary): string {
         ),
         ...section(
             'Merged cleanly',
-            'Your edits and the upstream changes are both in these files. Review the diff.',
+            'Your edits and the upstream changes are both in these files. A clean merge can still break code that relied on what it changed, so review the diff and run typecheck and the tests over these files too.',
             s.merged.map((r) => `\`${r}\``),
         ),
         ...section(
