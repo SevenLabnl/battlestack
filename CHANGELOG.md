@@ -2,6 +2,22 @@
 
 ## v1.6.0 (2026-12-08)
 
+### Breaking changes: read before upgrading
+
+- `nuxt4:oauth` no longer links a first GitHub or Google sign-in to an
+  existing local account with the same email: it shows `email_in_use`. Set
+  `NUXT_OAUTH_LINK_BY_EMAIL=true` to keep linking, which then only happens for
+  a verified email. A first sign-in with an unverified email no longer creates
+  an account (`email_unverified`).
+- If you changed `login.vue`, `useAuth.ts`, `login.post.ts`, `logout.post.ts`,
+  `server/utils/auth.ts`, `01.origin-check.ts` or `server/routes/_ws.ts`,
+  merge the versions `battlestack pull` stages for the new login hooks.
+- With `nuxt4:oidc`, an SSO-linked account signs in through SSO only, also
+  while the SSO settings are missing or invalid. Keep one local admin that is
+  not linked to SSO.
+
+### All changes
+
 - `@battlestack/theme` requires `@nuxt/kit` `^4.7.1`.
 - New opt-in feature `nuxt4:oidc`: single sign-on through an OpenID Connect
   provider such as Authentik, next to password login. It uses the
@@ -91,6 +107,25 @@
 [Full changelog](https://github.com/SevenLabnl/battlestack/compare/v1.5.0...v1.6.0)
 
 ## v1.5.0 (2026-12-02)
+
+### Breaking changes: read before upgrading
+
+- Auth moves to nuxt-auth-utils 0.6 and Nuxt 4.6. `NUXT_APP_SECRET` replaces
+  `NUXT_SESSION_PASSWORD`: **set `NUXT_APP_SECRET` in every deployed
+  environment before you deploy**, because a production build without it
+  refuses to boot. The old value works. `battlestack pull` renames the key in
+  `.env` and `.env.example`, but cannot reach deployed secrets.
+- The session cookie is now `nuxt-auth-session`, so every user is logged out
+  once after the deploy.
+- A session is no longer read from an `x-<name>-session` request header.
+- Every generated project requires Nuxt 4.6 and `@nuxt/cli` 4.0.3.
+- Delete an edited or owned copy of `server/plugins/00-session-password-guard.ts`:
+  it stops every production boot.
+- After `battlestack pull`, run `battlestack db:generate` and commit the
+  migration for `ai_model_configs.reasoning_effort`. Until it is applied the
+  AI settings page errors.
+
+### All changes
 
 - A generated project no longer depends on `@ai-sdk/provider-utils-v5` and
   `zod-from-json-schema-v3`. `@mastra/core` stopped importing the first in
