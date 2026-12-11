@@ -16,9 +16,9 @@ export function sealSsoToken(plain: string, secret: string): string {
 /** The sealed value, or null when it does not open (for example after the client secret was rotated). */
 export function openSsoToken(sealed: string, secret: string): string | null {
     const [iv, tag, data] = sealed.split('.').map((p) => Buffer.from(p, 'base64url'))
-    if (!iv || !tag || !data) return null
+    if (!iv || tag?.length !== 16 || !data) return null
     try {
-        const decipher = createDecipheriv('aes-256-gcm', key(secret), iv)
+        const decipher = createDecipheriv('aes-256-gcm', key(secret), iv, { authTagLength: 16 })
         decipher.setAuthTag(tag)
         return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8')
     } catch {
