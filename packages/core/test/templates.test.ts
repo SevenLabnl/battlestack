@@ -10,6 +10,9 @@ import {
     removeQueuedObsoleteFiles,
     snapshotTrackedHashes,
     updateFromTemplateDir,
+    updateLedger,
+    UPDATING_STATE_KEY,
+    writeGuarded,
 } from '../src/utils/templates.js'
 import { exists } from '../src/utils/fs.js'
 import { BattlestackRegistries } from '../src/registry.js'
@@ -767,5 +770,44 @@ describe('updateFromTemplateDir: binary assets', () => {
         const patch = await readFile(path.join(projectDir, '.battlestack', 'pull', rel + '.patch'), 'utf8')
         expect(patch).toContain('+Allow: /')
         expect(report.notes.join('\n')).not.toContain('binary asset')
+    })
+})
+
+describe('declined files', () => {
+    const sha = (s: string): string => createHash('sha256').update(s).digest('hex')
+
+    it('writeGuarded leaves a declined path unwritten, even under --overwrite', async () => {
+        const ctx = makeCtx()
+        ctx.state[UPDATING_STATE_KEY] = true
+        ctx.state.overwrite = true
+        ctx.state['declined:test:chat'] = ['app/pages/chat.vue']
+
+        const report = await writeGuarded(ctx, 'test:chat', path.join('app', 'pages', 'chat.vue'), Buffer.from('<template />\n'))
+
+        expect(await exists(path.join(projectDir, 'app', 'pages', 'chat.vue'))).toBe(false)
+        expect(report.written).toEqual([])
+        expect(updateLedger(ctx).declined).toEqual(['app/pages/chat.vue'])
+        expect(ctx.state['files:test:chat']).toBeUndefined()
+    })
+
+    it('update skips a declined path and drops one the feature no longer ships', async () => {
+        await mkdir(path.join(templateDir, 'app', 'pages'), { recursive: true })
+        await writeFile(path.join(templateDir, 'app', 'pages', 'chat.vue'), 'chat\n')
+        await writeFile(path.join(templateDir, 'kept.ts'), 'kept\n')
+        await writeFile(path.join(projectDir, 'kept.ts'), 'kept\n')
+
+        const ctx = makeCtx()
+        const prev: InstalledFeatureRecord = {
+            id: 'test:chat',
+            version: '1.0.0',
+            files: { 'kept.ts': sha('kept\n') },
+            declinedFiles: ['app/pages/chat.vue', 'app/components/Gone.vue'],
+        }
+        const report = await updateFromTemplateDir(ctx, 'test:chat', templateDir, prev)
+
+        expect(await exists(path.join(projectDir, 'app', 'pages', 'chat.vue'))).toBe(false)
+        expect(report.written).not.toContain(path.join('app', 'pages', 'chat.vue'))
+        expect(Object.keys(ctx.state['files:test:chat'] as Record<string, string>)).toEqual(['kept.ts'])
+        expect(ctx.state['declined:test:chat']).toEqual(['app/pages/chat.vue'])
     })
 })

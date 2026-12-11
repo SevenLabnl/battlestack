@@ -156,6 +156,8 @@ export async function writeManifest(
             = (ctx.state[`owned:${bareStateId}`] as string[] | undefined) ?? prev?.ownedByUser
         const stagedFromState
             = (ctx.state[`staged:${bareStateId}`] as Record<string, string> | undefined) ?? prev?.stagedFiles
+        const declinedFromState
+            = (ctx.state[`declined:${bareStateId}`] as string[] | undefined) ?? prev?.declinedFiles
         const stashed = ctx.state[`state:${bareStateId}`] as Record<string, unknown> | undefined
         // New writes win.
         const mergedState = stashed
@@ -170,6 +172,9 @@ export async function writeManifest(
                 : {}),
             ...(stagedFromState && Object.keys(stagedFromState).length > 0
                 ? { stagedFiles: stagedFromState }
+                : {}),
+            ...(declinedFromState && declinedFromState.length > 0
+                ? { declinedFiles: declinedFromState }
                 : {}),
             ...(mergedState && Object.keys(mergedState).length > 0
                 ? { state: mergedState }
@@ -267,6 +272,11 @@ export function toPosixRel(rel: string): string {
 /** Posix rels owned under any feature: ownership is per path, not per feature. */
 export function ownedPaths(manifest: ProjectManifest): Set<string> {
     return new Set(manifest.features.flatMap((f) => (f.ownedByUser ?? []).map(toPosixRel)))
+}
+
+/** Posix rels any feature declined: the project deleted them and pull leaves them deleted. */
+export function declinedPaths(manifest: ProjectManifest): Set<string> {
+    return new Set(manifest.features.flatMap((f) => (f.declinedFiles ?? []).map(toPosixRel)))
 }
 
 /** One entry of a `files:<featureId>` map in `ctx.state`. */

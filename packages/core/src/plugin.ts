@@ -82,6 +82,8 @@ type IdRole =
     | 'featureIdCatalog'
     /** Left bare. Never canonicalized. */
     | 'bareFeatureIds'
+    /** One feature id, left bare and resolved where it is used. */
+    | 'bareFeatureId'
     /** Framework id, left bare. */
     | 'frameworkId'
     /** Holds no id: labels, descriptions, versions, callbacks, and an entity's own `id`. */
@@ -96,7 +98,7 @@ type ArrayIdRole = FeatureIdRole | 'bareFeatureIds'
 /** Exhaustive, role-appropriate classification of one entity type's fields. */
 type IdRoleTable<T> = {
     [K in keyof Required<T>]: string[] extends NonNullable<Required<T>[K]>
-        ? IdRole
+        ? Exclude<IdRole, 'bareFeatureId'>
         : Exclude<IdRole, ArrayIdRole>
 }
 
@@ -127,6 +129,7 @@ const FEATURE_ID_ROLES = {
     after: 'bareFeatureIds',
     version: 'opaque',
     requires: 'bareFeatureIds',
+    splitFrom: 'bareFeatureId',
     failureIsNonFatal: 'opaque',
     upgradable: 'opaque',
     collectDeps: 'opaque',
