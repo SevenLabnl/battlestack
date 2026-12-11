@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { updateLedger } from '@battlestack/core'
 import { ui } from '@battlestack/tui'
 import { gitignoreFeature } from '../src/features/gitignore.js'
 import { mockRunContext } from './test-utils.js'
@@ -130,6 +131,31 @@ describe('gitignoreFeature: fetched AI-agent skill content (.agents/)', () => {
         // would hide why `.agents/` is still being linted.
         expect(await readEslint()).toBe(rewritten)
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('.agents/**'))
+    })
+})
+
+describe('gitignoreFeature: the project\'s own lines', () => {
+    it('keeps lines no feature wrote, with their comments and blank lines, in place', async () => {
+        const own = '# scanners\n.scannerwork\ndependencycheck\n\n# local\nnode_modules\n'
+        await writeFile(path.join(projectDir, '.gitignore'), own, 'utf8')
+        await gitignoreFeature.update!(ctx(), null)
+        expect(await readGitignore()).toMatch(/^# scanners\n\.scannerwork\ndependencycheck\n\n# local\nnode_modules\n\.nuxt\n/)
+    })
+
+    it('keeps a CRLF file on CRLF line endings', async () => {
+        await writeFile(path.join(projectDir, '.gitignore'), 'node_modules\r\n.scannerwork\r\n', 'utf8')
+        await gitignoreFeature.update!(ctx(), null)
+        expect((await readGitignore()).replace(/\r\n/g, '')).not.toContain('\n')
+    })
+
+    it('removes the patterns earlier versions wrote and lists each one for the report', async () => {
+        await writeFile(path.join(projectDir, '.gitignore'), 'node_modules\n*.battlestack\n.scannerwork\n', 'utf8')
+        const c = ctx()
+        await gitignoreFeature.update!(c, null)
+        const lines = (await readGitignore()).split('\n')
+        expect(lines).not.toContain('*.battlestack')
+        expect(lines).toContain('.scannerwork')
+        expect(updateLedger(c).changes).toEqual(['`.gitignore`: removed `*.battlestack`'])
     })
 })
 

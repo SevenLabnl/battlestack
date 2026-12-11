@@ -262,6 +262,8 @@ export interface PullSummary {
     actions: string[]
     /** Shown once and not counted as work left. */
     suggestions?: string[]
+    /** Edits to shared files such as `package.json`, listed for review and not counted as work left. */
+    changes?: string[]
     formatError?: string
     repairs: OverwriteRepair[]
 }
@@ -373,6 +375,11 @@ export function renderReport(s: PullSummary): string {
             'New files',
             'Pull added these. Check `git log --diff-filter=D -- <path>` for each one: if the project deleted it on purpose, remove the feature with `battlestack remove <feature>` instead of deleting the file again.',
             [...new Set([...s.added, ...s.restored])].map((r) => `\`${r}\``),
+        ),
+        ...section(
+            'Other changes to review',
+            'Pull also made these changes to files the project shares with features. Check that each one is what you want, and put back anything the project needs.',
+            s.changes ?? [],
         ),
         ...section(
             'Merged cleanly',
