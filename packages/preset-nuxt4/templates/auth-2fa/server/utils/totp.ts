@@ -30,9 +30,10 @@ export function encryptSecret(plaintext: string): string {
 
 export function decryptSecret(stored: string): string {
     const [ivHex, tagHex, ctHex] = stored.split(':')
-    if (!ivHex || !tagHex || !ctHex) throw new Error('Invalid encrypted TOTP secret format')
-    const decipher = createDecipheriv('aes-256-gcm', getEncryptionKey(), Buffer.from(ivHex, 'hex'))
-    decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
+    const tag = Buffer.from(tagHex ?? '', 'hex')
+    if (!ivHex || tag.length !== 16 || !ctHex) throw new Error('Invalid encrypted TOTP secret format')
+    const decipher = createDecipheriv('aes-256-gcm', getEncryptionKey(), Buffer.from(ivHex, 'hex'), { authTagLength: 16 })
+    decipher.setAuthTag(tag)
     const dec = Buffer.concat([decipher.update(Buffer.from(ctHex, 'hex')), decipher.final()])
     return dec.toString('utf8')
 }

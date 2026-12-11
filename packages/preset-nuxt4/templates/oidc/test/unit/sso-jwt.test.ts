@@ -113,5 +113,9 @@ describe('sealSsoToken', () => {
         expect(openSsoToken(sealed, 'secret-b')).toBeNull()
         expect(openSsoToken(`${sealed.slice(0, -2)}xx`, 'secret-a')).toBeNull()
         expect(openSsoToken('garbage', 'secret-a')).toBeNull()
+        // A truncated GCM tag is refused, never checked on its first bytes only.
+        const [iv, tag, data] = sealed.split('.')
+        const shortTag = Buffer.from(tag!, 'base64url').subarray(0, 4).toString('base64url')
+        expect(openSsoToken([iv, shortTag, data].join('.'), 'secret-a')).toBeNull()
     })
 })
