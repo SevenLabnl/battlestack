@@ -1,33 +1,9 @@
-import { eq } from 'drizzle-orm'
-import { prompts } from '../schema/prompts'
 import { getDefaultPrompts } from '../../utils/prompts/defaults'
+import { syncPromptDefaults } from '../../utils/prompts/sync'
 import type { db as Db } from '../client'
 
-/** Seed `prompts` rows from the registry. Never overwrites admin-edited `content`. */
+/** Seed `prompts` rows from the registry, by the same rules as the boot sync. */
 export default async function seed(db: typeof Db): Promise<void> {
-    const defaults = getDefaultPrompts()
-
-    for (const p of defaults) {
-        const [existing] = await db.select().from(prompts).where(eq(prompts.key, p.key)).limit(1)
-
-        if (!existing) {
-            await db.insert(prompts).values({
-                key: p.key,
-                name: p.name,
-                description: p.description,
-                content: p.defaultContent,
-                defaultContent: p.defaultContent,
-            })
-            console.log(`  prompt seeded: ${p.key}`)
-            continue
-        }
-
-        if (existing.defaultContent !== p.defaultContent) {
-            await db
-                .update(prompts)
-                .set({ defaultContent: p.defaultContent })
-                .where(eq(prompts.key, p.key))
-            console.log(`  prompt defaultContent refreshed: ${p.key}`)
-        }
-    }
+    // Runs outside Nitro, so the prompt cache is not dropped here; its TTL bounds the staleness.
+    await db.transaction((tx) => syncPromptDefaults(tx, getDefaultPrompts(), (msg) => console.log(`  ${msg}`)))
 }

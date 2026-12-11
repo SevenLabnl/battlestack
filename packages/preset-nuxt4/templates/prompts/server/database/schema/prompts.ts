@@ -7,6 +7,7 @@ export const prompts = pgTable('prompts', {
     description: text('description').notNull().default(''),
     content: text('content').notNull(),
     defaultContent: text('default_content').notNull(),
+    defaultReviewed: text('default_reviewed'),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),

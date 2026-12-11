@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm'
 import { db } from '#server/database/client'
-import { prompts } from '#server/database/schema/prompts'
+import { prompts, type Prompt } from '#server/database/schema/prompts'
 import { getDefaultPrompts } from '#server/utils/prompts/defaults'
+import { isDefaultChanged } from '#server/utils/prompts/sync-rules'
 import { createTtlCache, invalidate } from '#server/utils/cache-bus'
 
 const CACHE_NAMESPACE = 'prompts'
@@ -41,4 +42,24 @@ export async function getPromptByKey(key: string): Promise<string> {
  */
 export async function invalidatePromptCache(key?: string): Promise<void> {
     await invalidate(CACHE_NAMESPACE, key)
+}
+
+/** Columns behind `toAdminPrompt`, for `select` and `returning`. */
+export const adminPromptColumns = {
+    id: prompts.id,
+    key: prompts.key,
+    name: prompts.name,
+    description: prompts.description,
+    content: prompts.content,
+    defaultContent: prompts.defaultContent,
+    defaultReviewed: prompts.defaultReviewed,
+    version: prompts.version,
+    updatedAt: prompts.updatedAt,
+}
+
+type AdminPromptRow = Pick<Prompt, keyof typeof adminPromptColumns>
+
+/** A prompt as the admin API returns it. */
+export function toAdminPrompt({ defaultReviewed, ...row }: AdminPromptRow) {
+    return { ...row, defaultChanged: isDefaultChanged({ ...row, defaultReviewed }) }
 }
