@@ -136,11 +136,10 @@ function printSkills(result: LoadResult): void {
 }
 
 async function main(): Promise<void> {
-    installUiPort()
-    setHostServices({ bootstrapProject, gatewayUp, registerProject })
-
     const rawArgv = process.argv.slice(2)
     const args = parseArgs(rawArgv)
+    installUiPort({ debug: args.debug })
+    setHostServices({ bootstrapProject, gatewayUp, registerProject })
 
     if (args.version) {
         console.log(VERSION)

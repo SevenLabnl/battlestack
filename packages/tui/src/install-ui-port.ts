@@ -2,9 +2,9 @@ import { setUiPort } from '@battlestack/core'
 import * as ui from './ui.js'
 
 /** Wires this package's `ui.ts` into core's `UiPort` seam. Hosts call this at startup. */
-export function installUiPort(): void {
+export function installUiPort(opts: { debug?: boolean } = {}): void {
     setUiPort({
-        debug: ui.debug,
+        debug: opts.debug ? ui.debug : () => {},
         warn: ui.warn,
         dim: ui.dim,
         blank: ui.blank,

@@ -11,7 +11,7 @@ import { ui } from '@battlestack/tui'
 /** Aggregates `collectDeps()` into `package.json`, then installs. Runs on `pull` too. */
 export const installFeature: Feature = {
     id: 'shared:install',
-    version: '1.2.4',
+    version: '1.2.5',
     label: 'package.json + install',
     stage: STAGE.FINALIZE,
 
@@ -338,10 +338,17 @@ export async function formatProject(ctx: RunContext): Promise<void> {
     try {
         await run(pm, eslintFixArgs(pm), { cwd: ctx.projectDir, inherit: ctx.debug })
     } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
+        const msg = eslintFailureDetail(err)
         ui.warn(`eslint --fix failed (non-fatal): ${msg}`)
         ctx.state['format:error'] = msg
     }
+}
+
+// Exit 1 means errors remain; eslint's last line is then the fixable count, which reads as success.
+function eslintFailureDetail(err: unknown): string {
+    const msg = err instanceof Error ? err.message : String(err)
+    if (/ exited with code 1(?::|$)/.test(msg)) return 'lint errors remain that it cannot fix automatically'
+    return msg.replace(/\.+$/, '')
 }
 
 function splitSpec(spec: string): [string, string] {
