@@ -35,8 +35,12 @@ export function useAuth() {
     }
 
     async function logout() {
-        await $fetch('/api/auth/logout', { method: 'POST' })
+        const res = await $fetch<{ redirectTo?: string }>('/api/auth/logout', { method: 'POST' })
         await clear()
+        if (res?.redirectTo) {
+            await navigateTo(res.redirectTo, { external: true })
+            return
+        }
         // Auth middleware only runs on route change, so `clear()` alone leaves the user on the current page in an unauthed state.
         // Redirect to /login to match the "sign out" mental model.
         await navigateTo('/login')

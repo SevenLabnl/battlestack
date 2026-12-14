@@ -23,6 +23,7 @@ import { authRecoveryFeature } from './features/auth-recovery.js'
 import { auth2faFeature } from './features/auth-2fa.js'
 import { authPasskeysFeature } from './features/auth-passkeys.js'
 import { oauthFeature } from './features/oauth.js'
+import { oidcFeature } from './features/oidc.js'
 import { userAdminFeature } from './features/user-admin.js'
 import { auditLogFeature } from './features/audit-log.js'
 import { nuxtUiFeature } from './features/nuxt-ui.js'
@@ -46,7 +47,7 @@ import { initCommand } from './commands/init.js'
 
 // Re-exported for `packages/cli`.
 export { applyEnv, collectEnvForFeature } from './features/env.js'
-export { formatProject } from './features/install.js'
+export { dropRetiredDeps, dropRetiredFromProject, formatProject } from './features/install.js'
 export { generatePulledMigration, hashSchemaFiles } from './utils/migrations.js'
 export { checkLockfileAgainstReleaseAge, hasReleaseAgePolicy } from './utils/release-age.js'
 export { patchNuxtConfig, takeSkippedNuxtConfigDefaults } from './utils/nuxt-config.js'
@@ -79,6 +80,7 @@ export default defineBattlestackPlugin({
                 'nuxt4:auth-recovery',
                 'nuxt4:auth-2fa',
                 'nuxt4:oauth',
+                'nuxt4:oidc',
                 'nuxt4:dashboard-shell',
                 'nuxt4:mastra',
                 'nuxt4:chat',
@@ -132,6 +134,7 @@ export default defineBattlestackPlugin({
         battlestack.addFeature(auth2faFeature)
         battlestack.addFeature(authPasskeysFeature)
         battlestack.addFeature(oauthFeature)
+        battlestack.addFeature(oidcFeature)
         battlestack.addFeature(userAdminFeature)
         battlestack.addFeature(auditLogFeature)
         battlestack.addFeature(nuxtUiFeature)

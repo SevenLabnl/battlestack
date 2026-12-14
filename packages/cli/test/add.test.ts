@@ -52,7 +52,7 @@ function feature(id: string, extra: Partial<Feature> = {}): Feature {
  * Ids are authored BARE; `buildRegistries` finalizes them into namespaced fqids. That
  * divergence is what `add` must get right, and what a hand-written fixture cannot fake.
  */
-function fixtures(base: Partial<Feature> = {}, extra: Feature[] = []): { registries: BattlestackRegistries, warnings: string[] } {
+function fixtures(base: Partial<Feature> = {}, extra: Feature[] = [], opt: Partial<Feature> = {}): { registries: BattlestackRegistries, warnings: string[] } {
     return buildRegistries({
         namespace: NS,
         frameworks: [{
@@ -72,7 +72,7 @@ function fixtures(base: Partial<Feature> = {}, extra: Feature[] = []): { registr
         }],
         features: [
             feature('add:base', base),
-            feature('add:opt'),
+            feature('add:opt', opt),
             feature('add:owning', {
                 structuralFiles: () => ['add-owning.txt'],
             }),
@@ -264,6 +264,83 @@ describe('battlestack add: accepts the ids the CLI itself reports', () => {
         )
 
         expect((await p.manifest()).features.map((f) => f.id)).not.toContain(`${NS}:add:opt`)
+    })
+})
+
+describe('battlestack remove: dependencies leave with the feature', () => {
+    it('strips what the feature declares and what it retired, and nothing else', async () => {
+        const p = await project(fixtures({}, [], {
+            collectDeps: () => ({ prod: ['declared-dep@^1'], retired: ['retired-dep@^1'] }),
+        }))
+        const pkgPath = path.join(p.dir, 'package.json')
+        await writeFile(pkgPath, JSON.stringify({ dependencies: {} }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        // A project from before the feature retired the dep still lists it.
+        await writeFile(pkgPath, JSON.stringify({
+            dependencies: { 'declared-dep': '^1', 'retired-dep': '^1', 'unrelated-dep': '^2' },
+        }))
+
+        await withCwd(p.dir, () =>
+            removeCommand(
+                defaultArgs({ projectName: 'add:opt', skipInstall: true }),
+                undefined as never,
+                p.registries,
+            ),
+        )
+
+        const pkg = JSON.parse(await readFile(pkgPath, 'utf8')) as { dependencies: Record<string, string> }
+        expect(pkg.dependencies).toEqual({ 'unrelated-dep': '^2' })
+    })
+
+    it('keeps a retired dep whose spec was edited by hand', async () => {
+        const p = await project(fixtures({}, [], {
+            collectDeps: () => ({ prod: ['declared-dep@^1'], retired: ['retired-dep@^1'] }),
+        }))
+        const pkgPath = path.join(p.dir, 'package.json')
+        await writeFile(pkgPath, JSON.stringify({ dependencies: {} }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        await writeFile(pkgPath, JSON.stringify({
+            dependencies: { 'declared-dep': '^1', 'retired-dep': '1.4.2' },
+        }))
+
+        await withCwd(p.dir, () =>
+            removeCommand(
+                defaultArgs({ projectName: 'add:opt', skipInstall: true }),
+                undefined as never,
+                p.registries,
+            ),
+        )
+
+        const pkg = JSON.parse(await readFile(pkgPath, 'utf8')) as { dependencies: Record<string, string> }
+        expect(pkg.dependencies).toEqual({ 'retired-dep': '1.4.2' })
+    })
+
+    it('reads an npm alias by its alias name, on add and on remove', async () => {
+        const p = await project(fixtures({}, [], {
+            collectDeps: () => ({
+                prod: ['kept-v2@npm:kept@^2'],
+                retired: ['gone-v1@npm:gone@^1'],
+            }),
+        }))
+        const pkgPath = path.join(p.dir, 'package.json')
+        await writeFile(pkgPath, JSON.stringify({ dependencies: {} }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        const added = JSON.parse(await readFile(pkgPath, 'utf8')) as { dependencies: Record<string, string> }
+        expect(added.dependencies).toEqual({ 'kept-v2': 'npm:kept@^2' })
+
+        await writeFile(pkgPath, JSON.stringify({
+            dependencies: { 'kept-v2': 'npm:kept@^2', 'gone-v1': 'npm:gone@^1', 'unrelated-dep': '^2' },
+        }))
+        await withCwd(p.dir, () =>
+            removeCommand(
+                defaultArgs({ projectName: 'add:opt', skipInstall: true }),
+                undefined as never,
+                p.registries,
+            ),
+        )
+
+        const pkg = JSON.parse(await readFile(pkgPath, 'utf8')) as { dependencies: Record<string, string> }
+        expect(pkg.dependencies).toEqual({ 'unrelated-dep': '^2' })
     })
 })
 
@@ -518,6 +595,24 @@ describe('battlestack add into an existing file', () => {
     })
 })
 
+describe('battlestack add over a path another feature owns', () => {
+    it('leaves the owned file alone and stages nothing', async () => {
+        const p = await project()
+        await writeFile(path.join(p.dir, 'add-opt.txt'), 'the project\'s own file\n')
+        const manifest = await p.manifest()
+        manifest.features[0]!.ownedByUser = ['add-opt.txt']
+        await writeFile(path.join(p.dir, MANIFEST_PATH), JSON.stringify(manifest), 'utf8')
+
+        process.exitCode = undefined
+        await withCwd(p.dir, () => add('add:opt')(p))
+
+        expect(await readFile(path.join(p.dir, 'add-opt.txt'), 'utf8')).toBe('the project\'s own file\n')
+        expect(await fileExists(p.dir, '.battlestack/pull/add-opt.txt.new')).toBe(false)
+        expect(process.exitCode).toBeUndefined()
+        process.exitCode = undefined
+    })
+})
+
 describe('battlestack add after a pull that left work', () => {
     it('keeps the pull\'s items in REPORT.md next to its own', async () => {
         const p = await project()
@@ -588,6 +683,33 @@ describe('battlestack remove of a feature whose plugin is not loaded', () => {
 
         await remove(p, true)
         expect((await p.manifest()).features.map((f) => f.id)).not.toContain(GONE)
+    })
+})
+
+describe('battlestack remove keeps ownership the removed feature held for others', () => {
+    it('moves an owned path the feature did not track to the features that do', async () => {
+        const p = await project()
+        await withCwd(p.dir, () => add('add:opt')(p))
+        const m = await p.manifest()
+        m.features.find((f) => f.id === `${NS}:add:opt`)!.ownedByUser = ['add-base.txt']
+        await writeFile(path.join(p.dir, MANIFEST_PATH), JSON.stringify(m))
+
+        await withCwd(p.dir, () => removeCommand(defaultArgs({ projectName: 'add:opt', skipInstall: true }), undefined as never, p.registries))
+
+        const base = (await p.manifest()).features.find((f) => f.id === `${NS}:add:base`)!
+        expect(base.ownedByUser).toEqual(['add-base.txt'])
+    })
+
+    it('does the same for a feature whose plugin is not loaded', async () => {
+        const p = await project()
+        const m = await p.manifest()
+        m.features.push({ id: 'gone:feature', version: '1.0.0', files: {}, ownedByUser: ['add-base.txt'] })
+        await writeFile(path.join(p.dir, MANIFEST_PATH), JSON.stringify(m))
+
+        await withCwd(p.dir, () => removeCommand(defaultArgs({ projectName: 'gone:feature' }), undefined as never, p.registries))
+
+        const base = (await p.manifest()).features.find((f) => f.id === `${NS}:add:base`)!
+        expect(base.ownedByUser).toEqual(['add-base.txt'])
     })
 })
 

@@ -3,10 +3,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { hashFile, type InstalledFeatureRecord, type RunContext } from '@battlestack/core'
+import { hashFile, updateLedger, type InstalledFeatureRecord, type RunContext } from '@battlestack/core'
 
 import { nuxtUiFeature } from '../src/features/nuxt-ui.js'
 import { landingShellFeature } from '../src/features/landing-shell.js'
+import { applyAppLogoVariant } from '../src/utils/app-logo.js'
 import { mockRunContext } from './test-utils.js'
 
 const FEATURE_ID = 'nuxt4:landing-shell'
@@ -82,5 +83,106 @@ describe('landingShellFeature: overwritten files stay in baseline', () => {
         }
         const report = await nuxtUiFeature.update!(ctx(), prev)
         expect(report.skipped).toEqual([])
+    })
+})
+
+describe('landingShellFeature: the header actions slot on an existing project', () => {
+    const LAYOUT = 'app/layouts/default.vue'
+    const OLD_LAYOUT = '<template>\n    <UHeader>\n        <UNavigationMenu :items="nav" />\n    </UHeader>\n</template>\n'
+
+    async function pullFrom(version: string, layout: string): Promise<string[]> {
+        await writeFile(path.join(projectDir, LAYOUT), layout, 'utf8')
+        // Structural, so the project owns the layout and pull leaves it alone.
+        const prev: InstalledFeatureRecord = { id: FEATURE_ID, version, files: {}, ownedByUser: [LAYOUT] }
+        const c = ctx()
+        await landingShellFeature.update!(c, prev)
+        expect(await readFile(path.join(projectDir, LAYOUT), 'utf8')).toBe(layout)
+        return updateLedger(c).suggestions
+    }
+
+    it('lists the step to add it, once, on the pull that brings it in', async () => {
+        const actions = await pullFrom('1.4.2', OLD_LAYOUT)
+        expect(actions).toHaveLength(1)
+        expect(actions[0]).toContain('<div id="header-actions" class="contents" />')
+    })
+
+    it.each([
+        ['the layout already has it', '1.4.2', OLD_LAYOUT.replace('</UHeader>', '<div id="header-actions" class="contents" />\n    </UHeader>')],
+        ['the project is past that version', '1.4.3', OLD_LAYOUT],
+    ])('lists nothing when %s', async (_, version, layout) => {
+        expect(await pullFrom(version, layout)).toHaveLength(0)
+    })
+})
+
+describe('landingShellFeature: AppLogo', () => {
+    const APP_LOGO = 'app/components/AppLogo.vue'
+    const THEME_ID = 'nuxt4:battlestack-theme'
+    const read = (rel: string): Promise<string> => readFile(path.join(projectDir, rel), 'utf8')
+
+    function themedCtx(): RunContext {
+        const c = ctx()
+        c.enabledFeatures.add(THEME_ID)
+        return c
+    }
+
+    it('renders the app name without the theme', async () => {
+        await landingShellFeature.execute(ctx())
+        const logo = await read(APP_LOGO)
+        expect(logo).toContain('$config.public.appName')
+        expect(logo).not.toContain('BsLogo')
+        expect(logo).not.toContain('battlestack:')
+    })
+
+    it('renders <BsLogo> with the theme', async () => {
+        await landingShellFeature.execute(themedCtx())
+        const logo = await read(APP_LOGO)
+        expect(logo).toContain('<BsLogo ')
+        expect(logo).not.toContain('$config')
+        expect(logo).not.toContain('battlestack:')
+    })
+
+    it('records the written bytes, so the next update sees no drift', async () => {
+        const runCtx = themedCtx()
+        await landingShellFeature.execute(runCtx)
+        const prev: InstalledFeatureRecord = {
+            id: FEATURE_ID,
+            version: landingShellFeature.version,
+            files: { ...(runCtx.state[`files:${FEATURE_ID}`] as Record<string, string>) },
+        }
+        const report = await landingShellFeature.update!(themedCtx(), prev)
+        expect(report.skipped).toEqual([])
+        await expect(read(APP_LOGO)).resolves.toContain('<BsLogo ')
+    })
+
+    // `battlestack add` runs only the added feature, so the theme has to switch the logo itself.
+    it('switches to <BsLogo> when the theme is added later', async () => {
+        const runCtx = ctx()
+        await landingShellFeature.execute(runCtx)
+        runCtx.enabledFeatures.add(THEME_ID)
+        await applyAppLogoVariant(runCtx)
+        await expect(read(APP_LOGO)).resolves.toContain('<BsLogo ')
+        const recorded = runCtx.state[`files:${FEATURE_ID}`] as Record<string, string>
+        expect(recorded[path.join(APP_LOGO)]).toBe(await hashFile(path.join(projectDir, APP_LOGO)))
+    })
+
+    it('leaves a project-edited AppLogo alone', async () => {
+        const runCtx = ctx()
+        await landingShellFeature.execute(runCtx)
+        await writeFile(path.join(projectDir, APP_LOGO), '<template><img src="/client.svg" alt="Client" /></template>\n', 'utf8')
+        runCtx.enabledFeatures.add(THEME_ID)
+        await applyAppLogoVariant(runCtx)
+        await expect(read(APP_LOGO)).resolves.toContain('client.svg')
+    })
+
+    it('leaves the project\'s own AppLogo alone on the pull that first ships one', async () => {
+        const own = '<template><span>Own logo</span></template>\n'
+        await mkdir(path.join(projectDir, 'app/components'), { recursive: true })
+        await writeFile(path.join(projectDir, APP_LOGO), own, 'utf8')
+        const prev: InstalledFeatureRecord = { id: FEATURE_ID, version: '1.4.3', files: {} }
+        const runCtx = themedCtx()
+        await landingShellFeature.update!(runCtx, prev)
+        await expect(read(APP_LOGO)).resolves.toBe(own)
+        const recorded = (runCtx.state[`files:${FEATURE_ID}`] ?? {}) as Record<string, string>
+        expect(recorded[path.join(APP_LOGO)]).toBeUndefined()
     })
 })

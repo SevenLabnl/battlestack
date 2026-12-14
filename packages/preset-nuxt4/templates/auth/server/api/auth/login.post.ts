@@ -28,6 +28,9 @@ export default defineEventHandler(async (event) => {
         throw createError({ statusCode: 401, statusMessage: 'Invalid credentials' })
     }
 
+    // After the password check, so a listener's refusal does not reveal which accounts exist.
+    await useNitroApp().hooks.callHook('auth:password-login', { event, user: { id: user.id, email: user.email } })
+
     // Optional gate from `nuxt:auth-verification`. The table read is guarded so login still works when that feature is absent.
     if (useRuntimeConfig().public.requireEmailVerification === true && !(await isEmailVerified(user.id))) {
         await tryLogAudit(event, 'user.login.unverified', user.id)

@@ -40,7 +40,11 @@ async function isSessionLive(sessionId: string, userId: string): Promise<boolean
         .from(sessions)
         .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId), gt(sessions.expiresAt, new Date())))
         .limit(1)
-    return row !== undefined
+    if (!row) return false
+    // Server middleware never runs for a WebSocket, so checks a feature adds there are asked here.
+    const ctx = { userId, sessionId, live: true }
+    await useNitroApp().hooks.callHook('auth:session-live', ctx)
+    return ctx.live
 }
 
 export default defineWebSocketHandler({

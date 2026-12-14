@@ -13,6 +13,8 @@ import {
     readManifest,
     recordOwned,
     run,
+    ownedPaths,
+    toPosixRel,
     MANIFEST_PATH,
     writeJson,
     writeManifest,
@@ -26,9 +28,10 @@ import {
     resolveProjectName,
     UPDATING_STATE_KEY,
     updateLedger,
+    type InstalledFeatureRecord,
     type ProjectManifest,
 } from '@battlestack/core'
-import { applyEnv, collectEnvForFeature } from '@battlestack/preset-nuxt4'
+import { applyEnv, collectEnvForFeature, dropRetiredDeps } from '@battlestack/preset-nuxt4'
 import { ui } from '@battlestack/tui'
 import { formatAndReconcile } from './format-project.js'
 import { needsAttention, NEEDS_ATTENTION_EXIT_CODE, renderReport, REPORT_PATH, writeReport, type PullSummary } from './pull-safety.js'
@@ -105,10 +108,12 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
     const pm = manifest.packageManager as PackageManager
     const fullEnabled = [...manifest.features.map((f) => f.id), fqid]
     const ctx = buildCtx(projectRoot, manifest, fullEnabled, pm, args, registries)
-    // Pre-primed so writeManifest preserves existing entries. Keyed bare.
+    // Pre-primed so writeManifest preserves existing entries, and the writers skip owned paths. Keyed bare.
     for (const f of manifest.features) {
         if (!registries.features.has(f.id)) continue
-        ctx.state[`files:${registries.features.get(f.id).id}`] = { ...f.files }
+        const bare = registries.features.get(f.id).id
+        ctx.state[`files:${bare}`] = { ...f.files }
+        if (f.ownedByUser) ctx.state[`owned:${bare}`] = [...f.ownedByUser]
     }
 
     ui.section(`Add ${fqid}`)
@@ -225,6 +230,24 @@ function dependentsOf(manifest: ProjectManifest, featureId: string, registries: 
         .map((f) => f.id)
 }
 
+/** Gives the paths `record` owns but does not track to the features that track them, so the ownership outlives it. */
+function handOverOwnership(manifest: ProjectManifest, record: InstalledFeatureRecord): InstalledFeatureRecord[] {
+    const tracked = new Set(Object.keys(record.files).map(toPosixRel))
+    const receivers = new Set<InstalledFeatureRecord>()
+    for (const rel of record.ownedByUser ?? []) {
+        const posix = toPosixRel(rel)
+        if (tracked.has(posix)) continue
+        for (const other of manifest.features) {
+            if (other === record || !Object.keys(other.files).some((k) => toPosixRel(k) === posix)) continue
+            const owned = other.ownedByUser ?? []
+            if (owned.some((o) => toPosixRel(o) === posix)) continue
+            other.ownedByUser = [...owned, rel]
+            receivers.add(other)
+        }
+    }
+    return [...receivers]
+}
+
 async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries, requested: string, projectRoot: string): Promise<void> {
     const manifest = await readManifest(projectRoot, registries)
     if (!manifest) {
@@ -265,6 +288,7 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
             ui.info(`dry-run: would drop the record of ${featureId} and leave its files on disk`)
             return
         }
+        handOverOwnership(manifest, record)
         manifest.features = manifest.features.filter((f) => f.id !== featureId)
         manifest.optedOut = [...new Set([...(manifest.optedOut ?? []), featureId])]
         manifest.updatedAt = new Date().toISOString()
@@ -294,10 +318,10 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
     // pristine → delete, drifted → leave. Owned files are skipped.
     const pristine: string[] = []
     const drifted: string[] = []
-    const ownedSet = new Set(record.ownedByUser ?? [])
+    const ownedSet = ownedPaths(manifest)
     for (const [rel, recordedHash] of Object.entries(record.files)) {
         const abs = path.join(projectRoot, rel)
-        const state = await classifyFileState(abs, recordedHash, ownedSet.has(rel))
+        const state = await classifyFileState(abs, recordedHash, ownedSet.has(toPosixRel(rel)))
         if (state === 'pristine' || state === 'missing') pristine.push(rel)
         else if (state === 'drifted') drifted.push(rel)
     }
@@ -346,6 +370,7 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
     const removedOnly = computeRemovedOnlyDeps(ctxForDeps, featureId, registries)
     await stripDepsAndInstall(ctxForDeps, removedOnly, pm)
 
+    const receivers = handOverOwnership(manifest, record)
     manifest.features = manifest.features.filter((f) => f.id !== featureId)
     manifest.updatedAt = new Date().toISOString()
     const ctx = buildCtx(
@@ -360,6 +385,9 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
     for (const f of manifest.features) {
         if (!registries.features.has(f.id)) continue
         ctx.state[`files:${registries.features.get(f.id).id}`] = { ...f.files }
+    }
+    for (const f of receivers) {
+        if (registries.features.has(f.id)) ctx.state[`owned:${registries.features.get(f.id).id}`] = [...f.ownedByUser!]
     }
     ctx.state.optedOut = [...new Set([...(manifest.optedOut ?? []), featureId])]
     await writeManifest(ctx)
@@ -501,18 +529,31 @@ async function mergeAndInstallDeps(
     await run(pm, installArgs(pm), { cwd: ctx.projectDir, inherit: ctx.debug })
 }
 
+interface RemovedDeps {
+    prod: string[]
+    dev: string[]
+    /** Leave only while they still match a retired spec, like on `pull`. */
+    retired: Map<string, Set<string>>
+    kept: Set<string>
+}
+
 function computeRemovedOnlyDeps(
     ctx: RunContext,
     removedId: string,
     registries: BattlestackRegistries,
-): { prod: string[], dev: string[] } {
-    if (!registries.features.has(removedId)) return { prod: [], dev: [] }
+): RemovedDeps {
+    const retired = new Map<string, Set<string>>()
+    if (!registries.features.has(removedId)) return { prod: [], dev: [], retired, kept: new Set() }
     const removed = registries.features.get(removedId)
     const removedDeps = removed.collectDeps?.(ctx) ?? {}
     const removedProd = new Set<string>()
     const removedDev = new Set<string>()
     for (const d of removedDeps.prod ?? []) removedProd.add(splitSpec(d)[0])
     for (const d of removedDeps.dev ?? []) removedDev.add(splitSpec(d)[0])
+    for (const d of removedDeps.retired ?? []) {
+        const [name, version] = splitSpec(d)
+        retired.set(name, (retired.get(name) ?? new Set<string>()).add(version))
+    }
 
     const keptProd = new Set<string>()
     const keptDev = new Set<string>()
@@ -527,15 +568,17 @@ function computeRemovedOnlyDeps(
     return {
         prod: [...removedProd].filter((p) => !keptProd.has(p)),
         dev: [...removedDev].filter((p) => !keptDev.has(p)),
+        retired,
+        kept: new Set([...keptProd, ...keptDev]),
     }
 }
 
 async function stripDepsAndInstall(
     ctx: RunContext,
-    deps: { prod: string[], dev: string[] },
+    deps: RemovedDeps,
     pm: PackageManager,
 ): Promise<void> {
-    if (deps.prod.length === 0 && deps.dev.length === 0) return
+    if (deps.prod.length === 0 && deps.dev.length === 0 && deps.retired.size === 0) return
 
     const pkgPath = path.join(ctx.projectDir, 'package.json')
     if (!(await exists(pkgPath))) return
@@ -548,6 +591,8 @@ async function stripDepsAndInstall(
     pkg.devDependencies = Object.fromEntries(
         Object.entries(dev).filter(([name]) => !deps.dev.includes(name)),
     )
+    const dropped = dropRetiredDeps(pkg, deps.retired, deps.kept)
+    if (deps.prod.length === 0 && deps.dev.length === 0 && dropped.length === 0) return
     await writeJson(pkgPath, pkg)
 
     if (ctx.state.skipInstall) return
@@ -568,6 +613,9 @@ function computeStaleEnvKeys(ctx: RunContext, removedId: string): string[] {
 }
 
 function splitSpec(spec: string): [string, string] {
+    // An npm alias (`name@npm:pkg@range`) has more than one `@` after the name.
+    const aliasAt = spec.indexOf('@npm:')
+    if (aliasAt > 0) return [spec.slice(0, aliasAt), spec.slice(aliasAt + 1)]
     const lastAt = spec.lastIndexOf('@')
     if (lastAt > 0) return [spec.slice(0, lastAt), spec.slice(lastAt + 1)]
     return [spec, 'latest']

@@ -1,6 +1,6 @@
 {
     "name": "@battlestack/theme",
-    "version": "1.4.0",
+    "version": "1.6.0",
     "description": "Battlestack Design System Nuxt — the Nuxt UI theme: token values for light and dark, brand assets, and the Logo lockup. No components; Nuxt UI is the component library.",
     "license": "MIT",
     "author": "SevenLab",
@@ -45,7 +45,7 @@
         "access": "public"
     },
     "dependencies": {
-        "@nuxt/kit": "^4.7.0"
+        "@nuxt/kit": "^4.7.1"
     },
     "scripts": {
         "check:contrast": "node scripts/check-contrast.mjs",

@@ -90,7 +90,7 @@ describe('battlestackThemeFeature: registration', () => {
             .toContain(registries.features.get(FEATURE_ID).fqid)
     })
 
-    it('is offered but default-OFF in all three templates', () => {
+    it('is default-on in the app templates and off in nuxt4-minimal', () => {
         const registries = realRegistries()
         // Off the finalized registry, never hand-spelled: these lists are canonicalized
         // to fqids, and a literal would pass with and without that pass.
@@ -98,12 +98,9 @@ describe('battlestackThemeFeature: registration', () => {
         for (const id of ['nuxt4-minimal', 'nuxt4-fullstack', 'nuxt4-ai']) {
             const tpl = registries.templates.get(id)
             expect(tpl.optionalFeatures, id).toContain(fqid)
-            // Default-OFF, deliberately: `@battlestack/theme` is not on a registry yet
-            // and this preset is published, so any default that pulls the dependency in
-            // (required OR default-on) breaks `battlestack create` at install time for
-            // everyone accepting the defaults. Flip once the package is published.
-            expect(tpl.defaultEnabledOptional, id).not.toContain(fqid)
             expect(tpl.requiredFeatures, id).not.toContain(fqid)
+            if (id === 'nuxt4-minimal') expect(tpl.defaultEnabledOptional, id).not.toContain(fqid)
+            else expect(tpl.defaultEnabledOptional, id).toContain(fqid)
         }
     })
 
@@ -409,6 +406,23 @@ describe('battlestackThemeFeature: sibling features', () => {
         // And the re-splice moved the baseline with it: no phantom drift next pull.
         const recorded = pullCtx.state['files:nuxt4:nuxt-ui'] as Record<string, string>
         expect(recorded[path.join(MAIN_CSS)]).toBe(await hashFile(path.join(projectDir, MAIN_CSS)))
+    })
+
+    it('leaves an owned main.css alone on the theme\'s update and on nuxt-ui\'s', async () => {
+        const mine = '@import "tailwindcss";\n.mine { color: red; }\n'
+        await writeFile(path.join(projectDir, MAIN_CSS), mine, 'utf8')
+        const owned = { 'owned:nuxt4:nuxt-ui': [MAIN_CSS] }
+        const pullCtx = (): RunContext => mockRunContext({
+            projectDir,
+            enabledFeatures: new Set([FEATURE_ID, 'nuxt4:nuxt-ui']),
+            state: { packageManager: 'pnpm', ...owned },
+        })
+
+        await battlestackThemeFeature.update!(pullCtx(), { id: FEATURE_ID, version: '0.0.1', files: {} })
+        expect(await read(MAIN_CSS)).toBe(mine)
+
+        await nuxtUiFeature.update!(pullCtx(), { id: 'nuxt4:nuxt-ui', version: '0.0.1', files: {}, ownedByUser: [MAIN_CSS] })
+        expect(await read(MAIN_CSS)).toBe(mine)
     })
 
     it('landing-shell keeps the scaffold defaults when the theme is off', async () => {

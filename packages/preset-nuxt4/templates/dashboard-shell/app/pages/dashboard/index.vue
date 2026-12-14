@@ -1,10 +1,10 @@
 <template>
     <div class="space-y-6">
         <div>
-            <h1 class="text-2xl font-bold tracking-tight">
+            <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
                 {{ t('dashboard.home.title') }}
             </h1>
-            <p class="mt-1 text-muted">
+            <p class="mt-1 text-sm text-muted">
                 {{ t('dashboard.home.welcome', { name: user?.name || user?.email || '' }) }}
             </p>
             <p class="mt-1 text-sm text-muted">

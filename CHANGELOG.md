@@ -8,6 +8,154 @@
   variables Nuxt silently ignores, destructive migrations, state that breaks
   with several replicas and leftovers from `battlestack pull`. Edit it for your
   project; `battlestack pull` merges later changes into your version.
+- `nuxt4:auth-2fa` and `nuxt4:oidc` decrypt AES-256-GCM values only with a
+  full 16-byte authentication tag. Before, Node also accepted a tag cut down to
+  4 bytes, and Semgrep's `gcm-no-tag-length` rule failed CI in generated
+  projects. Run `battlestack pull`. Existing TOTP secrets and SSO tokens keep
+  working, because they were written with a 16-byte tag.
+
+## v1.6.0 (2026-12-08)
+
+### Breaking changes: read before upgrading
+
+- `nuxt4:oauth` no longer links a first GitHub or Google sign-in to an
+  existing local account with the same email: it shows `email_in_use`. Set
+  `NUXT_OAUTH_LINK_BY_EMAIL=true` to keep linking, which then only happens for
+  a verified email. A first sign-in with an unverified email no longer creates
+  an account (`email_unverified`).
+- If you changed `login.vue`, `useAuth.ts`, `login.post.ts`, `logout.post.ts`,
+  `server/utils/auth.ts`, `01.origin-check.ts` or `server/routes/_ws.ts`,
+  merge the versions `battlestack pull` stages for the new login hooks.
+- With `nuxt4:oidc`, an SSO-linked account signs in through SSO only, also
+  while the SSO settings are missing or invalid. Keep one local admin that is
+  not linked to SSO.
+
+### All changes
+
+- `@battlestack/theme` requires `@nuxt/kit` `^4.7.1`.
+- New opt-in feature `nuxt4:oidc`: single sign-on through an OpenID Connect
+  provider such as Authentik, next to password login. It uses the
+  authorization code flow with PKCE and nonce, takes the user's role from
+  provider groups (`NUXT_SSO_ROLE_MAP`), re-checks access every 15 minutes,
+  and logs out in both directions. An account with an SSO identity signs in
+  through SSO only. A first sign-in whose email matches a local account is
+  refused unless `NUXT_SSO_LINK_BY_EMAIL=true`. The provider must send
+  `email_verified: true` (Authentik's default email mapping sends `false`).
+  Add it with `battlestack add nuxt4:oidc`, run `battlestack db:generate`,
+  fill in the `NUXT_SSO_*` variables and set `NUXT_PUBLIC_SSO_ENABLED=true`.
+  A project has to `battlestack pull` first, because the feature needs the
+  new login hooks. The SSO-only rule also holds when the SSO settings are
+  missing or invalid: SSO-linked accounts are then signed out until the
+  settings are fixed, so keep one local admin that is not linked to SSO.
+  `battlestack login <email>` works for an SSO-linked account in `nuxt dev`.
+- **Breaking:** `nuxt4:oauth` no longer links a first GitHub or Google sign-in
+  to an existing local account with the same email; it shows
+  `email_in_use` instead. Set `NUXT_OAUTH_LINK_BY_EMAIL=true` to link, which
+  then only happens for an email the provider confirms (Google
+  `email_verified`, GitHub's verified public email). A first sign-in with an
+  email the provider has not verified no longer creates an account; it shows
+  `email_unverified` (GitHub's noreply address for an account without a
+  public email still works). Emails are stored lowercased and match
+  case-insensitively, provider links are looked up per provider, and the link
+  is stored only after the session was allowed. `battlestack pull` lists this
+  change as a step.
+- `nuxt4:auth` gains server hooks that other features can use:
+  `auth:password-login` can refuse a password login after the password check, `auth:session-create`
+  can refuse any new session (password, passkey, magic link, OAuth),
+  `auth:logout` can send the browser elsewhere after logout, and
+  `auth:session-live` lets the chat WebSocket apply the same session checks
+  as the server middleware, which never runs for a WebSocket. The login page
+  shows a single sign-on button when `runtimeConfig.public.sso.enabled` is on.
+  Without a feature using them, login, logout and chat behave as before.
+  Existing projects get these files via `battlestack pull`; if you changed
+  `login.vue`, `useAuth.ts`, `login.post.ts`, `logout.post.ts`,
+  `server/utils/auth.ts`, `01.origin-check.ts` or `server/routes/_ws.ts`, you
+  merge them.
+- New projects from `nuxt4-ai` and `nuxt4-fullstack` get the Battlestack theme
+  by default (`nuxt4:battlestack-theme`, opt out at scaffold time with
+  `--disable`). `nuxt4-minimal` keeps it off.
+- The app shell follows the Battlestack design: a white top bar on a stone
+  page, the logo at the left with the menu next to it, the Admin menu as a
+  plain list, and a smaller avatar with two initials. A search field in the
+  top bar (and `⌘K` / `Ctrl+K`) opens a command palette over every page in the
+  menu plus profile and security.
+- `app/components/AppLogo.vue` renders the logo in the header and on the
+  sign-in screen: `<BsLogo>` with the theme, the app name without it. A
+  project that edits or owns the file keeps its own logo.
+- The sign-in screen is a split card: an image on the left
+  (`public/img/auth-cover.svg`, the Battlestack mark, replaceable by a photo)
+  and the form on the right, with the logo, a short description, "Forgot
+  password?" under the password field, the single sign-on, passkey and OAuth
+  buttons below an "or" separator, and an invite note when sign-up is off.
+- Chat uses Nuxt UI's `UChatMessages` and `UChatPrompt`: your messages on the
+  right, answers on the left with a copy action, a typing indicator until the
+  first token, and suggestions while the chat is empty.
+- The users page puts its title, search and filter chips (role, created)
+  above the table, sorts on every column and adds a row menu (edit, copy
+  email, change role, delete). `GET /api/users` takes `role`, `created`,
+  `sort` and `order`. The users and prompts pages keep their titles outside
+  the card, like the other pages.
+- On Windows, `battlestack pull` no longer deletes `app/layouts/default.vue`
+  when `nuxt4:landing-shell` updates. The layout patch recorded the file under
+  a `/` path next to the `\` one the template writes, and the update then took
+  the `/` entry for a file that is no longer shipped.
+- Existing projects get the new templates via `battlestack pull`, which
+  stages the new version under `.battlestack/pull/` for any file you have
+  changed instead of overwriting it.
+
+### Commits
+
+- fix(nuxt4): leave a project's own AppLogo.vue alone on the first pull (3d9b432)
+- fix(nuxt4): fit the single sign-on button into the new sign-in screen (290b5d8)
+- fix: address review on the default styling PR (66090b5)
+- feat(nuxt4): Battlestack design as the default styling (49bb5f0)
+- chore(deps): bump vite to 8.4.1 and the theme's @nuxt/kit to 4.7.1 (7e7b8e4)
+- fix(oidc): drop the SsoConfig re-export that Nitro auto-imports twice (1223a35)
+- fix(nuxt4): address the review of nuxt4:oidc and the nuxt4:oauth linking change (a7d1a86)
+- refactor(nuxt4): move OpenID Connect SSO into its own nuxt4:oidc feature (2f384fd)
+- docs(changelog): mark the OAuth email-linking change as breaking (4d0b4a2)
+- refactor(nuxt4): fold OpenID Connect SSO into nuxt4:oauth (61b8606)
+- fix(nuxt4): no account linking by email unless enabled, password-login hook after the password check (4220194)
+- feat(nuxt4): opt-in nuxt4:authentik feature for OpenID Connect sign-in (f34ea4b)
+
+[Full changelog](https://github.com/SevenLabnl/battlestack/compare/v1.5.0...v1.6.0)
+
+## v1.5.0 (2026-12-02)
+
+### Breaking changes: read before upgrading
+
+- Auth moves to nuxt-auth-utils 0.6 and Nuxt 4.6. `NUXT_APP_SECRET` replaces
+  `NUXT_SESSION_PASSWORD`: **set `NUXT_APP_SECRET` in every deployed
+  environment before you deploy**, because a production build without it
+  refuses to boot. The old value works. `battlestack pull` renames the key in
+  `.env` and `.env.example`, but cannot reach deployed secrets.
+- The session cookie is now `nuxt-auth-session`, so every user is logged out
+  once after the deploy.
+- A session is no longer read from an `x-<name>-session` request header.
+- Every generated project requires Nuxt 4.6 and `@nuxt/cli` 4.0.3.
+- Delete an edited or owned copy of `server/plugins/00-session-password-guard.ts`:
+  it stops every production boot.
+- After `battlestack pull`, run `battlestack db:generate` and commit the
+  migration for `ai_model_configs.reasoning_effort`. Until it is applied the
+  AI settings page errors.
+
+### All changes
+
+- A generated project no longer depends on `@ai-sdk/provider-utils-v5` and
+  `zod-from-json-schema-v3`. `@mastra/core` stopped importing the first in
+  1.64.0 and `@mastra/schema-compat` the second in 1.3.6, and all they still
+  did was pull in `undici` 5, `@fastify/busboy` 2 and `zod` 3, which carry
+  seven high-severity advisories between them and have no fixed release on
+  those majors. Existing projects lose both via `battlestack pull`, as long as
+  the Mastra they have installed no longer depends on them. A project on an
+  older Mastra keeps them until `battlestack bump` moves it forward, which
+  then removes them. A range `pnpm update` raised, such as `^3.0.44`, still
+  counts as the original; an exact pin you set by hand is left alone.
+- Plugin authors: `collectDeps()` may return `retired`, a list of specs the
+  feature used to declare. `battlestack pull` removes such a dependency from
+  `package.json` while it carries that spec, or a `^` or `~` range inside it,
+  and no enabled feature declares the name. `battlestack bump` applies the same rule after
+  upgrading, and `battlestack remove` applies it to the feature it removes.
 - Generated projects ignore `.claude/worktrees/`, where Claude Code agents
   create their git worktrees. Each is a full checkout, so git, editors and file
   search treated it as part of the project, and `nuxt dev` and `vitest --watch`
@@ -170,6 +318,39 @@
   in the manifest, so the next pull tries it again. `REPORT.md` lists the
   failure and pull exits with code 2. Before, it was recorded at the new
   version and never retried.
+- The landing layout has a `#header-actions` target in its header, shown at
+  every width, so a page can add an action such as "New chat" with
+  `<Teleport to="#header-actions" defer>` instead of editing the layout. The
+  layout belongs to your project, so `pull` does not change it: the pull that
+  brings this in lists the edits to make under Optional in `REPORT.md`,
+  without counting them as work left. The `battlestack-ui` skill tells AI
+  agents to check that the page's layout has the target and to add it if not.
+- A prompt can be up to 100,000 characters instead of 10,000, and a prompt that
+  cannot be saved shows the reason in the toast instead of a bare 400. The e2e
+  test for it puts the prompt's own content back afterwards instead of
+  resetting it to the seed, so an admin's edit on a dev server survives a run.
+- The AI settings e2e test sets the model from `NUXT_AI_GATEWAY_CHAT_MODEL`
+  instead of a hard-coded one, and puts the chat model an admin chose back
+  afterwards, so a run against a dev server leaves its settings as they were.
+- The project's own Mastra agents are registered on boot again: Mastra 1.x
+  renamed `getAgents()` to `listAgents()`, so only `default` showed up in the AI
+  settings. Boot now warns when it finds no agents.
+- `battlestack own` and `disown` apply to every feature that tracks a path, so
+  a file tracked by two features, such as `app/app.config.ts`, is really yours.
+  `pull`, `add`, `doctor` and `remove` treat a path owned under any feature as
+  owned, and `pull` never changes an owned file. Paths owned with an earlier
+  version need no migration.
+- `battlestack disown` refuses a file of the project shell, such as
+  `app/layouts/default.vue`: `pull` hands those back to you on every run, so
+  disowning one changed nothing. The message points at
+  `battlestack pull --overwrite` to get the shipped version back.
+- `pull` no longer adds the theme imports to an owned
+  `app/assets/css/main.css`, and the `eslint --fix` pass of `pull` and `add`
+  gives every owned file its own bytes back.
+- A path owned only under a feature whose plugin did not load stays owned
+  during `pull`, as `doctor` already reports it. `battlestack remove` hands a
+  path the removed feature owned but did not ship to the features that do
+  track it, so the next pull of one of them leaves it alone.
 - A feature whose plugin did not load keeps its manifest record on `pull`
   instead of being dropped, so its files stay managed.
 - `battlestack remove` of a feature whose plugin did not load refuses when
@@ -243,6 +424,190 @@
   nuxt-security limiter off for e2e runs. An inline object behind `as` or
   `satisfies` is gated too. A limiter that is `false`, already gated (casts
   included) or set from a variable is left alone.
+
+### Commits
+
+- fix(install): retire a dep whose range `pnpm update` raised (0882442)
+- fix(install): retire deps on bump, match the spec on remove, keep the Mastra lookup in the project (c74e78c)
+- chore(preset-nuxt4): bump shared:install to 1.2.3 and nuxt4:mastra to 2.2.3 (af04670)
+- fix(mastra): retire the zod alias when no schema-compat sits beside the installed core (749ebdc)
+- fix(cli): read an npm alias by its alias name on add and remove (e96a357)
+- fix(mastra): stop shipping two aliases Mastra no longer imports (30b1a3c)
+- feat(install): let a feature retire a dependency it once declared (1ff595a)
+- docs: add REVIEW.md for /code-review (1625b4b)
+- chore(deps): bump vite to 8.4.0, vitest to 5.1.2, @types/node to 26.6.11 and the theme's @nuxt/kit to 4.7.0 (2879cd9)
+- fix(pull): reconcile #107's start-of-pull ownership with #101's --overwrite early return (2acd12b)
+- fix(cli): say no feature manages a disowned path that none tracks (6233032)
+- test(prompts): put the edited prompt's content back instead of resetting it (a4d6254)
+- test(mastra): restore the chat config after the model update e2e case (b8e2134)
+- docs(nuxt4): have the battlestack-ui skill check for the #header-actions target (bd07f7d)
+- fix(cli): judge overwrite repairs by ownership at the start of the pull (9c47089)
+- fix(cli): keep ownership held by an orphan record or a removed feature (40974b5)
+- fix(nuxt4): leave owned main.css and owned files alone on theme splice and eslint pass (d652b08)
+- fix(cli): refuse to disown a structural file and point at pull --overwrite (b11e9fb)
+- docs(upgrade-skill): pass on Optional report items instead of applying them (05d1e73)
+- fix(landing-shell): list the header actions slot as optional, not as work left (eb95d9e)
+- fix(own): honor ownership in the direct patches and the overwrite repair (1edf8b9)
+- feat(landing-shell): list the header actions slot as a step for existing projects (775152c)
+- fix(pull): never change a file the project owns, edited or not; changelog for own (16992d5)
+- fix(own): honor ownership during add, and keep --overwrite over owned files (d61e777)
+- fix(own): own and disown a path for every feature that tracks it (133512b)
+- chore(preset-nuxt4): bump nuxt4:landing-shell for the header actions slot (33e633d)
+- fix(preset-nuxt4): header actions slot, longer prompts, e2e chat model, Mastra listAgents (4eb87b7)
+- chore(vitest): bump nuxt4:vitest to 1.0.13 above main's 1.0.12 (e421e68)
+- fix(pull): keep a moved file tracked when its new owner can only stage it (95da5a8)
+- fix(pull): keep the record at the original hash and remember the staged one separately (2fa2f56)
+- fix(pull): run the touched-files lint through the shared runner, and keep bump:check's entrypoint unconditional (6f6e286)
+- test(pull): give the git-backed pull tests room on a loaded machine (f2481c1)
+- fix(pull): count lint errors only in files the pull changed or added (b12dac2)
+- chore(health): bump nuxt4:health and nuxt4:docs for the NUXT_APP_SECRET docs wording (f93f93e)
+- fix(auth): match the old guard's manifest key with backslashes on Windows (a3ff9a6)
+- fix(pull): list runtimeConfig defaults it could not add in REPORT.md (8231c13)
+- fix(pull): keep the old version of a feature whose update failed (d36557d)
+- fix(pull): record the staged version so a taken .new is not staged again (99b65d9)
+- fix(pull): keep an edited file tracked when it moves to a feature that updates later (4c18dbc)
+- fix(pull): write a deferred file when the later owner drops it, whatever the order (e15c48c)
+- fix(scripts): fail bump:check when a feature version goes below the base (b76777f)
+- chore(tooling): keep tsc, vitest, Nuxt and Nitro out of .claude/worktrees (af17c9f)
+- docs(health): name NUXT_APP_SECRET as the secret the readiness probe checks (86440cf)
+- chore(gitignore): ignore .claude/worktrees in this repo and in generated projects (27965a4)
+- fix(pull): let --overwrite replace local edits without a .bak (c6b7472)
+- fix(auth): let login sign with the legacy secret in a project not yet pulled (7f254d0)
+- fix(gitignore): keep nuxt4:gitignore at 1.5.3 from main (c7dc8e7)
+- fix(essentials): import VueDatePicker by name and render it in CI (#125) (08ca8d3)
+- docs(changelog): drop the nuxt-auth-utils 0.5 pin entry this branch supersedes (2997579)
+- fix(auth): describe the shared app secret without naming a platform (d368bfc)
+- fix(install): require @nuxt/cli 4.0.3 and dedupe after installing (ceb1775)
+- test(pull-safety): compare the restored binary-path file line-ending neutral (0d4e880)
+- docs(remove): name the --force case that real plugin loading can reach (10ee117)
+- test(migrations): repair and find new migrations in a custom drizzle out folder (ca1fceb)
+- test(release-age): check that pnpm runs as resolveSpawn resolved it (306e202)
+- fix(essentials): see an icon link written with a quoted rel key or an upper-case REL (a3046cd)
+- fix(security): see through stacked casts when gating rateLimiter (f857fbb)
+- fix(add): replace its own earlier block in REPORT.md instead of stacking another (c1d9eea)
+- fix(remove): check what needs a feature whose plugin did not load, and take the project lock (be14491)
+- fix(pull): keep listing a file no longer managed until it or its line is gone (1190f61)
+- fix(pull): list a migration check that fails instead of stopping after the manifest is written (f7662b8)
+- docs(auth): say only what nuxt-auth-utils does with a nuxt-session cookie name (b6740c1)
+- test(essentials): name every auth template that would lose nuxt on remove (e541420)
+- fix(bump-check): require a shared:install bump when collectDeps changes (e215f83)
+- test(auth): drop the header replay of a logged-out session, update the changelog (a55a886)
+- fix(auth): report a kept 0.5 session password guard in REPORT.md (a15cec1)
+- fix(auth): move NUXT_SESSION_PASSWORD with export, CRLF, duplicates or a placeholder secret (e49c47c)
+- fix(auth): list the NUXT_APP_SECRET step on every pull from before auth 1.11.0 (77a7a4d)
+- fix(essentials): declare the Nuxt 4.6 floor so removing auth keeps nuxt (17184e6)
+- fix(auth): check the real session cookie when session.name is nuxt-session (7db5702)
+- fix(pull): block only on conflict markers battlestack's own merges wrote (2dd8292)
+- docs(core): trim long JSDoc in the obsolete-file and shared-rel helpers (b9ae140)
+- test(gitignore): keep .battlestack/base committed and pull artifacts ignored (082b4b8)
+- fix(pull): block only on markers in files the last pull reported as conflicts (b225936)
+- fix(pull): stage a binary file in the overwrite repair instead of merging it (ad5d0eb)
+- fix(pull): roll back every tracker's record when the repair stages a file (67a4979)
+- fix(pull): treat a CRLF checkout of an untouched file as pristine when retiring it (cf3ceed)
+- fix(auth): fail closed when a revoked session survives clearUserSession (6195555)
+- feat(auth): move to nuxt-auth-utils 0.6 and NUXT_APP_SECRET (ca00fb1)
+- docs(upgrade-skill): delete finished steps from REPORT.md before expecting exit 0 (08fcf5b)
+- fix(pull): merge a CRLF checkout line by line in the overwrite repair too (f74e92e)
+- fix(pull): keep committed merge bases LF and check their bytes (58cb642)
+- revert: commit .battlestack/base again so merges work on every clone (5368ea2)
+- test(pull-safety): cover the merge outcome of the overwrite repair, drop a test that could not fail (1b1e332)
+- fix(release-age): run pnpm through resolveSpawn and warn when the check is inconclusive (a522945)
+- fix(security): gate a rateLimiter written with as or satisfies, and note one it cannot (8fe9005)
+- fix(essentials): see an icon link with a bound or unquoted rel (83ba8e0)
+- fix(add): say "with steps left" when no file needs a merge (558d391)
+- fix(nuxt-config): warn instead of aborting on a non-literal runtimeConfig.public (44b4431)
+- fix(auth): warn about a sessionHeader left on when auth is added too (1f76844)
+- test(auth): drop the header replay of a revoked session (8d9445f)
+- fix(pull): keep listing what an earlier pull left unfinished (ccb8ca8)
+- fix(pull): never edit a migration that dropped avatar_key, and pass npm the flags (65d6bc9)
+- fix(pull): treat an untouched CRLF checkout of an LF file as pristine (89cb5d0)
+- fix(pull): keep a file that moves to an earlier-stage feature (4212864)
+- fix(bump-check): see template changes of features that pass this.id (0a7901a)
+- fix(pull): repair a migration that dropped users.avatar_key on a storage project (9d990c9)
+- fix(pull): spot a lockfile that breaks the release-age policy pull just added (2dea264)
+- feat(pull): keep .battlestack/base out of git (7d2a756)
+- docs(ai-tool-config): teach the upgrade skill about migrations and the new pull behaviour (1d50180)
+- test(pull): compare restored files in their line-ending-neutral form (673633e)
+- fix(pull): match committed bytes as well as checked-out ones when reading git (cf5f991)
+- fix(pull): keep a .bak of local edits a feature wrote over under --force (f0883b6)
+- test(pull): pin filtered reads to the file's repository path in a subdirectory project (ea6bb83)
+- fix(pull): make the overwrite repair and git base lookup safe in monorepos (e7b6381)
+- feat(pull): warn when a migration drops users.avatar_key on a storage project (d6bdfc0)
+- docs(changelog): owned files, retired github workflows and add's report (58c76ae)
+- fix(core): keep writeGuarded's ownedSet parameter for existing callers (779eadc)
+- fix(add): keep an earlier pull's report items when add leaves work (706d4aa)
+- fix(github): leave a project's own workflow on a retired path alone (1f69dbc)
+- fix(pull): leave owned files alone when a feature writes them through writeRecorded (fd5b8ed)
+- fix(essentials): remove the template favicon links an earlier pull added once the project has its own (be512aa)
+- fix(install): treat each 0.x minor as its own compatibility line when keeping a project's range (962333d)
+- fix(database): give an edited users.ts a merge base on storage projects (2217f7c)
+- fix(pull): keep a rename pending while a feature's plugin is not loaded (451f750)
+- test(pull): keep pnpm's command echo from matching the stand-in's output (b684352)
+- fix(pull): spot drizzle-kit's 'no schema changes' in either output stream (187ebe2)
+- fix(pull): let a feature taking over a file see its old owner's queued hash (3fa0df2)
+- fix(pull): keep a rename pending until every feature has re-rendered (e3c7a93)
+- docs: edited files get the new project name merged in on pull (40ef3ca)
+- fix(pull): treat drizzle-kit's 'no schema changes' and non-schema files as nothing to do (d125bdb)
+- fix(security): gate a hardcoded rateLimiter through the config AST (040bd14)
+- chore(preset-nuxt4): bump nuxt4:storage for the exported schema patch (d0197f4)
+- fix(security): gate a hardcoded rateLimiter on pull (a39f6ba)
+- fix(database): ship users.ts with avatarKey when storage is on (a282bcc)
+- ci: keep rustfs on its tag, since no bot updates a service image digest (5ad8624)
+- fix(pull): match pending schema files whatever the path separator; document the migration step (b5c28a4)
+- docs(changelog): runtimeConfig errors and the kept sessionHeader warning (10063e5)
+- fix(preset-nuxt4): route setRuntimePublicDefault through the runtimeConfig merge (e546152)
+- fix(auth): warn about a kept sessionHeader instead of a dim pull note (36d5b4a)
+- fix(auth): explain runtimeConfig merges that cannot apply, and a kept sessionHeader (67abd49)
+- test(pull): reset the exit code around pulls that can end in 2 (f7bad4f)
+- docs(changelog): describe the wider icon detection (0d40747)
+- fix(preset-nuxt4): detect more of a project's own icon links before adding ours (373b36d)
+- fix(pull): remove obsolete files only after every feature has updated (78e6f53)
+- ci: harden the scaffold e2e step and require up-to-date branches (e3094b3)
+- fix(pull): count a migration as generated only when its SQL file appears (97c4c69)
+- chore(preset-nuxt4): bump nuxt4:essentials past main (73628f2)
+- chore: ignore Claude Code worktrees (05a8566)
+- test(pull): a moved file the new owner also changed lands with its new content (f8c1e1b)
+- feat(cli): generate a migration when pull changes the schema (bd2ddb1)
+- fix(pull): close review gaps in the upgrade safety net (1087217)
+- docs: drop em-dashes and filler from shipped and generated text (19957fa)
+- feat(pull): merge into edited files and never overwrite local work (f48ad0a)
+- feat(mastra): read reasoning levels from the AI gateway, fall back to a table (9a764a9)
+- fix(mastra): serve reasoning levels with the model config row (715b6a1)
+- feat(mastra): pick a reasoning effort per chat model config (119f05d)
+- docs: complete PRD (#121) (2d823a1)
+- chore(deps): bump ora from 9.4.1 to 10.0.0 (#119) (23ad65b)
+- chore(deps): bump vitest from 5.0.5 to 5.1.1 in the dev-tooling group (#117) (679ac1f)
+- chore(deps): bump vite from 8.3.5 to 8.3.8 (#120) (57cc1a0)
+- chore(gitignore): bump nuxt4:gitignore to 1.5.3 (4a897bb)
+- fix(gitignore): ignore .claude/settings.local.json in generated projects (50eeb69)
+- fix(cli): list plugin commands whose bare name is taken by their fqid (#122) (2671ffe)
+- ci: run CI daily so upstream scaffold breakage surfaces on main first (9072380)
+- fix(deps): pin nuxt-auth-utils to 0.5 and move the theme to @nuxt/kit 4.6.4 (f8d2457)
+- chore: bump the features this dependency update changes (e2500c9)
+- chore(deps): bump @nuxt/kit from 4.6.2 to 4.6.3 (a2b3f9e)
+- chore(deps): bump @types/node (7aaf9ee)
+- fix(docker): bump node in /packages/preset-nuxt4/templates/docker (7db60b4)
+- fix(auth): set session.password to its default so the generated config type-checks (71c83d5)
+- ci(bump-check): load vite on first use, so the Dependabot bump job runs without packages (0230d7f)
+- chore(docker): bump shared:docker for the new node:24-alpine digest (2113813)
+- fix(docker): bump node in /packages/preset-nuxt4/templates/docker (1debb45)
+- chore(deps): bump vite from 8.3.4 to 8.3.5 (fb9052e)
+- chore(ai-tool-config): tighten Claude Code rules on checks, public config and v-html (63821fa)
+- ci: bump the features a Dependabot update changes, with a changelog line (fcc372f)
+- chore(docker): bump shared:docker for the new node:24-alpine digest (7ea7a56)
+- chore(deps): bump @nuxt/kit from 4.6.1 to 4.6.2 (082c99d)
+- chore(deps): bump vitest from 5.0.4 to 5.0.5 in the dev-tooling group (94c55b2)
+- fix(docker): bump node in /packages/preset-nuxt4/templates/docker (cb9cc43)
+- fix(cli): re-render the project name on the first pull after a rename (098d89e)
+- fix(preset-nuxt4): keep a project's own icon links on pull (d1026bf)
+- fix(preset-nuxt4): refuse the sealed session in an x-nuxt-session-session header (8cae11d)
+- fix(core): keep project values and comments when merging runtimeConfig (0a8aa77)
+- ci: run the scaffold's e2e tests against a production server (f822839)
+- fix(core): keep the recorded project name when the directory name differs (eecd442)
+- ci: require the theme scaffold job, and apply the ruleset (67ce4e6)
+- fix(core): say which skills were not installed, and why (aa9dec4)
+
+[Full changelog](https://github.com/SevenLabnl/battlestack/compare/v1.4.0...v1.5.0)
 
 ## v1.4.0 (2026-10-15)
 

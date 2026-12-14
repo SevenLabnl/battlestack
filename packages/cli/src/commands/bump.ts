@@ -1,10 +1,12 @@
 import type { Ora } from 'ora'
 import { ui } from '@battlestack/tui'
+import { dropRetiredFromProject } from '@battlestack/preset-nuxt4'
 import {
     addArgs,
     CLIError,
     ErrorCode,
     findProjectRoot,
+    installArgs,
     readManifest,
     run,
     type BattlestackRegistries,
@@ -81,6 +83,13 @@ export async function bumpCommand(args: ParsedArgs, _loader: Ora, registries: Ba
             cwd: projectRoot,
             inherit: true,
         })
+    }
+
+    // Collected again: whether a dependency is retired can turn on the version just installed.
+    const dropped = await dropRetiredFromProject(ctx)
+    if (dropped.length > 0) {
+        ui.dim(`  Removed ${dropped.join(', ')}: no enabled feature needs ${dropped.length === 1 ? 'it' : 'them'} any more.`)
+        if (!args.skipInstall) await run(pm, installArgs(pm), { cwd: projectRoot, inherit: true })
     }
 
     ui.blank()
