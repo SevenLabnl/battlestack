@@ -197,8 +197,9 @@ you will often want one without the other.
 
 `bump` respects the supply-chain release-age policy: a package published minutes
 ago is the one most likely to be compromised, so new releases are held back for
-3 days. When nothing older satisfies a range, pnpm installs the newer release
-rather than failing.
+3 days. When only a newer release satisfies a range, the install fails until
+that release is 3 days old or you add it to `minimumReleaseAgeExclude` in
+`pnpm-workspace.yaml`.
 
 ## Doing it all at once
 
