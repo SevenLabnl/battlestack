@@ -35,11 +35,19 @@ The app may run as several replicas behind one load balancer. Flag:
 - a server plugin or boot task that changes data without `runBootTask` and a key in `ADVISORY_LOCK` (`server/utils/advisory-locks.ts`), so two replicas starting together both run it
 - a new advisory lock key that is not in `ADVISORY_LOCK`, or that reuses a value already there
 
-### Upgrades with `battlestack pull`
+### Changes made by `battlestack pull`, `add` and `remove`
 
-- Conflict markers (`<<<<<<<`, `>>>>>>>`) left in any file.
-- Code that imports from, or a commit that adds, files under `.battlestack/pull/`.
-- A staged `.battlestack/pull/<path>.new` copied over a schema file, which drops the project's own columns. Check the migration for unexpected drops.
+A pull request that changes `.battlestack/manifest.json` was at least partly written by the battlestack CLI. The manifest records which feature versions wrote which files, `.battlestack/base/` keeps the version of each file battlestack last wrote, and `pull` merges new template versions into the project's edits. Review the merge, not the template: a file that only took the new upstream version is battlestack's code, and a problem in it belongs in an issue on battlestack. Flag:
+
+- Conflict markers (`<<<<<<<`, `|||||||`, `>>>>>>>`) left in any file. `git diff --check` finds them.
+- A merged file that lost a change: the project's own edit, or the upstream fix the pull brought. Compare it with its base in `.battlestack/base/` and with the template version.
+- Code that imports from, or a commit that adds, files under `.battlestack/pull/`. That folder holds the report and staged copies, and it is gitignored because they may hold secrets.
+- A staged `.battlestack/pull/<path>.new` copied over a file the project had edited, which drops the project's code. For a schema file that means dropped columns, so check the migration for unexpected drops.
+- A file the project had deleted on purpose that `pull` restored. The fix is `battlestack remove <feature>`, not deleting it again.
+- A feature that changed a schema without the migration from `battlestack db:generate`.
+- New environment variables in `.env.example` that the pull request does not say how to set in each deployed environment. `pull` cannot reach deployed secrets, and its report lists such steps, but the report is not committed: the description should carry them.
+- `.battlestack/manifest.json` or `.battlestack/base/` edited by hand: a feature version raised without its files, a hash changed so `doctor` stops reporting drift, or base files deleted. The next pull merges against them.
+- `battlestack pull --force` or `--overwrite` without a word about it. Both write upstream's version over the project's edits, so look for customizations that disappeared.
 
 ## Also report
 
@@ -54,3 +62,5 @@ The app may run as several replicas behind one load balancer. Flag:
 - Formatting and lint style. ESLint enforces it.
 - Type errors and failing tests that CI already reports, unless the cause is not obvious from its output.
 - Changes to files `battlestack` generated, as such. They belong to the project once committed; `battlestack pull` merges around local edits.
+- Code that `pull` took unchanged from the template. Report a problem there to battlestack instead.
+- The new hash-named files under `.battlestack/base/`, the refreshed `.claude/skills/`, the regenerated parts of `CLAUDE.md`, `AGENTS.md` and `README.md`, and the lockfile after a dependency change. They are generated; read them only when something above points there.
