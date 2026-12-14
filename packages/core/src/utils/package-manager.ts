@@ -114,9 +114,8 @@ export async function ensureWorkspaceMarker(projectDir: string): Promise<void> {
 }
 
 /**
- * Sets or replaces `minimumReleaseAge` and `minimumReleaseAgeStrict` in `pnpm-workspace.yaml`.
- * Never hash-recorded. Strict is written off because pnpm turns it on for any explicit age,
- * which aborts a non-interactive install that can only resolve a younger release.
+ * Sets or replaces `minimumReleaseAge` in `pnpm-workspace.yaml`, and removes the
+ * `minimumReleaseAgeStrict: false` line earlier versions wrote. Never hash-recorded.
  */
 export async function writeWorkspaceReleaseAge(projectDir: string, days: number): Promise<void> {
     await ensureWorkspaceMarker(projectDir)
@@ -124,15 +123,12 @@ export async function writeWorkspaceReleaseAge(projectDir: string, days: number)
     const path = await import('node:path')
     const target = path.join(projectDir, 'pnpm-workspace.yaml')
     let out = await fs.readFile(target, 'utf8')
-    const lines: Array<[RegExp, string]> = [
-        [/^minimumReleaseAge:.*$/m, `minimumReleaseAge: ${days * 24 * 60} # ${days} day(s), managed by battlestack`],
-        [/^minimumReleaseAgeStrict:.*$/m, 'minimumReleaseAgeStrict: false # managed by battlestack'],
-    ]
-    for (const [pattern, line] of lines) {
-        out = pattern.test(out)
-            ? out.replace(pattern, line)
-            : out + (out.endsWith('\n') || out === '' ? '' : '\n') + line + '\n'
-    }
+    out = out.replace(/^minimumReleaseAgeStrict: false # managed by battlestack\n?/m, '')
+    const pattern = /^minimumReleaseAge:.*$/m
+    const line = `minimumReleaseAge: ${days * 24 * 60} # ${days} day(s), managed by battlestack`
+    out = pattern.test(out)
+        ? out.replace(pattern, line)
+        : out + (out.endsWith('\n') || out === '' ? '' : '\n') + line + '\n'
     await fs.writeFile(target, out, 'utf8')
 }
 

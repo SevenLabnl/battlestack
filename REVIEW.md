@@ -45,7 +45,7 @@ Files under `packages/*/templates/**` are copied into projects. `pnpm tsc` does 
 
 - npm aliases (`name@npm:pkg@^1`) contain more than one `@`. Code that splits a spec has to split at `@npm:` first.
 - A user's higher floor in the same major survives; a feature may raise the floor or change the major.
-- The release-age policy in `pnpm-workspace.yaml` keeps `minimumReleaseAgeStrict: false`. With an explicit age and no such line, pnpm turns strict and rejects lockfiles it accepted before.
+- The release-age policy in `pnpm-workspace.yaml` sets `minimumReleaseAge` and leaves `minimumReleaseAgeStrict` at the pnpm default (strict). `false` makes pnpm write any younger release it resolves into `minimumReleaseAgeExclude`, which undoes the hold.
 
 ### Secrets and auth
 

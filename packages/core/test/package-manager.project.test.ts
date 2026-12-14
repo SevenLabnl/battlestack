@@ -64,12 +64,29 @@ describe('writeWorkspaceReleaseAge', () => {
         expect(yaml).toContain('minimumReleaseAge: 1440')
     })
 
-    it('turns strict off once, since pnpm makes any explicit age strict', async () => {
+    it('writes the age once and leaves strict at the pnpm default', async () => {
         await writeWorkspaceReleaseAge(projectDir, 3)
         await writeWorkspaceReleaseAge(projectDir, 3)
         const yaml = await readFile(path.join(projectDir, 'pnpm-workspace.yaml'), 'utf8')
-        expect(yaml.match(/^minimumReleaseAgeStrict: false /gm)).toHaveLength(1)
+        expect(yaml).not.toContain('minimumReleaseAgeStrict')
         expect(yaml.match(/^minimumReleaseAge: 4320 /gm)).toHaveLength(1)
+    })
+
+    it('removes the strict-off line an earlier version wrote', async () => {
+        await writeFile(
+            path.join(projectDir, 'pnpm-workspace.yaml'),
+            'minimumReleaseAge: 4320 # 3 day(s), managed by battlestack\nminimumReleaseAgeStrict: false # managed by battlestack\n',
+        )
+        await writeWorkspaceReleaseAge(projectDir, 3)
+        const yaml = await readFile(path.join(projectDir, 'pnpm-workspace.yaml'), 'utf8')
+        expect(yaml).toBe('minimumReleaseAge: 4320 # 3 day(s), managed by battlestack\n')
+    })
+
+    it('keeps a strict setting the project wrote itself', async () => {
+        await writeFile(path.join(projectDir, 'pnpm-workspace.yaml'), 'minimumReleaseAgeStrict: true\n')
+        await writeWorkspaceReleaseAge(projectDir, 3)
+        const yaml = await readFile(path.join(projectDir, 'pnpm-workspace.yaml'), 'utf8')
+        expect(yaml).toContain('minimumReleaseAgeStrict: true\n')
     })
 })
 
