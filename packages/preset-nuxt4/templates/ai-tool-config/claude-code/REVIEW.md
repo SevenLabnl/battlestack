@@ -11,6 +11,7 @@ Edit it for your project. `battlestack pull` merges upstream changes into your v
 - A server route that reads or changes data without `requireUserSession` or `requireRole`, or that checks the role but not that the record belongs to the user.
 - A request body, query or route parameter used without Zod validation. `readValidatedBody(event, schema.parse)` and `getValidatedQuery` answer 400; a bare `schema.parse(await readBody(event))` answers 500.
 - User content rendered with `v-html`.
+- A new way to sign in that creates a session without `createDbSession`. Its `auth:session-create` hook is where other features refuse a session, such as `nuxt4:oidc` keeping SSO-linked accounts SSO-only, so a session set any other way skips those checks.
 - A secret under `runtimeConfig.public`, in `nuxt.config.ts`, in a committed file, or in a log line.
 
 ### Configuration that is silently dead
@@ -31,20 +32,21 @@ Edit it for your project. `battlestack pull` merges upstream changes into your v
 The app may run as several replicas behind one load balancer. Flag:
 
 - state kept in memory that other requests rely on (caches, counters, rate limits, job queues) instead of the database or the shared cache
-- a server plugin or boot task that changes data without the existing locking, so two replicas starting together both run it
+- a server plugin or boot task that changes data without `runBootTask` and a key in `ADVISORY_LOCK` (`server/utils/advisory-locks.ts`), so two replicas starting together both run it
+- a new advisory lock key that is not in `ADVISORY_LOCK`, or that reuses a value already there
 
 ### Upgrades with `battlestack pull`
 
 - Conflict markers (`<<<<<<<`, `>>>>>>>`) left in any file.
 - Code that imports from, or a commit that adds, files under `.battlestack/pull/`.
-- A staged `.new` file copied over a schema file, which drops the project's own columns. Check the migration for unexpected drops.
+- A staged `.battlestack/pull/<path>.new` copied over a schema file, which drops the project's own columns. Check the migration for unexpected drops.
 
 ## Also report
 
 - **Tests that cannot fail.** A new assertion should go red when the behaviour it covers is removed. A bug fix needs a test that fails without the fix.
 - **Tests that leave traces.** An end-to-end test that changes settings, prompts or users puts them back, so a run against a shared environment leaves no mess.
 - **Translations.** With more than one locale, user-facing text uses translation keys and every locale has the new keys.
-- **Suppressed checks.** `@ts-ignore`, `as any`, `eslint-disable` or a skipped test added to get green.
+- **Suppressed checks.** `@ts-ignore`, `as any`, `eslint-disable` or a skipped test added to get green. The same goes for a new `minimumReleaseAgeExclude` entry in `pnpm-workspace.yaml`: it lets a release younger than the hold in, so the pull request should say why that release cannot wait.
 - **Comments.** Few and short, and only where the code cannot show why. Flag comments that restate the code or will turn false on the next change.
 
 ## Do not report
