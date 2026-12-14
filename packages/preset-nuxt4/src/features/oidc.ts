@@ -10,7 +10,7 @@ export const AUTH_HOOKS_VERSION = '1.12.0'
 /** Single sign-on through an OpenID Connect provider such as Authentik, next to password login. */
 export const oidcFeature: Feature = {
     id: ID,
-    version: '1.0.0',
+    version: '1.0.1',
     label: 'SSO (OpenID Connect)',
     description: 'Single sign-on through an OpenID Connect provider such as Authentik, with roles from provider groups and logout in both directions.',
     frameworks: ['nuxt4'],
