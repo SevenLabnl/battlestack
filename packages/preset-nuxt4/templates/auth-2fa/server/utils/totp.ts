@@ -1,5 +1,5 @@
 import { generateSecret as makeSecret, generateURI, verifySync } from 'otplib'
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { openTotpSecret, sealTotpSecret } from '#server/utils/totp-crypto'
 
 // `epochTolerance` = accepted 30s steps each side of "now": default 2 (±60s) survives clock skew/latency; strict (NUXT_TOTP_STRICT=true) uses 1 (±30s).
 // Read per-call from runtimeConfig, available in Nitro request handlers, so the toggle applies without a rebuild.
@@ -21,21 +21,11 @@ function getEncryptionKey(): Buffer {
 }
 
 export function encryptSecret(plaintext: string): string {
-    const iv = randomBytes(12)
-    const cipher = createCipheriv('aes-256-gcm', getEncryptionKey(), iv)
-    const enc = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
-    const tag = cipher.getAuthTag()
-    return `${iv.toString('hex')}:${tag.toString('hex')}:${enc.toString('hex')}`
+    return sealTotpSecret(plaintext, getEncryptionKey())
 }
 
 export function decryptSecret(stored: string): string {
-    const [ivHex, tagHex, ctHex] = stored.split(':')
-    const tag = Buffer.from(tagHex ?? '', 'hex')
-    if (!ivHex || tag.length !== 16 || !ctHex) throw new Error('Invalid encrypted TOTP secret format')
-    const decipher = createDecipheriv('aes-256-gcm', getEncryptionKey(), Buffer.from(ivHex, 'hex'), { authTagLength: 16 })
-    decipher.setAuthTag(tag)
-    const dec = Buffer.concat([decipher.update(Buffer.from(ctHex, 'hex')), decipher.final()])
-    return dec.toString('utf8')
+    return openTotpSecret(stored, getEncryptionKey())
 }
 
 export function generateTotpSecret(): string {
