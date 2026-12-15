@@ -9,7 +9,7 @@ import { STAGE } from '@battlestack/core/constants/stages.js'
 /** A fixed release-age hold for every package manager the project may use. */
 export const packagePolicyFeature: Feature = {
     id: 'shared:package-policy',
-    version: '2.0.0',
+    version: '2.0.1',
     label: 'Supply-chain release-age policy',
     // Runs after any feature that emits .npmrc.
     stage: STAGE.ENV,
@@ -19,10 +19,10 @@ export const packagePolicyFeature: Feature = {
             {
                 heading: 'Supply-chain policy',
                 body: [
-                    `New package releases are held back for **${RELEASE_AGE_DAYS} days** before this project installs them. When nothing older satisfies a range, pnpm still installs the newer release rather than failing.`,
+                    `New package releases are held back for **${RELEASE_AGE_DAYS} days** before this project installs them. When only a newer release satisfies a range, the install fails until that release is old enough or is added to \`minimumReleaseAgeExclude\`.`,
                     '',
                     'Configured per package manager in this project, not in your global dotfiles:',
-                    '- `pnpm-workspace.yaml`: `minimumReleaseAge` in minutes, with `minimumReleaseAgeStrict: false`',
+                    '- `pnpm-workspace.yaml`: `minimumReleaseAge` in minutes',
                     '- `.npmrc`: `min-release-age` in days (npm)',
                     '- `bunfig.toml`: `[install] minimumReleaseAge` in seconds (bun)',
                     '',
