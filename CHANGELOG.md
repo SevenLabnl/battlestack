@@ -19,6 +19,7 @@
   4 bytes, and Semgrep's `gcm-no-tag-length` rule failed CI in generated
   projects. Run `battlestack pull`. Existing TOTP secrets and SSO tokens keep
   working, because they were written with a 16-byte tag.
+- The preset depends on jose 6.3.1, up from 6.2.19.
 
 ## v1.6.0 (2026-12-08)
 
