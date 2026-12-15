@@ -29,7 +29,7 @@ async function wireScripts(ctx: RunContext): Promise<void> {
     const pkgPath = path.join(ctx.projectDir, 'package.json')
     const pkg = await readJson<Record<string, unknown>>(pkgPath)
     const scripts = (pkg.scripts as Record<string, string> | undefined) ?? {}
-    // The same tool as `lint`/`lint:fix`. The CI workflow, lefthook hook and docs use `format:check`.
+    // The same tool as `lint`/`lint:fix`. The CI workflow and docs use `format:check`.
     scripts.format = 'eslint . --fix'
     scripts['format:check'] = 'eslint .'
     pkg.scripts = scripts

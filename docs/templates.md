@@ -46,7 +46,7 @@ a production Dockerfile, GitHub Actions, AI tool config, the generated docs,
 `.env` and the project manifest.
 
 Offered as optional, all four on by default: the landing shell, PWA, git hooks
-(lefthook pre-commit), and Playwright.
+(lefthook pre-push), and Playwright.
 
 ## nuxt4-fullstack
 
