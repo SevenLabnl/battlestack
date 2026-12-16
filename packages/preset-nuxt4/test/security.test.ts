@@ -64,6 +64,53 @@ describe('securityFeature', () => {
         expect(scriptSrcMatch![1]).not.toContain('unsafe-inline')
     })
 
+    it('CSP connect-src allows WebSockets to any host only under nuxt dev', async () => {
+        await securityFeature.execute(ctx())
+        const cfg = await readFile(path.join(projectDir, 'nuxt.config.ts'), 'utf8')
+        expect(cfg).toContain(String.raw`'connect-src': process.env.NODE_ENV === 'development' ? ['\'self\'', 'ws:', 'wss:'] : ['\'self\''],`)
+    })
+
+    it('update() narrows the old open connect-src, once, with a note', async () => {
+        const cfgPath = path.join(projectDir, 'nuxt.config.ts')
+        await writeFile(
+            cfgPath,
+            String.raw`export default defineNuxtConfig({
+    security: {
+        headers: {
+            contentSecurityPolicy: {
+                'default-src': ['\'self\''],
+                'connect-src': ['\'self\'', 'ws:', 'wss:'],
+            },
+        },
+        rateLimiter: process.env.NUXT_RATE_LIMIT_DISABLED === 'true' ? false : { tokensPerInterval: 100, interval: 60_000 },
+    },
+})
+`,
+            'utf8',
+        )
+        const report = await securityFeature.update!(ctx(), null)
+        const cfg = await readFile(cfgPath, 'utf8')
+        expect(cfg).toContain(String.raw`'connect-src': process.env.NODE_ENV === 'development' ? ['\'self\'', 'ws:', 'wss:'] : ['\'self\''],`)
+        expect(cfg).toContain(String.raw`'default-src': ['\'self\''],`)
+        expect(report.notes).toHaveLength(1)
+
+        const again = await securityFeature.update!(ctx(), null)
+        expect(await readFile(cfgPath, 'utf8')).toBe(cfg)
+        expect(again.notes).toHaveLength(0)
+    })
+
+    it.each([
+        ['an edited list that still allows any WebSocket host', 1, String.raw`['\'self\'', 'wss:', 'https://api.example.com']`],
+        ['a list without bare ws schemes', 0, String.raw`['\'self\'', 'https://api.example.com']`],
+    ])('update() leaves %s alone, with %i note', async (_, notes, value) => {
+        const cfgPath = path.join(projectDir, 'nuxt.config.ts')
+        const before = `export default defineNuxtConfig({\n    security: {\n        headers: {\n            contentSecurityPolicy: {\n                'connect-src': ${value},\n            },\n        },\n        rateLimiter: false,\n    },\n})\n`
+        await writeFile(cfgPath, before, 'utf8')
+        const report = await securityFeature.update!(ctx(), null)
+        expect(await readFile(cfgPath, 'utf8')).toBe(before)
+        expect(report.notes).toHaveLength(notes)
+    })
+
     it('update() gates a hardcoded rateLimiter from an older scaffold, keeping its values', async () => {
         const cfgPath = path.join(projectDir, 'nuxt.config.ts')
         await writeFile(
