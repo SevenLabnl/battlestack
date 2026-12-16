@@ -114,6 +114,7 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
         const bare = registries.features.get(f.id).id
         ctx.state[`files:${bare}`] = { ...f.files }
         if (f.ownedByUser) ctx.state[`owned:${bare}`] = [...f.ownedByUser]
+        if (f.declinedFiles) ctx.state[`declined:${bare}`] = [...f.declinedFiles]
     }
 
     ui.section(`Add ${fqid}`)

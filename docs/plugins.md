@@ -239,6 +239,33 @@ conflict, so you cannot use `after` to escape your stage.
 `requires` is a different thing from ordering: it lists features that must be
 *enabled*, and enabling yours pulls them in.
 
+### Splitting a feature
+
+When you move part of a feature into a new feature, set `splitFrom` on the new
+one to the bare id of the feature it came from:
+
+```ts
+export const chatFeature: Feature = {
+    id: 'acme:chat',
+    splitFrom: 'acme:agent',
+    // ...
+}
+```
+
+Add the new feature to the template's `requiredFeatures` (or
+`defaultEnabledOptional`) so `pull` installs it on existing projects. When it
+does, every file the new feature writes that the old feature tracked and that
+the project had deleted is left deleted. `pull` records those paths in the new
+feature's `declinedFiles` and lists them in the report. Without `splitFrom`,
+those files come back.
+
+This only works when your feature writes through the drift-aware helpers
+(`emitTemplate`, `emitTemplateUpdate`, `writeRecorded`, `writeGuarded`). They
+also skip every declined path on later updates, under `--force` and
+`--overwrite` too, so you do not need to check `declinedFiles` yourself. When
+`emitTemplateUpdate` or `deleteObsoleteFiles` runs, a declined path your feature
+no longer ships drops out of the list. `battlestack restore <path>` takes a path off the list and writes it.
+
 ### Failure behaviour
 
 `failureIsNonFatal: true` downgrades a failure in your feature to a warning
