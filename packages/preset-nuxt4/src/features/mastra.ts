@@ -414,7 +414,7 @@ const unquote = (value: string) => value.trim().replace(/^(['"])(.*)\1$/, '$2').
 
 /**
  * Renames each legacy key in place, or drops it when the new key is already set. A new key that is
- * still a placeholder or the default a 2.x pull appended takes the legacy value instead.
+ * still a placeholder or the default a 2.x pull appended takes the legacy value, unless that is blank too.
  */
 export function renameGatewayEnvKeys(raw: string, current: EnvVar[]): string {
     const lines = raw.split('\n')
@@ -429,7 +429,7 @@ export function renameGatewayEnvKeys(raw: string, current: EnvVar[]): string {
         const spec = current.find((v) => v.key === to)
 
         const existing = parsed.findLastIndex((m) => m?.[2] === to)
-        if (existing >= 0) {
+        if (existing >= 0 && !PLACEHOLDER_VALUES.has(unquote(value).toLowerCase())) {
             const m = parsed[existing]!
             const now = unquote(m[4]!)
             const appendedDefault = typeof spec?.value === 'string' && now === spec.value

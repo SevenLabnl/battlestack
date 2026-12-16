@@ -110,6 +110,16 @@ describe('renameGatewayEnvKeys', () => {
         expect(next.match(/^NUXT_AI_GATEWAY_CHAT_MODEL=/gm)).toHaveLength(1)
     })
 
+    it('keeps the appended default when the legacy key was left blank', () => {
+        const model = defaultOf('NUXT_AI_GATEWAY_CHAT_MODEL')
+        const raw = V1_ENV.replace('openai/gpt-chosen', '') + `NUXT_AI_GATEWAY_CHAT_MODEL=${model}\n`
+        const next = renameGatewayEnvKeys(raw, gatewayVars())
+        expect(model).not.toBe('')
+        expect(next).toContain(`\nNUXT_AI_GATEWAY_CHAT_MODEL=${model}\n`)
+        expect(next.match(/^NUXT_AI_GATEWAY_CHAT_MODEL=/gm)).toHaveLength(1)
+        expect(next).not.toContain('LITELLM')
+    })
+
     it('leaves a file without legacy keys and a commented-out legacy key alone', () => {
         const raw = '# NUXT_LITELLM_URL=old\nNUXT_AI_GATEWAY_URL=https://new.example/\n'
         expect(renameGatewayEnvKeys(raw, gatewayVars())).toBe(raw)
