@@ -23,14 +23,14 @@ const PROFILE_FLAGS = ['--profile', 'prod']
 /** Production Dockerfile and `battlestack prod` commands, reusing the existing docker-compose.yml. */
 export const dockerFeature: Feature = {
     id: 'shared:docker',
-    version: '1.2.6',
+    version: '1.2.7',
     label: 'Production Dockerfile + prod commands',
     stage: STAGE.GITIGNORE,
     failureIsNonFatal: true,
 
     collectDocs(ctx) {
         const lines = [
-            'Multi-stage build at `Dockerfile`. Build stage installs deps + compiles Nitro; runtime stage ships only `.output/` and runs as the unprivileged `node` user on port 3000.',
+            'Multi-stage build at `Dockerfile`. Build stage installs deps + compiles Nitro; runtime stage ships only `.output/` and runs as the unprivileged `node` user on port 3000. The application files are owned by root, so that user can read them but not change them.',
             '',
             'A profile-gated `app` service lives in the existing `docker-compose.yml` (only activated via `--profile prod`, so `battlestack dev`/`battlestack up` ignore it). `battlestack prod` builds the image, starts db + app, and exposes the app on the project\'s allocated port.',
             '',
@@ -42,6 +42,12 @@ export const dockerFeature: Feature = {
             '',
             'The runtime stage takes `APP_VERSION`, `GIT_SHA`, `BUILD_TIME` and `APP_REPO_URL` build args and bakes them in as `NUXT_PUBLIC_APP_*` plus OCI image labels, which is what the footer and `/api/health` report. Unset, an image says `dev` with no commit. See the version-and-commit section.',
         ]
+        // Mastra's gateway registry caches under the home directory at runtime.
+        const writable = isFeatureEnabled(ctx, 'nuxt4:mastra') ? '`/tmp` and `/home/node/.cache`' : '`/tmp`'
+        lines.push(
+            '',
+            `The app writes nothing under \`/app\`. Run the container with a read-only root file system and a tmpfs on ${writable}, for example \`read_only: true\` plus \`tmpfs:\` in compose, or \`readOnlyRootFilesystem: true\` with \`emptyDir\` volumes in Kubernetes.`,
+        )
         const buildSecrets = collectBuildSecrets(ctx)
         if (buildSecrets.length > 0) {
             const names = buildSecrets.map((s) => `\`${s.env ?? s.id}\``).join(', ')
@@ -246,12 +252,12 @@ function copyToolsBlock(): string {
         '# they resolve postgres + @node-rs/argon2 from .output/server/node_modules.',
         '# A deploy target\'s init step can call `node /app/server/migrate.mjs` and',
         '# `node /app/server/seed.mjs` directly against this runtime image.',
-        'COPY --from=build --chown=node:node /app/dist-tools/migrate.mjs /app/server/migrate.mjs',
-        'COPY --from=build --chown=node:node /app/dist-tools/seed.mjs /app/server/seed.mjs',
-        'COPY --from=build --chown=node:node /app/dist-tools/migrations/ /app/migrations/',
+        'COPY --from=build /app/dist-tools/migrate.mjs /app/server/migrate.mjs',
+        'COPY --from=build /app/dist-tools/seed.mjs /app/server/seed.mjs',
+        'COPY --from=build /app/dist-tools/migrations/ /app/migrations/',
         '# extensions/*.sql (CREATE EXTENSION / CREATE SCHEMA) run before migrations, by both',
         '# migrate.mjs and the boot migrator.',
-        'COPY --from=build --chown=node:node /app/dist-tools/extensions/ /app/extensions/',
+        'COPY --from=build /app/dist-tools/extensions/ /app/extensions/',
     ].join('\n')
 }
 
