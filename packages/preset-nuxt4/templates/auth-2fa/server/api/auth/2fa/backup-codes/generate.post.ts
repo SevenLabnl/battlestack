@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { db } from '#server/database/client'
 import { backupCodes, totpSecrets } from '#server/database/schema/auth-2fa'
 import { generateBackupCodes, hashBackupCode } from '#server/utils/backup-codes'
-import { tryLogAudit } from '#server/utils/audit-bridge'
+import { logAuditInTx } from '#server/utils/audit-bridge'
 
 export default defineEventHandler(async (event) => {
     const { user } = await requireUserSession(event)
@@ -21,16 +21,17 @@ export default defineEventHandler(async (event) => {
 
     const codes = generateBackupCodes()
 
-    await db.delete(backupCodes).where(eq(backupCodes.userId, user.id))
-    await db.insert(backupCodes).values(
-        codes.map((c) => ({
-            userId: user.id,
-            codeHash: hashBackupCode(c),
-        })),
-    )
-
-    await tryLogAudit(event, 'user.backup-codes.generated', user.id, {
-        count: codes.length,
+    await db.transaction(async (tx) => {
+        await tx.delete(backupCodes).where(eq(backupCodes.userId, user.id))
+        await tx.insert(backupCodes).values(
+            codes.map((c) => ({
+                userId: user.id,
+                codeHash: hashBackupCode(c),
+            })),
+        )
+        await logAuditInTx(tx, event, 'user.backup-codes.generated', user.id, {
+            count: codes.length,
+        })
     })
 
     setResponseHeaders(event, {

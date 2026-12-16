@@ -4,7 +4,7 @@ import { db } from '#server/database/client'
 import { backupCodes, totpSecrets } from '#server/database/schema/auth-2fa'
 import { decryptSecret, verifyTotp } from '#server/utils/totp'
 import { generateBackupCodes, hashBackupCode } from '#server/utils/backup-codes'
-import { tryLogAudit } from '#server/utils/audit-bridge'
+import { logAuditInTx } from '#server/utils/audit-bridge'
 
 const schema = z.object({
     code: z.string().regex(/^\d{6}$/, 'Code must be 6 digits'),
@@ -34,26 +34,28 @@ export default defineEventHandler(async (event) => {
     const ok = verifyTotp(decryptSecret(row.enc), code)
     if (!ok) throw createError({ statusCode: 401, statusMessage: 'Invalid code' })
 
-    const updated = await db
-        .update(totpSecrets)
-        .set({ enabled: true, enabledAt: new Date(), setupExpiresAt: null })
-        .where(and(eq(totpSecrets.userId, user.id), isNull(totpSecrets.enabledAt)))
-        .returning({ userId: totpSecrets.userId })
-
-    if (updated.length === 0) {
-        throw createError({ statusCode: 409, statusMessage: '2FA already enabled' })
-    }
-
-    // Mint backup codes as part of the same enable step. Stored hashed; plaintext
-    // returned once. Replaces any prior set (clean slate on re-enable).
     const codes = generateBackupCodes()
-    await db.delete(backupCodes).where(eq(backupCodes.userId, user.id))
-    await db
-        .insert(backupCodes)
-        .values(codes.map((c) => ({ userId: user.id, codeHash: hashBackupCode(c) })))
+    await db.transaction(async (tx) => {
+        const updated = await tx
+            .update(totpSecrets)
+            .set({ enabled: true, enabledAt: new Date(), setupExpiresAt: null })
+            .where(and(eq(totpSecrets.userId, user.id), isNull(totpSecrets.enabledAt)))
+            .returning({ userId: totpSecrets.userId })
 
-    await tryLogAudit(event, 'user.totp.enabled', user.id)
-    await tryLogAudit(event, 'user.backup-codes.generated', user.id, { count: codes.length })
+        if (updated.length === 0) {
+            throw createError({ statusCode: 409, statusMessage: '2FA already enabled' })
+        }
+
+        // Mint backup codes as part of the same enable step. Stored hashed; plaintext
+        // returned once. Replaces any prior set (clean slate on re-enable).
+        await tx.delete(backupCodes).where(eq(backupCodes.userId, user.id))
+        await tx
+            .insert(backupCodes)
+            .values(codes.map((c) => ({ userId: user.id, codeHash: hashBackupCode(c) })))
+
+        await logAuditInTx(tx, event, 'user.totp.enabled', user.id)
+        await logAuditInTx(tx, event, 'user.backup-codes.generated', user.id, { count: codes.length })
+    })
 
     setResponseHeaders(event, {
         'Cache-Control': 'no-store, no-cache, must-revalidate',

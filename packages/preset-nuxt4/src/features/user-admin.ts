@@ -6,7 +6,7 @@ import { STAGE } from '@battlestack/core'
 /** Admin-gated user CRUD + admin pages + admin route middleware. */
 export const userAdminFeature: Feature = {
     id: 'nuxt4:user-admin',
-    version: '1.1.0',
+    version: '1.1.1',
     label: 'User administration (admin-gated CRUD)',
     description: 'Admin-only /dashboard/users for listing, creating, editing, and deleting users.',
     frameworks: ['nuxt4'],
@@ -24,7 +24,7 @@ export const userAdminFeature: Feature = {
                     '- `GET /api/users` (admin): list with optional `?search=`',
                     '- `POST /api/users` (admin): create',
                     '- `GET /api/users/[id]` (admin or self): read',
-                    '- `PUT /api/users/[id]` (admin or self; only admins may change `role`)',
+                    '- `PUT /api/users/[id]` (admin or self; only admins may change `role`). A new email or password ends the user\'s other sessions; role, email and password changes are audited in the same transaction.',
                     '- `DELETE /api/users/[id]` (admin only; refuses to delete self)',
                     '',
                     'Bootstrap an admin via `SEED_ADMIN_EMAIL` + `SEED_ADMIN_PASSWORD` in `.env`, then `battlestack db:seed`.',
