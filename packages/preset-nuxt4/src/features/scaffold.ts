@@ -42,7 +42,7 @@ import { isDatabaseSeeded, markDatabaseSeeded } from './database.js'
 /** Single-shot `nuxi init` with the union of every enabled feature's modules. */
 export const scaffoldFeature: Feature = {
     id: 'nuxt4:scaffold',
-    version: '1.3.0',
+    version: '1.3.1',
     label: 'Scaffold Nuxt project',
     frameworks: ['nuxt4'],
     stage: STAGE.SCAFFOLD,
@@ -206,6 +206,11 @@ export const scaffoldFeature: Feature = {
 
         // Stage 2: `nuxi module add` for bare modules, against the now-installed Nuxt.
         if (bareModules.length > 0) {
+            // nuxi pins each module to its newest release, which the release-age hold refuses for
+            // its first days. The package manager resolves to a release old enough, and nuxi then
+            // finds the modules installed and only wires `nuxt.config`.
+            await installModules(pm, ctx.projectDir, bareModules, verbose)
+            if (pm === 'pnpm') await approveBuilds(ctx.projectDir, verbose)
             const addArgs = ['nuxi@latest', 'module', 'add', '--cwd', ctx.projectDir, ...bareModules]
             await runNuxiStage(dlxBin, dlxArgs(pm, addArgs), verbose, ctx.projectDir, {
                 checkNuxtInstalled: false,
@@ -264,6 +269,47 @@ export async function missingFromPackageJson(projectDir: string, modules: string
     } catch {
         return modules
     }
+}
+
+/** Installs modules, then the required peers they declare, the way `nuxi module add` would. */
+async function installModules(pm: string, projectDir: string, modules: string[], verbose: boolean): Promise<void> {
+    await runInstall(pm, projectDir, modules, verbose)
+    const peers = await requiredPeers(projectDir, modules)
+    if (peers.length > 0) await runInstall(pm, projectDir, peers, verbose)
+}
+
+async function runInstall(pm: string, projectDir: string, specs: string[], verbose: boolean): Promise<void> {
+    const args = pm === 'npm'
+        ? ['install', ...specs]
+        : pm === 'pnpm' ? ['add', '--ignore-workspace-root-check', ...specs] : ['add', ...specs]
+    const result = await runFiltered(pm, args, verbose, projectDir)
+    if (result.code !== 0 && parseIgnoredBuilds(result.output).length === 0) {
+        const tail = result.output.trim().split(/\r?\n/).slice(-20).join('\n')
+        throw new CLIError(ErrorCode.EXEC_FAILED, `${pm} ${args.join(' ')} exited with code ${result.code}\n${tail}`)
+    }
+}
+
+/** Non-optional peers of `modules` the project does not list yet, as `name@range`. */
+export async function requiredPeers(projectDir: string, modules: string[]): Promise<string[]> {
+    const fsp = await import('node:fs/promises')
+    const readPkg = async (file: string): Promise<Record<string, unknown> | null> =>
+        JSON.parse(await fsp.readFile(file, 'utf8').catch(() => 'null')) as Record<string, unknown> | null
+    const project = await readPkg(path.join(projectDir, 'package.json'))
+    const listed = new Set([
+        ...Object.keys((project?.dependencies ?? {}) as object),
+        ...Object.keys((project?.devDependencies ?? {}) as object),
+    ])
+    const peers = new Map<string, string>()
+    for (const name of modules) {
+        const pkg = await readPkg(path.join(projectDir, 'node_modules', name, 'package.json'))
+        const declared = (pkg?.peerDependencies ?? {}) as Record<string, string>
+        const meta = (pkg?.peerDependenciesMeta ?? {}) as Record<string, { optional?: boolean }>
+        for (const [peer, range] of Object.entries(declared)) {
+            if (listed.has(peer) || modules.includes(peer) || peers.has(peer) || meta[peer]?.optional) continue
+            peers.set(peer, range && range !== '*' && !/\s/.test(range) ? `${peer}@${range}` : peer)
+        }
+    }
+    return [...peers.values()]
 }
 
 async function runNuxiStage(
