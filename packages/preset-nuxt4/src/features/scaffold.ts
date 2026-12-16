@@ -284,7 +284,8 @@ async function installModules(pm: string, projectDir: string, modules: string[],
     const pkg = await readJson<{ dependencies?: Record<string, string> }>(pkgPath)
     pkg.dependencies = { ...pkg.dependencies, ...peers }
     await writeJson(pkgPath, pkg)
-    await runInstall(pm, projectDir, ['install'], verbose)
+    // `--no-frozen-lockfile`: with CI set, pnpm freezes the lockfile by default and refuses the new entries.
+    await runInstall(pm, projectDir, pm === 'pnpm' ? ['install', '--no-frozen-lockfile'] : ['install'], verbose)
 }
 
 async function runInstall(pm: string, projectDir: string, args: string[], verbose: boolean): Promise<void> {
