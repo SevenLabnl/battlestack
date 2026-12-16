@@ -24,7 +24,7 @@ export const userAdminFeature: Feature = {
                     '- `GET /api/users` (admin): list with optional `?search=`',
                     '- `POST /api/users` (admin): create',
                     '- `GET /api/users/[id]` (admin or self): read',
-                    '- `PUT /api/users/[id]` (admin or self; only admins may change `role`). A new email or password ends the user\'s other sessions; role, email and password changes are audited in the same transaction.',
+                    '- `PUT /api/users/[id]` (admin or self; only admins may change `role`). A new role, email or password ends the user\'s other sessions, since the session cookie carries the role; role, email and password changes are audited in the same transaction.',
                     '- `DELETE /api/users/[id]` (admin only; refuses to delete self)',
                     '',
                     'Bootstrap an admin via `SEED_ADMIN_EMAIL` + `SEED_ADMIN_PASSWORD` in `.env`, then `battlestack db:seed`.',

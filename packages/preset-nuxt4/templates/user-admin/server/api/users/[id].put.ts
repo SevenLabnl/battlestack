@@ -56,6 +56,7 @@ export default defineEventHandler(async (event) => {
     if (!existing) throw createError({ statusCode: 404, statusMessage: 'User not found' })
 
     const credentialsChanged = !!body.password || (body.email !== undefined && body.email !== existing.email)
+    const roleChanged = body.role !== undefined && body.role !== existing.role
     const updated = await db.transaction(async (tx) => {
         const [row] = await tx.update(users).set(patch).where(eq(users.id, id)).returning({
             id: users.id,
@@ -70,8 +71,8 @@ export default defineEventHandler(async (event) => {
             await tx.execute(sql`DELETE FROM password_reset_tokens WHERE user_id = ${id}`)
         }
         if (!row) return row
-        // Other sign-ins must not outlive a new address or password; the caller's own session stays.
-        if (credentialsChanged) {
+        // The sealed cookie carries the role, so other sign-ins must not outlive a new role, address or password.
+        if (credentialsChanged || roleChanged) {
             const currentId = (session.secure as { sessionId?: string } | undefined)?.sessionId
             await tx
                 .delete(sessions)
@@ -87,7 +88,7 @@ export default defineEventHandler(async (event) => {
         if (body.password) {
             await logAuditInTx(tx, event, 'user.password.changed', id, { changedBy: session.user.id })
         }
-        if (body.role && body.role !== existing.role) {
+        if (roleChanged) {
             await logAuditInTx(tx, event, 'user.role.changed', id, {
                 from: existing.role,
                 to: body.role,
@@ -98,6 +99,9 @@ export default defineEventHandler(async (event) => {
     })
 
     if (!updated) throw createError({ statusCode: 500, statusMessage: 'Update failed' })
+    if (isSelf) {
+        await setUserSession(event, { user: { ...session.user, email: updated.email, name: updated.name, role: updated.role } })
+    }
 
     return updated
 })

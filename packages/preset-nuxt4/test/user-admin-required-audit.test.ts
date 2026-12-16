@@ -29,10 +29,25 @@ describe('security-relevant changes are audited inside their transaction', () =>
         }
     })
 
-    it('user-admin PUT ends the user\'s other sessions on an email or password change', async () => {
-        const tx = insideTransaction(await read('user-admin/server/api/users/[id].put.ts'))
-        expect(tx).toMatch(/if \(credentialsChanged\) \{[\s\S]*?tx\s*\.delete\(sessions\)/)
+    it('user-admin PUT ends the user\'s other sessions on a role, email or password change', async () => {
+        const src = await read('user-admin/server/api/users/[id].put.ts')
+        expect(src).toMatch(/const roleChanged = body\.role !== undefined && body\.role !== existing\.role/)
+        const tx = insideTransaction(src)
+        expect(tx).toMatch(/if \(credentialsChanged \|\| roleChanged\) \{[\s\S]*?tx\s*\.delete\(sessions\)/)
         expect(tx).toMatch(/ne\(sessions\.id, currentId\)/)
+    })
+
+    it('user-admin PUT rewrites the caller\'s own cookie, which carries the role, after a change to their own account', async () => {
+        const src = await read('user-admin/server/api/users/[id].put.ts')
+        const after = src.slice(src.indexOf('if (!updated)'))
+        expect(after).toMatch(/if \(isSelf\) \{\s*await setUserSession\(event, \{ user: \{ \.\.\.session\.user, email: updated\.email, name: updated\.name, role: updated\.role \} \}\)/)
+    })
+
+    it('the role a route checks comes from the sealed cookie, not from a per-request database read', async () => {
+        const revocation = await read('auth/server/middleware/02.session-revocation.ts')
+        expect(revocation).not.toMatch(/users\.role/)
+        const requireRole = await read('auth/server/utils/auth.ts')
+        expect(requireRole).toMatch(/const session = await requireUserSession\(event\)\s*if \(!session\.user\.role/)
     })
 
     it.each([
