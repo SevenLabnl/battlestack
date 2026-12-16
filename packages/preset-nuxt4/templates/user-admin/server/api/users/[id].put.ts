@@ -100,7 +100,7 @@ export default defineEventHandler(async (event) => {
 
     if (!updated) throw createError({ statusCode: 500, statusMessage: 'Update failed' })
     if (isSelf) {
-        await setUserSession(event, { user: { ...session.user, email: updated.email, name: updated.name, role: updated.role } })
+        await setUserSession(event, { user: { ...session.user, email: updated.email, name: updated.name, role: updated.role as Role } })
     }
 
     return updated
