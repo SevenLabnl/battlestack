@@ -2,7 +2,8 @@ version: 2
 updates:
   # This repo's own dev tooling. Not the npm payload under
   # packages/preset-nuxt4/templates/, which is copied verbatim into generated
-  # projects and is versioned by the features that emit it.
+  # projects and is versioned by the features that emit it. The MCP server
+  # manifest under templates/ has its own entry below.
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -27,6 +28,21 @@ updates:
     commit-message:
       prefix: "ci"
     labels: ["dependencies", "github_actions", "skip-changelog"]
+
+  # The MCP server versions `shared:ai-tool-config` writes into `.mcp.json`. The dependabot-bump
+  # workflow adds the feature bump and changelog line, as for the base image below.
+  - package-ecosystem: npm
+    directory: /packages/preset-nuxt4/templates/ai-tool-config/mcp-servers
+    schedule:
+      interval: weekly
+    # Matches the 3-day release-age window scaffolded projects use.
+    cooldown:
+      default-days: 3
+    groups:
+      mcp-servers:
+        patterns: ["*"]
+    commit-message:
+      prefix: "fix(ai-tool-config)"
 
   # The digest-pinned base image the scaffold emits. The dependabot-bump workflow adds the
   # `shared:docker` bump and a changeset these PRs need.

@@ -1,4 +1,4 @@
-import { boolean, index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { users } from './users'
 
 export const totpSecrets = pgTable('totp_secrets', {
@@ -10,6 +10,8 @@ export const totpSecrets = pgTable('totp_secrets', {
     createdAt: timestamp('created_at').notNull().defaultNow(),
     enabledAt: timestamp('enabled_at'),
     setupExpiresAt: timestamp('setup_expires_at'),
+    /** TOTP time step of the last accepted code; codes from this step or earlier are refused. */
+    lastUsedStep: integer('last_used_step'),
 })
 
 export const backupCodes = pgTable('backup_codes', {

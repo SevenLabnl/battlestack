@@ -21,8 +21,8 @@ export function use2fa() {
         return $fetch<{ unused: number }>('/api/auth/2fa/backup-codes')
     }
 
-    async function generateBackupCodes(): Promise<{ codes: string[] }> {
-        return $fetch<{ codes: string[] }>('/api/auth/2fa/backup-codes/generate', { method: 'POST' })
+    async function generateBackupCodes(code: string): Promise<{ codes: string[] }> {
+        return $fetch<{ codes: string[] }>('/api/auth/2fa/backup-codes/generate', { method: 'POST', body: { code } })
     }
 
     async function redeemBackupCode(code: string): Promise<{ ok: true }> {

@@ -92,13 +92,14 @@
 <script setup lang="ts">
 import { z } from 'zod'
 import { PASSWORD_MIN_LENGTH } from '#shared/utils/password-policy'
+import { isRegistrationOpen } from '#shared/utils/registration'
 
 definePageMeta({ layout: 'auth' })
 
 // Hide the page when self-service signup is closed (the default): throwing a 404 in setup renders Nuxt's real 404 page,
 // making it indistinguishable from a nonexistent route instead of revealing that signup is disabled.
 const runtimeConfig = useRuntimeConfig()
-if (runtimeConfig.public.allowRegistration !== true) {
+if (!isRegistrationOpen(runtimeConfig.public)) {
     throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 }
 

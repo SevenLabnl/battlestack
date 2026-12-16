@@ -1,3 +1,4 @@
+import { generateSync } from 'otplib'
 import { describe, expect, it } from 'vitest'
 import {
     apiGet,
@@ -10,7 +11,7 @@ import { createTestUser } from '~~/test/helpers/users'
 const serverUp = await isServerUp()
 
 // Setup → verify → disable round trip without a real authenticator app. Verify itself is covered in `server/utils/totp.ts` unit tests.
-// Here: the HTTP contract, setup returns secret + URL, status reflects disabled until verify, disable refuses without a current code.
+// Here: the HTTP contract, setup returns secret + URL, status reflects disabled until verify, disable and backup-code generation refuse without a fresh code.
 describe('e2e: auth-2fa', () => {
     it.skipIf(!serverUp)('status reports disabled before setup', async () => {
         const user = await createTestUser()
@@ -56,9 +57,24 @@ describe('e2e: auth-2fa', () => {
 
     it.skipIf(!serverUp)('backup-codes generate refuses when 2FA is not enabled', async () => {
         const user = await createTestUser()
-        const { status } = await apiPost('/api/auth/2fa/backup-codes/generate', {}, user.cookie)
-        // 400: TOTP must be enabled first.
-        expect(status).toBe(400)
+        const { status } = await apiPost('/api/auth/2fa/backup-codes/generate', { code: '123456' }, user.cookie)
+        expect(status).toBe(404)
+    })
+
+    it.skipIf(!serverUp)('a session alone cannot regenerate backup codes or disable 2FA, and a used code is refused', async () => {
+        const user = await createTestUser()
+        const setup = await apiPost<{ secret: string }>('/api/auth/2fa/setup', {}, user.cookie)
+        const code = generateSync({ secret: setup.data!.secret, strategy: 'totp' })
+        const enabled = await apiPost('/api/auth/2fa/verify', { code }, user.cookie)
+        expect(enabled.status).toBe(200)
+
+        const noCode = await apiPost('/api/auth/2fa/backup-codes/generate', {}, user.cookie)
+        expect(noCode.status).toBe(400)
+
+        const replayedGenerate = await apiPost('/api/auth/2fa/backup-codes/generate', { code }, user.cookie)
+        expect(replayedGenerate.status).toBe(401)
+        const replayedDisable = await apiPost('/api/auth/2fa/disable', { code }, user.cookie)
+        expect(replayedDisable.status).toBe(401)
     })
 
     it.skipIf(!serverUp)('backup-codes redeem rejects bogus codes', async () => {

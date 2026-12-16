@@ -79,6 +79,18 @@ describe('pwaFeature: app icons', () => {
     })
 })
 
+describe('pwaFeature: workbox', () => {
+    it('writes no navigation fallback and precaches no HTML', async () => {
+        await pwaFeature.execute(ctx())
+        const cfg = await readFile(path.join(projectDir, 'nuxt.config.ts'), 'utf8')
+
+        // Must be a literal null: @vite-pwa/nuxt substitutes the base URL when the key is missing.
+        expect(cfg).toMatch(/navigateFallback:\s*null/)
+        expect(cfg).toMatch(/globPatterns:\s*\[\s*["']\*\*\/\*\.\{js,css,png,svg,ico\}["']\s*,?\s*\]/)
+        expect(cfg).not.toContain('html')
+    })
+})
+
 /** Exactly what `nuxt4:pwa` 1.0.2 wrote, so the repair path is tested against the real shape. */
 const LEGACY_CONFIG = `export default defineNuxtConfig({
     pwa: {
@@ -154,10 +166,34 @@ describe('pwaFeature: updating a manifest an earlier version wrote', () => {
         expect(cfg).toContain('#00ff00')
     })
 
+    it('clears the legacy navigation fallback and HTML precache', async () => {
+        await pwaFeature.update!(ctx(), prev)
+        const cfg = await readFile(path.join(projectDir, 'nuxt.config.ts'), 'utf8')
+
+        expect(cfg).toMatch(/navigateFallback:\s*null/)
+        expect(cfg).toContain('**/*.{js,css,png,svg,ico}')
+        expect(cfg).not.toContain('html')
+    })
+
+    it('leaves workbox values a project chose for itself alone', async () => {
+        await writeFile(
+            path.join(projectDir, 'nuxt.config.ts'),
+            LEGACY_CONFIG.replace("navigateFallback: '/'", "navigateFallback: '/offline'")
+                .replace("'**/*.{js,css,html,png,svg,ico}'", "'**/*.{js,css,html,woff2}'"),
+            'utf8',
+        )
+        await pwaFeature.update!(ctx(), prev)
+        const cfg = await readFile(path.join(projectDir, 'nuxt.config.ts'), 'utf8')
+
+        expect(cfg).toMatch(/navigateFallback:\s*["']\/offline["']/)
+        expect(cfg).toContain('**/*.{js,css,html,woff2}')
+    })
+
     it('tells the user what it changed', async () => {
         const report = await pwaFeature.update!(ctx(), prev)
         // Silence was the original failure: files written, manifest stale, notes empty.
         expect(report.notes.join('\n')).toMatch(/maskable/)
+        expect(report.notes.join('\n')).toMatch(/navigateFallback/)
     })
 
     it('is idempotent across repeated pulls', async () => {

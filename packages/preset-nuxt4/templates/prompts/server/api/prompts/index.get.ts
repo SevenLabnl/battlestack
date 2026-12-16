@@ -2,6 +2,8 @@ import { count, desc } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '#server/database/client'
 import { prompts } from '#server/database/schema/prompts'
+import { Role } from '#server/database/schema/users'
+import { requireRole } from '#server/utils/auth'
 
 const querySchema = z.object({
     limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -9,7 +11,7 @@ const querySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-    await requireUserSession(event)
+    await requireRole(event, Role.Admin)
     const { limit, offset } = await getValidatedQuery(event, querySchema.parse)
 
     const [rows, totalRow] = await Promise.all([

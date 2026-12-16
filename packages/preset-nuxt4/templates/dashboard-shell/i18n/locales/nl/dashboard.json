@@ -112,6 +112,7 @@
                 "none": "Nog geen back-upcodes gegenereerd.",
                 "generate": "Codes genereren",
                 "regenerate": "Codes opnieuw genereren",
+                "codeLabel": "Huidige 6-cijferige code",
                 "saveTitle": "Sla deze codes nu op",
                 "saveDescription": "Ze worden niet opnieuw getoond. Bewaar ze in een wachtwoordmanager.",
                 "saved": "Ik heb ze opgeslagen",
