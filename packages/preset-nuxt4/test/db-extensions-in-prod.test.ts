@@ -93,7 +93,7 @@ describe('db extensions in prod', () => {
         const dockerfile = await readFile(path.join(projectDir, 'Dockerfile'), 'utf8')
         expect(dockerfile).toContain('cp -R /app/server/database/extensions/. /app/dist-tools/extensions/')
         expect(dockerfile).toContain(
-            'COPY --from=build --chown=node:node /app/dist-tools/extensions/ /app/extensions/',
+            'COPY --from=build /app/dist-tools/extensions/ /app/extensions/',
         )
     })
 

@@ -97,7 +97,7 @@ the commit subjects below them.
 
 The **Changelog entry** check in CI enforces this. A change with nothing to tell
 users can take the `skip-changelog` label; say why in the pull request.
-Dependabot's npm and Actions updates get the label automatically.
+Dependabot's dev-tooling npm and Actions updates get the label automatically.
 
 ## Testing: a test must be able to fail
 

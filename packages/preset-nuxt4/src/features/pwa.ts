@@ -15,6 +15,16 @@ const MASKABLE_ICONS = [
     { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
 ] as const
 
+/**
+ * Server-rendered pages are never precached, so `/` is not in the manifest and a navigation
+ * fallback to it throws when the worker starts. HTML is left out for the same reason.
+ */
+const PRECACHE_GLOB = '**/*.{js,css,png,svg,ico}'
+
+/** Workbox values earlier versions wrote. */
+const LEGACY_NAVIGATE_FALLBACK = '/'
+const LEGACY_PRECACHE_GLOB = '**/*.{js,css,html,png,svg,ico}'
+
 /** Plain icon a pre-icon-pack manifest reused as its maskable entry, mapped to the real one. */
 const DEDICATED_MASKABLE: Record<string, string> = {
     '/icon-192.png': '/icon-maskable-192.png',
@@ -24,7 +34,7 @@ const DEDICATED_MASKABLE: Record<string, string> = {
 /** Progressive Web App via `@vite-pwa/nuxt`. Ships the battlestack icon pack; rebrand before launch. */
 export const pwaFeature: Feature = {
     id: 'nuxt4:pwa',
-    version: '1.1.1',
+    version: '1.1.2',
     label: 'Progressive Web App',
     description: 'Offline-capable installable app via @vite-pwa/nuxt.',
     frameworks: ['nuxt4'],
@@ -46,6 +56,8 @@ export const pwaFeature: Feature = {
                     'Service-worker via `@vite-pwa/nuxt` with `autoUpdate` registration. Manifest is wired in `nuxt.config.ts#pwa`: `@vite-pwa` generates and injects it, so do **not** add a second `public/site.webmanifest`. Icons live at `public/icon-{192,512}.png` plus `public/icon-maskable-{192,512}.png`.',
                     '',
                     'The shipped icons are the battlestack rook. Replace all four with your own branding before launch. The maskable pair is a separate drawing with a 66% safe zone: Android crops it to whatever shape the launcher uses, so it is full-bleed on purpose and must not simply be a copy of the plain icon.',
+                    '',
+                    'The service worker precaches static assets only (`workbox.globPatterns`, no HTML) and has no navigation fallback (`workbox.navigateFallback: null`). Pages are server-rendered, so there is no offline app shell. Do not point the fallback at a prerendered page: the cached page would then answer every navigation, including server routes such as login redirects and downloads, and keep showing signed-in HTML after logout.',
                     '',
                     'Service-worker is **disabled in dev** (`devOptions.enabled: false`) so HMR + auto-reload behave normally. Flip to `true` only when you specifically want to debug SW behaviour locally.',
                 ].join('\n'),
@@ -92,12 +104,14 @@ async function registerPwaConfig(
                         ],
                     },
                     workbox: {
-                        navigateFallback: '/',
-                        globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
+                        // Explicit null: @vite-pwa/nuxt fills in the base URL when the key is absent.
+                        navigateFallback: null,
+                        globPatterns: [PRECACHE_GLOB],
                     },
                 }
             } else {
                 repairManifest(cfg.pwa, notes)
+                repairWorkbox(cfg.pwa, notes)
             }
             // Set unconditionally, unlike the branch above. Off in dev, so the SW leaves HMR alone.
             const pwa = cfg.pwa as Record<string, unknown>
@@ -148,5 +162,21 @@ function repairManifest(pwa: unknown, notes: string[]): void {
     if (manifest.background_color === LEGACY_BACKGROUND_COLOR) {
         manifest.background_color = BRAND_BACKGROUND_COLOR
         notes.push(`pwa: background_color updated to ${BRAND_BACKGROUND_COLOR}`)
+    }
+}
+
+/** Clears the earlier navigation fallback and HTML precache, unless a project changed them. */
+function repairWorkbox(pwa: unknown, notes: string[]): void {
+    const workbox = (pwa as { workbox?: Record<string, unknown> }).workbox
+    if (!workbox) return
+
+    if (workbox.navigateFallback === LEGACY_NAVIGATE_FALLBACK) {
+        workbox.navigateFallback = null
+        notes.push('pwa: workbox.navigateFallback set to null; the service worker no longer answers navigations from cache')
+    }
+    const globs = workbox.globPatterns as unknown[] | undefined
+    if (globs && globs.length === 1 && globs[0] === LEGACY_PRECACHE_GLOB) {
+        globs[0] = PRECACHE_GLOB
+        notes.push('pwa: workbox.globPatterns no longer precaches HTML')
     }
 }

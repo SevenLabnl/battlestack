@@ -1,0 +1,10 @@
+{
+    "name": "battlestack-mcp-servers",
+    "private": true,
+    "description": "Exact versions of the MCP servers shared:ai-tool-config writes into .mcp.json. Read at scaffold time, never installed; Dependabot keeps them current.",
+    "dependencies": {
+        "@mastra/mcp-docs-server": "1.4.1",
+        "@playwright/mcp": "0.0.87",
+        "mcp-remote": "0.18.3"
+    }
+}

@@ -13,6 +13,7 @@ import {
 import { aiToolConfigFeature } from '../src/features/ai-tool-config.js'
 import { playwrightFeature } from '../src/features/playwright.js'
 import { nuxtUiFeature } from '../src/features/nuxt-ui.js'
+import { mastraFeature } from '../src/features/mastra.js'
 import { mockRunContext } from './test-utils.js'
 
 /**
@@ -88,7 +89,7 @@ describe('.mcp.json server gating', () => {
 
         const servers = await mcpServers()
         expect(Object.keys(servers)).toContain('playwright')
-        expect(servers.playwright).toMatchObject({ args: ['-y', '@playwright/mcp@latest'] })
+        expect(servers.playwright).toMatchObject({ args: ['-y', expect.stringMatching(/^@playwright\/mcp@\d+\.\d+\.\d+$/)] })
     })
 
     it('omits the Playwright MCP server when shared:playwright is not enabled', async () => {
@@ -107,6 +108,21 @@ describe('.mcp.json server gating', () => {
         const { ctx: withoutUi } = ctxWith([aiToolConfigFeature])
         await aiToolConfigFeature.execute(withoutUi)
         expect(Object.keys(await mcpServers())).not.toContain('nuxt-ui')
+    })
+
+    it('pins every npx-launched server package to an exact version', async () => {
+        const { ctx } = ctxWith([aiToolConfigFeature, playwrightFeature, nuxtUiFeature, mastraFeature])
+        await aiToolConfigFeature.execute(ctx)
+
+        const raw = await readFile(path.join(projectDir, '.mcp.json'), 'utf8')
+        expect(raw).not.toContain('@latest')
+        const servers = JSON.parse(raw).mcpServers as Record<string, { command: string, args: string[] }>
+        expect(Object.keys(servers).sort()).toEqual(['mastra', 'nuxt', 'nuxt-ui', 'playwright'])
+        for (const [name, entry] of Object.entries(servers)) {
+            expect(entry.command, name).toBe('npx')
+            const pkg = entry.args.find((a) => a !== '-y')
+            expect(pkg, name).toMatch(/^(@[^/@]+\/)?[^/@]+@\d+\.\d+\.\d+$/)
+        }
     })
 
     it('always registers the nuxt docs server for a nuxt4 framework', async () => {
