@@ -31,6 +31,7 @@ import {
     type RunContext,
 } from '@battlestack/core'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
+import { readJson, writeJson } from '@battlestack/core/utils/fs.js'
 import { usersTablePopulated } from '@battlestack/core/utils/db.js'
 import { describePortAttribution, diagnosePort } from '@battlestack/core/utils/port-diagnosis.js'
 import { pmChecks } from '@battlestack/core/utils/preflight.js'
@@ -42,7 +43,7 @@ import { isDatabaseSeeded, markDatabaseSeeded } from './database.js'
 /** Single-shot `nuxi init` with the union of every enabled feature's modules. */
 export const scaffoldFeature: Feature = {
     id: 'nuxt4:scaffold',
-    version: '1.3.0',
+    version: '1.3.1',
     label: 'Scaffold Nuxt project',
     frameworks: ['nuxt4'],
     stage: STAGE.SCAFFOLD,
@@ -206,6 +207,11 @@ export const scaffoldFeature: Feature = {
 
         // Stage 2: `nuxi module add` for bare modules, against the now-installed Nuxt.
         if (bareModules.length > 0) {
+            // nuxi pins each module to its newest release, which the release-age hold refuses for
+            // its first days. The package manager resolves to a release old enough, and nuxi then
+            // finds the modules installed and only wires `nuxt.config`.
+            await installModules(pm, ctx.projectDir, bareModules, verbose)
+            if (pm === 'pnpm') await approveBuilds(ctx.projectDir, verbose)
             const addArgs = ['nuxi@latest', 'module', 'add', '--cwd', ctx.projectDir, ...bareModules]
             await runNuxiStage(dlxBin, dlxArgs(pm, addArgs), verbose, ctx.projectDir, {
                 checkNuxtInstalled: false,
@@ -264,6 +270,53 @@ export async function missingFromPackageJson(projectDir: string, modules: string
     } catch {
         return modules
     }
+}
+
+/** Installs modules, then the required peers they declare, the way `nuxi module add` would. */
+async function installModules(pm: string, projectDir: string, modules: string[], verbose: boolean): Promise<void> {
+    const add = pm === 'npm' ? ['install'] : pm === 'pnpm' ? ['add', '--ignore-workspace-root-check'] : ['add']
+    await runInstall(pm, projectDir, [...add, ...modules], verbose)
+    const peers = await requiredPeers(projectDir, modules)
+    if (Object.keys(peers).length === 0) return
+    // Written into package.json, not passed as `name@range`: a range's `^` or `>` is special to
+    // cmd.exe, which runs the package manager's shim on Windows.
+    const pkgPath = path.join(projectDir, 'package.json')
+    const pkg = await readJson<{ dependencies?: Record<string, string> }>(pkgPath)
+    pkg.dependencies = { ...pkg.dependencies, ...peers }
+    await writeJson(pkgPath, pkg)
+    // `--no-frozen-lockfile`: with CI set, pnpm freezes the lockfile by default and refuses the new entries.
+    await runInstall(pm, projectDir, pm === 'pnpm' ? ['install', '--no-frozen-lockfile'] : ['install'], verbose)
+}
+
+async function runInstall(pm: string, projectDir: string, args: string[], verbose: boolean): Promise<void> {
+    const result = await runFiltered(pm, args, verbose, projectDir)
+    if (result.code !== 0 && parseIgnoredBuilds(result.output).length === 0) {
+        const tail = result.output.trim().split(/\r?\n/).slice(-20).join('\n')
+        throw new CLIError(ErrorCode.EXEC_FAILED, `${pm} ${args.join(' ')} exited with code ${result.code}\n${tail}`)
+    }
+}
+
+/** Non-optional peers of `modules` the project does not list yet, with the range each module asks for. */
+export async function requiredPeers(projectDir: string, modules: string[]): Promise<Record<string, string>> {
+    const fsp = await import('node:fs/promises')
+    const readPkg = async (file: string): Promise<Record<string, unknown> | null> =>
+        JSON.parse(await fsp.readFile(file, 'utf8').catch(() => 'null')) as Record<string, unknown> | null
+    const project = await readPkg(path.join(projectDir, 'package.json'))
+    const listed = new Set([
+        ...Object.keys((project?.dependencies ?? {}) as object),
+        ...Object.keys((project?.devDependencies ?? {}) as object),
+    ])
+    const peers: Record<string, string> = {}
+    for (const name of modules) {
+        const pkg = await readPkg(path.join(projectDir, 'node_modules', name, 'package.json'))
+        const declared = (pkg?.peerDependencies ?? {}) as Record<string, string>
+        const meta = (pkg?.peerDependenciesMeta ?? {}) as Record<string, { optional?: boolean }>
+        for (const [peer, range] of Object.entries(declared)) {
+            if (listed.has(peer) || modules.includes(peer) || peer in peers || meta[peer]?.optional) continue
+            peers[peer] = range || '*'
+        }
+    }
+    return peers
 }
 
 async function runNuxiStage(

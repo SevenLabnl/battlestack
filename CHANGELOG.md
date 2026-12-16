@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A new project scaffolds again when a Nuxt module it adds had a release in the
+  last 3 days. `nuxt4:scaffold` 1.3.1 installs the modules itself, so the
+  release-age hold picks the newest release that is old enough, instead of
+  letting `nuxi module add` pin the newest one, which the hold refused.
 - `shared:package-policy` 2.0.1 no longer writes `minimumReleaseAgeStrict: false`,
   and `battlestack pull` removes the line it wrote before. With `false`, pnpm
   installed a release younger than 3 days whenever nothing older matched, and
