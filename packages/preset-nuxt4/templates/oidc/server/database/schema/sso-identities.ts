@@ -1,4 +1,4 @@
-import { index, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { users } from './users'
 import { sessions } from './sessions'
 
@@ -40,6 +40,8 @@ export const ssoLogins = pgTable('sso_logins', {
     idToken: text('id_token').notNull(),
     refreshToken: text('refresh_token'),
     checkedAt: timestamp('checked_at').notNull().defaultNow(),
+    /** Re-checks in a row that reached no verdict; reset by the next one that does. */
+    failedChecks: integer('failed_checks').notNull().default(0),
     createdAt: timestamp('created_at').notNull().defaultNow(),
 }, (t) => [
     index('sso_logins_issuer_sid_idx').on(t.issuer, t.sid),

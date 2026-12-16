@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSsoConfig, refreshFailureEndsSession, ssoAccountDecision, ssoSessionDecision } from '../../server/utils/sso-policy.js'
+import { failedCheckEndsSession, parseSsoConfig, refreshFailureEndsSession, SSO_MAX_FAILED_CHECKS, ssoAccountDecision, ssoSessionDecision } from '../../server/utils/sso-policy.js'
 
 const BASE = {
     issuer: 'https://auth.example.test/application/o/app/',
@@ -22,7 +22,24 @@ describe('parseSsoConfig', () => {
             roleMap: '',
             revalidateMinutes: 15,
             linkByEmail: false,
+            maxAgeSeconds: null,
+            prompt: '',
         })
+    })
+
+    it('reads max_age and prompt, treating empty and 0 as off', () => {
+        expect(parseSsoConfig({ ...BASE, maxAgeSeconds: '3600', prompt: ' login ' })).toMatchObject({ maxAgeSeconds: 3600, prompt: 'login' })
+        expect(parseSsoConfig({ ...BASE, maxAgeSeconds: 600 })?.maxAgeSeconds).toBe(600)
+        expect(parseSsoConfig({ ...BASE, maxAgeSeconds: 0 })?.maxAgeSeconds).toBeNull()
+        expect(parseSsoConfig({ ...BASE, maxAgeSeconds: '' })?.maxAgeSeconds).toBeNull()
+        expect(parseSsoConfig({ ...BASE, prompt: 'login  consent' })?.prompt).toBe('login consent')
+    })
+
+    it('throws on an unusable max_age or prompt instead of silently not sending it', () => {
+        expect(() => parseSsoConfig({ ...BASE, maxAgeSeconds: '1h' })).toThrow(/NUXT_SSO_MAX_AGE_SECONDS/)
+        expect(() => parseSsoConfig({ ...BASE, maxAgeSeconds: -5 })).toThrow(/NUXT_SSO_MAX_AGE_SECONDS/)
+        expect(() => parseSsoConfig({ ...BASE, prompt: 'none' })).toThrow(/NUXT_SSO_PROMPT/)
+        expect(() => parseSsoConfig({ ...BASE, prompt: 'Login' })).toThrow(/NUXT_SSO_PROMPT/)
     })
 
     it('keeps the issuer and redirect URL as written, adding only the issuer\'s trailing slash', () => {
@@ -82,9 +99,18 @@ describe('ssoSessionDecision', () => {
 })
 
 describe('refreshFailureEndsSession', () => {
-    it('ends on a refusal, keeps the session when the provider is unreachable', () => {
+    it('ends at once on a refusal only; other failures count as failed re-checks', () => {
         for (const status of [400, 401, 403]) expect(refreshFailureEndsSession(status)).toBe(true)
         for (const status of [undefined, 429, 500, 503]) expect(refreshFailureEndsSession(status)).toBe(false)
+    })
+})
+
+describe('failedCheckEndsSession', () => {
+    it('keeps the session through a short outage and ends it after a bounded number of failed re-checks in a row', () => {
+        expect(SSO_MAX_FAILED_CHECKS).toBeGreaterThan(1)
+        for (let n = 1; n < SSO_MAX_FAILED_CHECKS; n++) expect(failedCheckEndsSession(n)).toBe(false)
+        expect(failedCheckEndsSession(SSO_MAX_FAILED_CHECKS)).toBe(true)
+        expect(failedCheckEndsSession(SSO_MAX_FAILED_CHECKS + 1)).toBe(true)
     })
 })
 
