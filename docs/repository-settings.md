@@ -105,8 +105,9 @@ needed. Use it for a change that doesn't alter what a feature emits for existing
 projects, and say why in the pull request.
 
 **`skip-changelog` does the same for the Changelog entry check**, for a change
-under `packages/` with nothing to tell users. Dependabot applies it to its npm
-and Actions updates.
+under `packages/` with nothing to tell users. Dependabot applies it to its
+dev-tooling npm and Actions updates. Its base image and MCP server updates change
+what a scaffold emits, so they get a changelog line instead.
 
 ## Auto-merge
 
