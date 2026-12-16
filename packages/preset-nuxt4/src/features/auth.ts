@@ -32,7 +32,7 @@ function titleCase(slug: string): string {
 /** Session auth on `nuxt-auth-utils`. The sealed cookie carries an opaque sessionId. */
 export const authFeature: Feature = {
     id: 'nuxt4:auth',
-    version: '1.13.0',
+    version: '1.14.0',
     label: 'Session-based auth (argon2id)',
     frameworks: ['nuxt4'],
     stage: STAGE.AUTH,
@@ -74,6 +74,15 @@ export const authFeature: Feature = {
                     '',
                     'Mechanism: CLI builds an HMAC-signed token with `NUXT_APP_SECRET`, the secret session cookies are sealed from, and opens `/auth/magic-login?token=…&sig=…` on the running dev server. The Nuxt page (`app/pages/auth/magic-login.vue`) POSTs the token to `/api/auth/magic-login`, which verifies the HMAC, calls `createDbSession`, and sets the session cookie; the page then client-side navigates to `/dashboard`. The endpoint stacks two guards (`NODE_ENV !== \'production\'` AND the request `host` header must resolve to a local hostname: `localhost`, `127.0.0.1`, `::1`, `0.0.0.0`, `*.local`, or `*.battlestack.test`), so even a dev-tagged server tunnelled through ngrok or exposed publicly returns 404. Tokens expire after 60 seconds.',
                     '',
+                    '### Client address behind a proxy',
+                    '',
+                    '`getClientIP(event)` (`server/utils/request-ip.ts`) is the client address for rate limits, the `sessions.ip` column and the audit log. By default it is the socket peer and every forwarded header is ignored, so a client cannot pick its own address. Behind a reverse proxy, load balancer or ingress, list the proxy addresses in `NUXT_TRUSTED_PROXY_ADDRESSES` (IP addresses or CIDR ranges, comma-separated). The header in `NUXT_CLIENT_IP_HEADER` (default `x-forwarded-for`) is then read right to left and the first entry that is not a trusted proxy is the client.',
+                    '',
+                    '- Kubernetes ingress or a load balancer on a private network: set `NUXT_TRUSTED_PROXY_ADDRESSES` to the pod or subnet range, e.g. `10.0.0.0/8`.',
+                    '- Cloudflare in front of that: either add the Cloudflare ranges to the list as well, or set `NUXT_CLIENT_IP_HEADER=cf-connecting-ip` when nothing can reach the app except through Cloudflare.',
+                    '',
+                    'Without this setting every client behind the proxy shares the proxy address, so they all share one login rate-limit bucket. A production server logs one warning when it sees a forwarded header while the list is empty. An invalid entry fails every request with an error naming the variable.',
+                    '',
                     '### Self-service registration',
                     '',
                     'Registration is **off by default**. Both `/signup` and `POST /api/auth/signup` return 404 until you flip `NUXT_PUBLIC_ALLOW_REGISTRATION=true` (or set `runtimeConfig.public.allowRegistration: true` in `nuxt.config.ts`). The login page hides the "Create account" link automatically when the flag is off.',
@@ -108,6 +117,22 @@ export const authFeature: Feature = {
                 group: 'Security',
                 description:
                     'Comma-separated origin allowlist for mutating requests (server/middleware/01.origin-check.ts). Empty in dev = allow all.',
+            },
+            {
+                key: 'NUXT_TRUSTED_PROXY_ADDRESSES',
+                value: '',
+                example: '10.0.0.0/8,fd00::/8',
+                group: 'Security',
+                description:
+                    'Comma-separated IP addresses and CIDR ranges of the reverse proxies or load balancers in front of the app. Only a request whose socket peer is listed here may set the client address through `NUXT_CLIENT_IP_HEADER`. Empty (default) = the socket address is the client address.',
+            },
+            {
+                key: 'NUXT_CLIENT_IP_HEADER',
+                value: 'x-forwarded-for',
+                example: 'x-forwarded-for',
+                group: 'Security',
+                description:
+                    'Header that carries the client address from a trusted proxy. The right-most entry that is not a trusted proxy is used. Set `cf-connecting-ip` when Cloudflare is the only way in.',
             },
             {
                 key: 'NUXT_RATE_LIMIT_DISABLED',
@@ -195,6 +220,9 @@ export const authFeature: Feature = {
         if (migrated || (prev && versionBelow(prev.version, '1.11.0'))) {
             result.actions = [...(result.actions ?? []), APP_SECRET_ACTION]
         }
+        if (prev && versionBelow(prev.version, '1.14.0')) {
+            result.actions = [...(result.actions ?? []), TRUSTED_PROXY_ACTION]
+        }
         await emitRecoveryHookStub(ctx)
         await emitAuditStub(ctx)
         return result
@@ -273,6 +301,12 @@ export const APP_SECRET_ACTION = 'nuxt-auth-utils 0.6 seals sessions with a key 
     + '`NUXT_SESSION_PASSWORD`. Before deploying, set `NUXT_APP_SECRET` (at least 32 characters; the old '
     + '`NUXT_SESSION_PASSWORD` value works) in every deployed environment and CI secret, and remove '
     + '`NUXT_SESSION_PASSWORD`. Production refuses to boot without it. Every user is logged out once.'
+
+export const TRUSTED_PROXY_ACTION = 'The client address no longer comes from `cf-connecting-ip` or `x-forwarded-for` unless the '
+    + 'request arrives from a trusted proxy. Before deploying behind a reverse proxy, load balancer, ingress or Cloudflare, set '
+    + '`NUXT_TRUSTED_PROXY_ADDRESSES` (IP addresses or CIDR ranges of the proxies) in every deployed environment, and '
+    + '`NUXT_CLIENT_IP_HEADER=cf-connecting-ip` if you relied on Cloudflare\'s header. Without it all clients share one '
+    + 'login rate-limit bucket.'
 
 export function versionBelow(version: string, floor: string): boolean {
     const parts = (v: string) => v.split('-')[0]!.split('.').map(Number)
@@ -507,6 +541,8 @@ async function postPatches(projectDir: string): Promise<void> {
             allowedOrigins: '',
             // Must be registered: `NUXT_RATE_LIMIT_DISABLED` only binds onto an existing key.
             rateLimitDisabled: false,
+            trustedProxyAddresses: '',
+            clientIpHeader: 'x-forwarded-for',
         })
         c.mergeRuntimePublic({
             appUrl: '',
