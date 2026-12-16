@@ -1,23 +1,20 @@
+import { z } from 'zod'
 import { eq } from 'drizzle-orm'
 import { db } from '#server/database/client'
-import { backupCodes, totpSecrets } from '#server/database/schema/auth-2fa'
+import { backupCodes } from '#server/database/schema/auth-2fa'
 import { generateBackupCodes, hashBackupCode } from '#server/utils/backup-codes'
+import { requireFreshTotpCode } from '#server/utils/totp-step-up'
 import { tryLogAudit } from '#server/utils/audit-bridge'
+
+const schema = z.object({
+    code: z.string().regex(/^\d{6}$/, 'Code must be 6 digits'),
+})
 
 export default defineEventHandler(async (event) => {
     const { user } = await requireUserSession(event)
+    const { code } = await readValidatedBody(event, schema.parse)
 
-    const [totp] = await db
-        .select({ enabled: totpSecrets.enabled })
-        .from(totpSecrets)
-        .where(eq(totpSecrets.userId, user.id))
-        .limit(1)
-    if (!totp?.enabled) {
-        throw createError({
-            statusCode: 400,
-            statusMessage: 'Enable two-factor authentication before generating backup codes',
-        })
-    }
+    await requireFreshTotpCode(event, user.id, code)
 
     const codes = generateBackupCodes()
 

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { and, eq, isNull } from 'drizzle-orm'
 import { db } from '#server/database/client'
 import { backupCodes, totpSecrets } from '#server/database/schema/auth-2fa'
-import { decryptSecret, verifyTotp } from '#server/utils/totp'
+import { acceptTotpCode } from '#server/utils/totp'
 import { generateBackupCodes, hashBackupCode } from '#server/utils/backup-codes'
 import { tryLogAudit } from '#server/utils/audit-bridge'
 
@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
         })
     }
 
-    const ok = verifyTotp(decryptSecret(row.enc), code)
+    const ok = await acceptTotpCode(user.id, row.enc, code)
     if (!ok) throw createError({ statusCode: 401, statusMessage: 'Invalid code' })
 
     const updated = await db
