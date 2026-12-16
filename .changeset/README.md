@@ -33,6 +33,8 @@ than a package's own `test/` and `README.md`) adds or edits a file here. Run
 - **One change, one file.** When a pull request changes something that already
   has a pending changeset, edit that file instead of adding a second one.
 
+Agents follow the `changeset` skill in `.claude/skills/changeset/`.
+
 Never edit `CHANGELOG.md` yourself and never add a `## Unreleased` section. The
 **Changelog entry** check in CI fails on both, and on a malformed changeset. A
 change with nothing to tell users takes the `skip-changelog` label.
