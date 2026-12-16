@@ -29,7 +29,7 @@ updates:
     labels: ["dependencies", "github_actions", "skip-changelog"]
 
   # The digest-pinned base image the scaffold emits. The dependabot-bump workflow adds the
-  # `shared:docker` bump and a changelog line these PRs need.
+  # `shared:docker` bump and a changeset these PRs need.
   - package-ecosystem: docker
     directory: /packages/preset-nuxt4/templates/docker
     schedule:

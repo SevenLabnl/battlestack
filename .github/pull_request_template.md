@@ -64,10 +64,10 @@ CI gates this, so an unbumped feature fails the run before anything else.
 Skip this section if nothing under `packages/` changes, other than a package's own
 `test/` or `README.md`.
 
-Prepare release turns `## Unreleased` in `CHANGELOG.md` into the release notes,
-so an entry missing there is missing from the release.
+Prepare release turns the changesets in `.changeset/` into the release notes,
+so a change without one is missing from the release.
 
-- [ ] I added a line under `## Unreleased` saying what changes for someone using battlestack
+- [ ] I added or edited a changeset (`pnpm changeset`, see `.changeset/README.md`) saying what changes for someone using battlestack
 - [ ] Not applicable
 
 CI gates this. For a change with nothing to tell users, add the `skip-changelog` label and say why here.

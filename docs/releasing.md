@@ -27,9 +27,11 @@ Publishable packages:
 
 ## Cutting a stable release
 
-1. **Actions -> Prepare release -> Run workflow** from `main`, pick `patch`,
-   `minor` or `major`. It bumps every publishable `package.json`, prepends a
-   `CHANGELOG.md` stanza and opens a PR titled `release: v<version>`.
+1. **Actions -> Prepare release -> Run workflow** from `main`. It runs
+   `pnpm version-packages`: the pending changesets in `.changeset/` pick the
+   version (the highest bump among them wins), every publishable `package.json`
+   gets it, the changesets become a new `CHANGELOG.md` stanza and are deleted,
+   and it opens a PR titled `release: v<version>`. With no changesets it fails.
 2. Review and merge that PR. This is where the version number gets human
    approval. CI runs on it like any other PR, because the branch and the PR are
    authored with `RELEASE_PR_TOKEN` rather than `GITHUB_TOKEN`.
@@ -55,9 +57,12 @@ needs no reviewer approval and is not subject to the `release` environment's
 
 ## Cutting a `next` prerelease
 
-1. **Prepare release** with `level: preminor` (or `prepatch` / `premajor` /
-   `prerelease`) and `preid: next`. From `0.2.0` that produces `0.3.0-next.0`.
-   Running `prerelease` again produces `0.3.0-next.1`.
+1. Prepare release makes stable versions only. For a prerelease, branch from
+   `main`, run `pnpm version:bump preminor --preid next` (or `prepatch` /
+   `premajor` / `prerelease`) and `pnpm version:changelog`, and open a
+   `release/v<version>` PR yourself. From `0.2.0` that produces `0.3.0-next.0`;
+   `prerelease` again produces `0.3.0-next.1`. Leave the changesets in place for
+   the stable release.
 2. Merge the PR, then run **Release** with `dry_run: false`. `channel: auto`
    resolves the dist-tag from the prerelease identifier, so it publishes under
    `next`.
@@ -67,8 +72,8 @@ needs no reviewer approval and is not subject to the `release` environment's
 A prerelease gets a `v<version>` tag and a GitHub release marked prerelease. It
 does **not** move `production`, because `production` tracks `latest`.
 
-To graduate a prerelease, run **Prepare release** with `patch`, `minor` or
-`major`: `0.3.0-next.3` plus `minor` becomes `0.3.0`.
+To graduate a prerelease, run **Prepare release**: the pending changesets
+version `0.3.0-next.3` to `0.3.0`.
 
 The workflow refuses to publish a prerelease version under the `latest`
 dist-tag.
@@ -78,8 +83,10 @@ dist-tag.
 ```sh
 pnpm version:print              # the current lockstep version
 pnpm version:check              # all agree, internal deps are workspace:*, a bin exists
-pnpm version:bump minor         # rewrite every publishable package.json
-pnpm version:bump prerelease --preid next
+pnpm changeset                  # add a changeset for your change
+pnpm changeset status           # the pending changesets and the version they make
+pnpm version-packages           # what Prepare release runs: version + CHANGELOG from the changesets
+pnpm version:bump prerelease --preid next   # prereleases only, by hand
 pnpm version:set 1.0.0
 pnpm version:changelog          # prepend a stanza for the current version
 pnpm pack:smoke                 # build, pack, install the tarballs, run the binary

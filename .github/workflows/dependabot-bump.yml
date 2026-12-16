@@ -2,7 +2,7 @@ name: Dependabot feature bump
 
 # A Dependabot PR that changes a template a scaffold emits (the Dockerfile's base image, for one)
 # must bump that feature's version, or existing projects never get it on `battlestack pull`, and
-# it needs a changelog line. This adds both to the PR, as a person would.
+# it needs a changeset. This adds both to the PR, as a person would.
 #
 # `pull_request_target` runs with this repository's secrets, which a Dependabot-triggered
 # `pull_request` run cannot read. The push uses RELEASE_PR_TOKEN because GitHub starts no
@@ -35,32 +35,29 @@ jobs:
         with:
           node-version: '24'
 
+      # Against the latest release tag, as CI checks: a feature already bumped since then passes.
       - name: Bump the features the version gate would fail on
-        env:
-          BUMP_CHECK_BASE: origin/${{ github.event.pull_request.base.ref }}
         run: npx -y tsx@4.23.15 scripts/bump-check.ts --check --fix
 
-      - name: Add a changelog line
+      - name: Add a changeset
         env:
           TITLE: ${{ github.event.pull_request.title }}
-          BASE: origin/${{ github.event.pull_request.base.ref }}
+          NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          set -euo pipefail
+          # Only a PR the step above had to bump ships something to describe.
           git diff --quiet -- packages && exit 0
-          git diff --quiet "$BASE" -- CHANGELOG.md || exit 0
+          file=".changeset/dependabot-${NUMBER}.md"
+          [ -f "$file" ] && exit 0
           # "fix(docker): bump node from a to b in /x" -> "Bump node from a to b in /x."
           line="$(printf '%s' "$TITLE" | sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/^./\U&/; s/\.?$/./')"
-          node -e '
-            const fs = require("fs")
-            const s = fs.readFileSync("CHANGELOG.md", "utf8")
-            const head = "## Unreleased\n\n"
-            if (!s.includes(head)) process.exit(1)
-            fs.writeFileSync("CHANGELOG.md", s.replace(head, `${head}- ${process.argv[1]}\n`))
-          ' "$line"
+          printf -- '---\n"battlestack": patch\n---\n\n- %s\n' "$line" > "$file"
 
       - name: Commit and push
         run: |
-          git diff --quiet && { echo "No feature needed a bump."; exit 0; }
+          [ -z "$(git status --porcelain -- packages .changeset)" ] && { echo "No feature needed a bump."; exit 0; }
           git config user.name "battlestack-bot"
           git config user.email "battlestack-bot@users.noreply.github.com"
-          git commit -am "chore: bump the features this dependency update changes"
+          git add -A packages .changeset
+          git commit -m "chore: bump the features this dependency update changes"
           git push origin HEAD:${{ github.event.pull_request.head.ref }}

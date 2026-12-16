@@ -17,6 +17,8 @@
         "version:set": "node scripts/release-version.mjs --set",
         "version:bump": "node scripts/release-version.mjs --bump",
         "version:changelog": "node scripts/release-version.mjs --changelog",
+        "changeset": "changeset",
+        "version-packages": "node scripts/changeset-version.mjs",
         "test": "vitest run",
         "test:watch": "vitest",
         "build": "tsc -b tsconfig.build.json && node scripts/build-post.mjs",
@@ -27,6 +29,7 @@
         "race:replicas": "node scripts/replica-race.mjs"
     },
     "devDependencies": {
+        "@changesets/cli": "3.2.0",
         "@types/node": "^26.6.12",
         "tsx": "^4.23.15",
         "typescript": "^7.0.2",

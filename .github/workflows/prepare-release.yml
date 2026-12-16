@@ -1,27 +1,11 @@
 name: Prepare release
 
-# Opens a pull request that bumps every publishable package to one new version
-# and prepends a CHANGELOG stanza. Merging that PR is the human approval of the
-# version number; `Release` then publishes it on a separate manual dispatch.
+# Opens a pull request that turns the pending changesets in `.changeset/` into one new
+# version for every publishable package and a CHANGELOG stanza. The highest bump among
+# the changesets sets the version. Merging that PR is the human approval of the version
+# number; `Release` then publishes it on a separate manual dispatch.
 on:
   workflow_dispatch:
-    inputs:
-      level:
-        description: 'Version step'
-        type: choice
-        default: patch
-        options:
-          - patch
-          - minor
-          - major
-          - prepatch
-          - preminor
-          - premajor
-          - prerelease
-      preid:
-        description: 'Prerelease identifier for the pre* levels'
-        type: string
-        default: next
 
 # The push and the PR are authored with `RELEASE_PR_TOKEN`, not GITHUB_TOKEN,
 # because GitHub runs no workflows for events a GITHUB_TOKEN triggered: the
@@ -92,26 +76,19 @@ jobs:
       # `preid` is a free-text input, and interpolation happens before bash
       # parses the line, so a value containing a quote would run as code in a
       # job holding `contents: write` and `pull-requests: write`.
-      - name: Bump the workspace version
+      - name: Version the packages from the changesets
         id: bump
-        env:
-          LEVEL: ${{ inputs.level }}
-          PREID: ${{ inputs.preid }}
         run: |
           set -euo pipefail
           FROM=$(node scripts/release-version.mjs --print)
-          node scripts/release-version.mjs --bump "$LEVEL" --preid "$PREID"
-          # Re-read rather than parsing the bump output: `TO=$(... | tail -1)`
-          # reported the exit status of `tail`, so a failed bump yielded an
-          # empty version and the run went on to commit `release: v` and a
-          # duplicate changelog stanza.
+          pnpm version-packages
+          # Re-read rather than parsing the script output, so a failed step cannot
+          # yield an empty version and a `release: v` commit.
           TO=$(node scripts/release-version.mjs --print)
           if [ -z "$TO" ] || [ "$TO" = "$FROM" ]; then
-            echo "::error::the bump did not change the version ($FROM -> '$TO')"
+            echo "::error::versioning did not change the version ($FROM -> '$TO')"
             exit 1
           fi
-          node scripts/release-version.mjs --changelog
-          node scripts/release-version.mjs --check
           echo "from=$FROM" >> "$GITHUB_OUTPUT"
           echo "to=$TO" >> "$GITHUB_OUTPUT"
 
@@ -127,13 +104,13 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git checkout -b "$BRANCH"
-          git add packages/*/package.json CHANGELOG.md
+          git add -A packages/*/package.json CHANGELOG.md .changeset
           git commit -m "release: v$TO"
           git fetch origin "$BRANCH" || true
           git push --force-with-lease origin "$BRANCH"
 
           cat > /tmp/pr-body.md <<BODY
-          Bumps every publishable package from \`$FROM\` to \`$TO\` and prepends the changelog stanza.
+          Bumps every publishable package from \`$FROM\` to \`$TO\` from the pending changesets, and prepends their changelog stanza.
 
           ## Next steps
 
