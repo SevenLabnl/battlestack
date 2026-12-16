@@ -7,4 +7,4 @@
   be written, the change fails. A new role, e-mail or password set in user
   admin signs that user out of their other sessions. `audit_events` gets two
   indexes. Run `battlestack pull` (first, if `battlestack add` asks for it),
-  then `battlestack db:generate`, and deploy the migration.
+  then commit and deploy the migration it generates.

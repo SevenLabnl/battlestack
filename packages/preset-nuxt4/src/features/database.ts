@@ -28,6 +28,7 @@ import { applyDbExtensions, waitForPgReady } from '@battlestack/core/utils/db.js
 import { ui } from '@battlestack/tui'
 import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { versionBelow } from './auth.js'
 
 /** Sets `state.seeded` on the `nuxt4:database` manifest record. No-op when already `true`. */
 export async function markDatabaseSeeded(projectDir: string, featureFqid: string): Promise<void> {
@@ -477,6 +478,9 @@ export const databaseFeature: Feature = {
         await emitCompose(ctx)
         await registerRuntimeConfig(ctx.projectDir)
         report.written.push(COMPOSE_FILE)
+        if (prev && versionBelow(prev.version, '1.7.7')) {
+            report.actions = [...(report.actions ?? []), STATEMENT_TIMEOUT_ACTION]
+        }
         return report
     },
 
@@ -657,3 +661,7 @@ export async function storeUsersBase(ctx: RunContext): Promise<void> {
     const base = templatesDir(import.meta.url, '..', '..', 'templates', 'database-users', 'base', 'server', 'database', 'schema', 'users.ts')
     await storeBase(ctx.projectDir, await readFile(base))
 }
+
+export const STATEMENT_TIMEOUT_ACTION = 'The database pool now sets `statement_timeout` (30 seconds) when it connects. PgBouncer refuses that '
+    + 'by default: behind PgBouncer, set `NUXT_DATABASE_STATEMENT_TIMEOUT_MS=0` or add `statement_timeout` to '
+    + '`ignore_startup_parameters` before you deploy.'

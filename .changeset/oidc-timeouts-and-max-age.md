@@ -6,5 +6,5 @@
   provider cannot be reached, a session ends after three failed re-checks in a
   row (about 45 minutes with the defaults). New optional `NUXT_SSO_MAX_AGE_SECONDS`
   and `NUXT_SSO_PROMPT` ask the provider for a fresh sign-in. Run
-  `battlestack pull`, then `battlestack db:generate` for
-  `sso_logins.failed_checks`, and deploy the migration.
+  `battlestack pull`, then commit and deploy the migration it generates for
+  `sso_logins.failed_checks`.

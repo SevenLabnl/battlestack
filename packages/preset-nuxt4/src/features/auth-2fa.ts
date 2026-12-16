@@ -71,7 +71,11 @@ export const auth2faFeature: Feature = {
     },
 
     async execute(ctx) {
-        await assertInstalledAtLeast(ctx, 'nuxt4:auth-2fa', { 'nuxt4:auth': AUDIT_IN_TX_SINCE['nuxt4:auth'] })
+        await assertInstalledAtLeast(ctx, 'nuxt4:auth-2fa', {
+            'nuxt4:auth': AUDIT_IN_TX_SINCE['nuxt4:auth'],
+            // Older dashboard-shell pages call the backup-code endpoint without the code it now requires.
+            'nuxt4:dashboard-shell': '1.4.1',
+        })
         await emitTemplate(ctx, 'nuxt4:auth-2fa', import.meta.url, 'auth-2fa')
         await registerRuntimeConfig(ctx.projectDir)
     },

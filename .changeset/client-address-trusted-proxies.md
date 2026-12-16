@@ -10,4 +10,4 @@
   `x-forwarded-for`). Rate limits, sessions and the audit log use that address.
   Behind an ingress or load balancer, set `NUXT_TRUSTED_PROXY_ADDRESSES` in every
   environment before you deploy, and `NUXT_CLIENT_IP_HEADER=cf-connecting-ip`
-  behind Cloudflare. Without it every user shares one login rate limit.
+  when the app is reachable only through Cloudflare. Without it every user shares one login rate limit.

@@ -38,7 +38,7 @@ function auditRow(event: H3Event | null, action: AuditAction, userId: string | n
     return {
         userId,
         action,
-        ip: event ? (getRequestIP(event, { xForwardedFor: true }) ?? null) : null,
+        ip: event ? (getRequestIP(event) ?? null) : null,
         userAgent: event ? (getRequestHeader(event, 'user-agent') ?? null) : null,
         metadata: metadata ? JSON.stringify(metadata) : null,
     }
