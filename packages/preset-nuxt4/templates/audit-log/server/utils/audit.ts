@@ -32,6 +32,18 @@ export type AuditAction
         | 'file.uploaded'
         | 'file.deleted'
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+function auditRow(event: H3Event | null, action: AuditAction, userId: string | null, metadata?: Record<string, unknown>) {
+    return {
+        userId,
+        action,
+        ip: event ? (getRequestIP(event, { xForwardedFor: true }) ?? null) : null,
+        userAgent: event ? (getRequestHeader(event, 'user-agent') ?? null) : null,
+        metadata: metadata ? JSON.stringify(metadata) : null,
+    }
+}
+
 /** Best-effort audit insert; logs to console on failure. */
 export async function logAuditEvent(
     event: H3Event | null,
@@ -40,14 +52,19 @@ export async function logAuditEvent(
     metadata?: Record<string, unknown>,
 ): Promise<void> {
     try {
-        await db.insert(auditEvents).values({
-            userId,
-            action,
-            ip: event ? (getRequestIP(event, { xForwardedFor: true }) ?? null) : null,
-            userAgent: event ? (getRequestHeader(event, 'user-agent') ?? null) : null,
-            metadata: metadata ? JSON.stringify(metadata) : null,
-        })
+        await db.insert(auditEvents).values(auditRow(event, action, userId, metadata))
     } catch (err) {
         console.error('[audit] failed to log event', action, err)
     }
+}
+
+/** Audit insert inside the caller's transaction. Throws on failure, so the change does not commit without its row. */
+export async function logRequiredAudit(
+    tx: Tx,
+    event: H3Event | null,
+    action: AuditAction,
+    userId: string | null,
+    metadata?: Record<string, unknown>,
+): Promise<void> {
+    await tx.insert(auditEvents).values(auditRow(event, action, userId, metadata))
 }

@@ -1,12 +1,13 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { assertInstalledAtLeast, AUDIT_IN_TX_SINCE } from './auth.js'
 import type { Feature } from '@battlestack/core'
 import { STAGE } from '@battlestack/core'
 
 /** Admin-gated user CRUD + admin pages + admin route middleware. */
 export const userAdminFeature: Feature = {
     id: 'nuxt4:user-admin',
-    version: '1.1.0',
+    version: '1.1.1',
     label: 'User administration (admin-gated CRUD)',
     description: 'Admin-only /dashboard/users for listing, creating, editing, and deleting users.',
     frameworks: ['nuxt4'],
@@ -24,7 +25,7 @@ export const userAdminFeature: Feature = {
                     '- `GET /api/users` (admin): list with optional `?search=`',
                     '- `POST /api/users` (admin): create',
                     '- `GET /api/users/[id]` (admin or self): read',
-                    '- `PUT /api/users/[id]` (admin or self; only admins may change `role`)',
+                    '- `PUT /api/users/[id]` (admin or self; only admins may change `role`). A new role, email or password ends the user\'s other sessions, since the session cookie carries the role; role, email and password changes are audited in the same transaction.',
                     '- `DELETE /api/users/[id]` (admin only; refuses to delete self)',
                     '',
                     'Bootstrap an admin via `SEED_ADMIN_EMAIL` + `SEED_ADMIN_PASSWORD` in `.env`, then `battlestack db:seed`.',
@@ -41,6 +42,7 @@ export const userAdminFeature: Feature = {
     },
 
     async execute(ctx) {
+        await assertInstalledAtLeast(ctx, 'nuxt4:user-admin', AUDIT_IN_TX_SINCE)
         await emitTemplate(ctx, 'nuxt4:user-admin', import.meta.url, 'user-admin')
         await flagUserAdminEnabled(ctx.projectDir)
     },

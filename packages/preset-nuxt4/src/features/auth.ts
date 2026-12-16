@@ -15,6 +15,7 @@ import {
     CLIError,
     ErrorCode,
     isFeatureEnabled,
+    readManifest,
     STAGE,
 } from '@battlestack/core'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
@@ -331,6 +332,28 @@ export function versionBelow(version: string, floor: string): boolean {
     return false
 }
 
+/** First `nuxt4:auth` and `nuxt4:audit-log` versions that can write an audit row inside a transaction. */
+export const AUDIT_IN_TX_SINCE = { 'nuxt4:auth': '1.14.0', 'nuxt4:audit-log': '1.0.4' } as const
+
+/**
+ * `battlestack add` does not update installed features, so a template that needs a newer one would import
+ * something that is not there. Throws when an installed feature in `floors` is older than its floor.
+ */
+export async function assertInstalledAtLeast(ctx: RunContext, dependent: string, floors: Record<string, string>): Promise<void> {
+    const manifest = await readManifest(ctx.projectDir, ctx.registries)
+    if (!manifest) return
+    for (const [id, floor] of Object.entries(floors)) {
+        const fqid = ctx.registries.features.get(id).fqid
+        const installed = manifest.features.find((f) => f.id === fqid)
+        if (installed && versionBelow(installed.version, floor)) {
+            throw new CLIError(
+                ErrorCode.UNSUPPORTED_FEATURE,
+                `${dependent} needs ${id} ${floor} or later (this project has ${installed.version}). Run \`battlestack pull\` first, then add it again.`,
+            )
+        }
+    }
+}
+
 /** Moves a nuxt-auth-utils 0.5 project to `NUXT_APP_SECRET`; true when it found anything to move. */
 export async function migrateToAppSecret(projectDir: string): Promise<boolean> {
     let migrated = false
@@ -438,6 +461,16 @@ async function emitAuditStub(ctx: RunContext): Promise<void> {
         '',
         '// No-op stub emitted by `nuxt4:auth` when `nuxt4:audit-log` is disabled.',
         'export async function logAuditEvent(',
+        '    _event: H3Event | null,',
+        '    _action: string,',
+        '    _userId: string | null,',
+        '    _metadata?: Record<string, unknown>,',
+        '): Promise<void> {',
+        '    // intentionally empty',
+        '}',
+        '',
+        'export async function logRequiredAudit(',
+        '    _tx: unknown,',
         '    _event: H3Event | null,',
         '    _action: string,',
         '    _userId: string | null,',

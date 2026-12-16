@@ -10,7 +10,16 @@ export interface SsoConfig {
     roleMap: string
     revalidateMinutes: number
     linkByEmail: boolean
+    /** Sent as `max_age`; the ID token's `auth_time` must then be at most this old. Null: not sent. */
+    maxAgeSeconds: number | null
+    /** Sent as `prompt` when not empty. */
+    prompt: string
 }
+
+const PROMPT_VALUES = new Set(['login', 'consent', 'select_account'])
+
+/** Consecutive failed re-checks (provider unreachable or erroring) after which the session ends. */
+export const SSO_MAX_FAILED_CHECKS = 3
 
 /** Nitro passes env values through `destr`, so an all-digit client id arrives as a number. */
 function str(v: unknown): string {
@@ -46,6 +55,11 @@ export function parseSsoConfig(raw: Record<string, unknown> | undefined): SsoCon
     const redirect = absoluteUrl('NUXT_SSO_REDIRECT_URL', redirectUrl)
     const postLogout = str(raw?.postLogoutRedirectUrl)
     const minutes = Number(raw?.revalidateMinutes)
+    const maxAge = str(raw?.maxAgeSeconds)
+    if (maxAge && !/^\d+$/.test(maxAge)) throw new Error(`NUXT_SSO_MAX_AGE_SECONDS must be a whole number of seconds, got "${maxAge}"`)
+    const prompt = str(raw?.prompt).split(/\s+/).filter(Boolean)
+    const badPrompt = prompt.find((p) => !PROMPT_VALUES.has(p))
+    if (badPrompt) throw new Error(`NUXT_SSO_PROMPT may only contain ${[...PROMPT_VALUES].join(', ')}, got "${badPrompt}"`)
     return {
         issuer: issuerUrl.endsWith('/') ? issuerUrl : `${issuerUrl}/`,
         clientId,
@@ -58,6 +72,8 @@ export function parseSsoConfig(raw: Record<string, unknown> | undefined): SsoCon
         roleMap: str(raw?.roleMap),
         revalidateMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 15,
         linkByEmail: raw?.linkByEmail === true || raw?.linkByEmail === 'true',
+        maxAgeSeconds: Number(maxAge) > 0 ? Number(maxAge) : null,
+        prompt: prompt.join(' '),
     }
 }
 
@@ -83,9 +99,14 @@ export function ssoSessionDecision(configured: boolean, facts: SsoSessionFacts, 
     return facts.linked && !dev ? 'end' : 'allow'
 }
 
-/** A refused refresh ends the session; an unreachable provider does not. */
+/** A refused refresh ends the session at once; other failures count towards `SSO_MAX_FAILED_CHECKS`. */
 export function refreshFailureEndsSession(status: number | undefined): boolean {
     return status === 400 || status === 401 || status === 403
+}
+
+/** Whether a re-check that could not reach a verdict ends the session, given the failures in a row including this one. */
+export function failedCheckEndsSession(failedChecks: number): boolean {
+    return failedChecks >= SSO_MAX_FAILED_CHECKS
 }
 
 export type SsoAccountDecision = 'existing' | 'link' | 'create' | 'email_in_use' | 'account_conflict'

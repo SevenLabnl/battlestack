@@ -27,12 +27,12 @@ describe('e2e: prompts management', () => {
         expect(status).toBe(401)
     })
 
-    it.skipIf(!serverUp)('list returns seeded prompts for an authed user', async () => {
+    it.skipIf(!serverUp)('list is admin-only', async () => {
         const user = await createTestUser()
-        const { status, data } = await apiGet<{ rows: Prompt[], total: number }>(
-            '/api/prompts',
-            user.cookie,
-        )
+        const forbidden = await apiGet('/api/prompts', user.cookie)
+        expect(forbidden.status).toBe(403)
+
+        const { status, data } = await apiGet<{ rows: Prompt[], total: number }>('/api/prompts', await loginAsAdmin())
         expect(status).toBe(200)
         expect(Array.isArray(data?.rows)).toBe(true)
         expect(typeof data?.total).toBe('number')
@@ -40,7 +40,7 @@ describe('e2e: prompts management', () => {
 
     it.skipIf(!serverUp)('non-admin is forbidden from PUT /api/prompts/:id', async () => {
         const user = await createTestUser()
-        const list = await apiGet<{ rows: Prompt[], total: number }>('/api/prompts', user.cookie)
+        const list = await apiGet<{ rows: Prompt[], total: number }>('/api/prompts', await loginAsAdmin())
         const target = list.data?.rows?.[0]
         if (!target) {
             // No seeded prompts → skip the gating assertion. Not a failure.

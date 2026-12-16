@@ -9,7 +9,7 @@ import { sessions } from '#server/database/schema/sessions'
 import { parseSsoRoleMap, resolveSsoRole, ssoGroupsClaim } from '#server/utils/sso-roles'
 import { openSsoToken, sealSsoToken } from '#server/utils/sso-tokens'
 import { sameString, SsoLogoutTokenError, verifySsoIdToken, verifySsoLogoutToken } from '#server/utils/sso-jwt'
-import { parseSsoConfig, refreshFailureEndsSession, ssoAccountDecision, ssoSessionDecision, type SsoConfig } from '#server/utils/sso-policy'
+import { failedCheckEndsSession, parseSsoConfig, refreshFailureEndsSession, ssoAccountDecision, ssoSessionDecision, type SsoConfig } from '#server/utils/sso-policy'
 
 interface Discovery {
     issuer: string
@@ -43,6 +43,8 @@ export interface SsoSignIn {
 export const SSO_STATE_COOKIE = 'sso_state'
 const STATE_COOKIE_PATH = '/api/auth/sso'
 const DISCOVERY_TTL_MS = 10 * 60_000
+// The re-check runs inside request middleware, so a stalled provider must not hold the request.
+const PROVIDER_TIMEOUT_MS = 10_000
 
 let warnedInvalidConfig = false
 
@@ -65,7 +67,7 @@ async function discover(cfg: SsoConfig) {
     if (discoveryCache?.issuer === cfg.issuer && Date.now() - discoveryCache.at < DISCOVERY_TTL_MS) {
         return discoveryCache
     }
-    const doc = await $fetch<Discovery>(`${cfg.issuer}.well-known/openid-configuration`)
+    const doc = await $fetch<Discovery>(`${cfg.issuer}.well-known/openid-configuration`, { timeout: PROVIDER_TIMEOUT_MS, retry: 0 })
     if (doc.issuer !== cfg.issuer && doc.issuer !== cfg.issuer.slice(0, -1)) {
         throw new Error(`SSO discovery issuer mismatch: ${doc.issuer}`)
     }
@@ -101,6 +103,8 @@ export async function ssoAuthorizeUrl(event: H3Event, cfg: SsoConfig): Promise<s
         nonce,
         code_challenge: challenge,
         code_challenge_method: 'S256',
+        ...(cfg.maxAgeSeconds ? { max_age: String(cfg.maxAgeSeconds) } : {}),
+        ...(cfg.prompt ? { prompt: cfg.prompt } : {}),
     }).toString()
     return url.toString()
 }
@@ -125,6 +129,8 @@ async function tokenRequest(cfg: SsoConfig, body: Record<string, string>): Promi
         method: 'POST',
         headers: { 'Authorization': basicAuth(cfg), 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams(body).toString(),
+        timeout: PROVIDER_TIMEOUT_MS,
+        retry: 0,
     })
 }
 
@@ -132,6 +138,8 @@ async function userinfo(cfg: SsoConfig, accessToken: string): Promise<SsoClaims>
     const { doc } = await discover(cfg)
     const info = await $fetch<Record<string, unknown>>(doc.userinfo_endpoint, {
         headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+        timeout: PROVIDER_TIMEOUT_MS,
+        retry: 0,
     })
     const sub = typeof info.sub === 'string' ? info.sub : ''
     const email = typeof info.email === 'string' ? info.email.trim().toLowerCase() : ''
@@ -151,7 +159,12 @@ export async function ssoCompleteSignIn(cfg: SsoConfig, code: string, saved: { n
     })
     if (!tokens.access_token || !tokens.id_token) throw new Error('SSO token response without access_token or id_token')
     const { doc, jwks } = await discover(cfg)
-    const id = await verifySsoIdToken(tokens.id_token, jwks, { issuer: doc.issuer, audience: cfg.clientId, nonce: saved.nonce })
+    const id = await verifySsoIdToken(tokens.id_token, jwks, {
+        issuer: doc.issuer,
+        audience: cfg.clientId,
+        nonce: saved.nonce,
+        maxAge: cfg.maxAgeSeconds,
+    })
     const claims = await userinfo(cfg, tokens.access_token)
     if (claims.sub !== id.sub) throw new Error('SSO userinfo sub differs from the ID token')
     return {
@@ -358,11 +371,12 @@ type SsoLogin = typeof ssoLogins.$inferSelect
 /**
  * The SSO sign-in behind an app session, re-checked with the provider every `revalidateMinutes` through the refresh
  * token: a person deactivated or removed from every mapped group loses the session, a changed role is written to
- * `users.role`. Returns false when the session must end. A provider that cannot be reached does not end the session.
+ * `users.role`. Returns the role the session must carry, or false when it must end. A re-check that reaches no
+ * verdict (provider down, timeout) keeps `role` until `SSO_MAX_FAILED_CHECKS` of them in a row.
  */
-async function ssoSessionStillValid(cfg: SsoConfig, login: SsoLogin): Promise<boolean> {
+async function ssoSessionStillValid(cfg: SsoConfig, login: SsoLogin, role: Role): Promise<Role | false> {
     const due = new Date(Date.now() - cfg.revalidateMinutes * 60_000)
-    if (login.checkedAt > due) return true
+    if (login.checkedAt > due) return role
 
     // Claim the check so concurrent requests do not each spend the (rotating) refresh token.
     const claimed = await db
@@ -370,7 +384,7 @@ async function ssoSessionStillValid(cfg: SsoConfig, login: SsoLogin): Promise<bo
         .set({ checkedAt: new Date() })
         .where(and(eq(ssoLogins.sessionId, login.sessionId), lt(ssoLogins.checkedAt, due)))
         .returning({ sessionId: ssoLogins.sessionId })
-    if (claimed.length === 0) return true
+    if (claimed.length === 0) return role
 
     const refreshToken = login.refreshToken ? openSsoToken(login.refreshToken, cfg.clientSecret) : null
     if (!refreshToken) return endSsoSession(login.sessionId, 'no_refresh_token')
@@ -382,8 +396,7 @@ async function ssoSessionStillValid(cfg: SsoConfig, login: SsoLogin): Promise<bo
         const status = (err as { statusCode?: number, response?: { status?: number } }).response?.status
             ?? (err as { statusCode?: number }).statusCode
         if (refreshFailureEndsSession(status)) return endSsoSession(login.sessionId, 'refresh_refused')
-        console.error('[sso] re-check failed, keeping the session', err)
-        return true
+        return recheckFailed(login.sessionId, role, err)
     }
     if (!tokens.access_token) return endSsoSession(login.sessionId, 'refresh_refused')
     // A rotated refresh token is spent once used, so store the new one before anything else can fail.
@@ -395,22 +408,38 @@ async function ssoSessionStillValid(cfg: SsoConfig, login: SsoLogin): Promise<bo
         await db.update(ssoLogins).set(rotated).where(eq(ssoLogins.sessionId, login.sessionId))
     }
 
-    let role: Role
+    let fresh: Role
     try {
         const claims = await userinfo(cfg, tokens.access_token)
         if (claims.sub !== login.subject) return endSsoSession(login.sessionId, 'subject_changed')
-        role = ssoRoleFor(cfg, claims.groups)
+        fresh = ssoRoleFor(cfg, claims.groups)
         await db
             .update(ssoIdentities)
             .set({ groups: claims.groups })
             .where(and(eq(ssoIdentities.issuer, cfg.issuer), eq(ssoIdentities.subject, claims.sub)))
     } catch (err) {
         if (err instanceof SsoError) return endSsoSession(login.sessionId, err.code)
-        console.error('[sso] re-check failed, keeping the session', err)
-        return true
+        return recheckFailed(login.sessionId, role, err)
     }
-    await db.update(users).set({ role, updatedAt: new Date() }).where(and(eq(users.id, login.userId), sql`${users.role} <> ${role}`))
-    return true
+    if (login.failedChecks > 0) {
+        await db.update(ssoLogins).set({ failedChecks: 0 }).where(eq(ssoLogins.sessionId, login.sessionId))
+    }
+    await db.update(users).set({ role: fresh, updatedAt: new Date() }).where(and(eq(users.id, login.userId), sql`${users.role} <> ${fresh}`))
+    return fresh
+}
+
+async function recheckFailed(sessionId: string, role: Role, err: unknown): Promise<Role | false> {
+    const [row] = await db
+        .update(ssoLogins)
+        .set({ failedChecks: sql`${ssoLogins.failedChecks} + 1` })
+        .where(eq(ssoLogins.sessionId, sessionId))
+        .returning({ failedChecks: ssoLogins.failedChecks })
+    if (!row || failedCheckEndsSession(row.failedChecks)) {
+        console.error('[sso] re-check failed, ending the session', { sessionId, failedChecks: row?.failedChecks }, err)
+        return endSsoSession(sessionId, 'recheck_failed')
+    }
+    console.error('[sso] re-check failed, keeping the session for now', { sessionId, failedChecks: row.failedChecks }, err)
+    return role
 }
 
 /**
@@ -439,11 +468,9 @@ export async function ssoSessionAllowed(cfg: SsoConfig | null, userId: string, s
         if (sessionId) await endSsoSession(sessionId, row?.login ? 'sso_not_configured' : 'sso_required')
         return false
     }
-    if (decision === 'recheck' && !(await ssoSessionStillValid(cfg!, row!.login!))) return false
     if (decision === 'allow') return { role: row!.role as Role }
-
-    const [fresh] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1)
-    return fresh ? { role: fresh.role as Role } : false
+    const role = await ssoSessionStillValid(cfg!, row!.login!, row!.role as Role)
+    return role ? { role } : false
 }
 
 async function endSsoSession(sessionId: string, reason: string): Promise<false> {
