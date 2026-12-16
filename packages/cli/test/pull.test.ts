@@ -1313,6 +1313,40 @@ describe('battlestack pull: a file staged for a manual merge', () => {
         expect(await readFile(path.join(projectDir, 'a.ts'), 'utf8')).toBe('mine\n')
         expect(await readFile(staged(projectDir), 'utf8')).toBe(V3)
     }, 30_000)
+
+    it('names the files it wrote that import a staged file', async () => {
+        const { execFileSync } = await import('node:child_process')
+        const projectDir = await tmp('battlestack-pull-importer-')
+        const tplV1 = await tmp('battlestack-pull-importer-v1-')
+        await writeTemplateFile(tplV1, 'utils/model.ts', 'export const a = 1\n')
+        await writeTemplateFile(tplV1, 'utils/runtime.ts', 'export {}\n')
+        const registriesV1 = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        const featV1 = makeFileFeature('test:feat-a', '1.0.0', tplV1)
+        registriesV1.features.register(featV1, origin)
+        const ctx = scaffoldCtx(projectDir, registriesV1, [fqid('test:feat-a')])
+        await featV1.execute(ctx)
+        await writeManifest(ctx)
+        await writeFile(path.join(projectDir, 'utils', 'model.ts'), 'export const a = 2\n')
+        await writeFile(path.join(projectDir, '.gitignore'), '.battlestack/lock\n.battlestack/pull/\n')
+        for (const a of [['init', '-q'], ['add', '-A'], ['commit', '-q', '-m', 'init']]) {
+            execFileSync('git', a, {
+                cwd: projectDir,
+                stdio: 'ignore',
+                env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
+            })
+        }
+
+        const tplV2 = await tmp('battlestack-pull-importer-v2-')
+        await writeTemplateFile(tplV2, 'utils/model.ts', 'export const a = 1\nexport const b = 1\n')
+        await writeTemplateFile(tplV2, 'utils/runtime.ts', "import { b } from './model'\n")
+        const registries = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        registries.features.register(makeFileFeature('test:feat-a', '2.0.0', tplV2), origin)
+        await withCwdCapture(projectDir, () => pullCommand(args(), silentLoader(), registries))
+        process.exitCode = undefined
+
+        const report = await readFile(path.join(projectDir, '.battlestack', 'pull', 'REPORT.md'), 'utf8')
+        expect(report).toMatch(/## Staged for a manual merge[\s\S]*- `utils\/model\.ts`[\s\S]*import a staged file[\s\S]*- `utils\/runtime\.ts`/)
+    }, 30_000)
 })
 
 describe('battlestack pull: a feature whose update fails without stopping the pull', () => {
