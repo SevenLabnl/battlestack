@@ -355,7 +355,7 @@ export function escapeGlob(rel: string): string {
 
 /** The last line eslint prints counts only fixable problems, so `0 errors` there reads as a clean run. */
 export function describeEslintFailure(msg: string): string {
-    const m = /exited with code (\d+): \d+ errors? and \d+ warnings? potentially fixable/.exec(msg)
+    const m = /exited with code (\d+):\s+\d+ errors? and \d+ warnings? potentially fixable/.exec(msg)
     return m ? `eslint exited with code ${m[1]} with problems it could not fix. Run eslint in the project to see them` : msg
 }
 

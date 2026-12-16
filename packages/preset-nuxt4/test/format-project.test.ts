@@ -16,6 +16,11 @@ describe('describeEslintFailure', () => {
         expect(msg).toContain('exited with code 1 with problems it could not fix')
     })
 
+    it('matches the summary line as eslint prints it, indented', () => {
+        const msg = describeEslintFailure('pnpm exec eslint . --fix --no-warn-ignored exited with code 1:   1 error and 0 warnings potentially fixable with the `--fix` option.')
+        expect(msg).toContain('exited with code 1 with problems it could not fix')
+    })
+
     it('keeps the summary of every problem', () => {
         const msg = 'pnpm exec eslint . --fix --no-warn-ignored exited with code 1: ✖ 15 problems (13 errors, 2 warnings).'
         expect(describeEslintFailure(msg)).toBe(msg)
