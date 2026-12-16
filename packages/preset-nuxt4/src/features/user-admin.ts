@@ -1,5 +1,6 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { assertInstalledAtLeast, AUDIT_IN_TX_SINCE } from './auth.js'
 import type { Feature } from '@battlestack/core'
 import { STAGE } from '@battlestack/core'
 
@@ -41,6 +42,7 @@ export const userAdminFeature: Feature = {
     },
 
     async execute(ctx) {
+        await assertInstalledAtLeast(ctx, 'nuxt4:user-admin', AUDIT_IN_TX_SINCE)
         await emitTemplate(ctx, 'nuxt4:user-admin', import.meta.url, 'user-admin')
         await flagUserAdminEnabled(ctx.projectDir)
     },

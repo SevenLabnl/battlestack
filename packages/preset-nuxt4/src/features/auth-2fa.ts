@@ -1,5 +1,6 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { assertInstalledAtLeast, AUDIT_IN_TX_SINCE } from './auth.js'
 import type { EnvVar } from '@battlestack/core'
 import type { Feature } from '@battlestack/core'
 import { STAGE } from '@battlestack/core'
@@ -68,6 +69,7 @@ export const auth2faFeature: Feature = {
     },
 
     async execute(ctx) {
+        await assertInstalledAtLeast(ctx, 'nuxt4:auth-2fa', { 'nuxt4:auth': AUDIT_IN_TX_SINCE['nuxt4:auth'] })
         await emitTemplate(ctx, 'nuxt4:auth-2fa', import.meta.url, 'auth-2fa')
         await registerRuntimeConfig(ctx.projectDir)
     },
