@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -264,6 +265,60 @@ describe('battlestack add: accepts the ids the CLI itself reports', () => {
         )
 
         expect((await p.manifest()).features.map((f) => f.id)).not.toContain(`${NS}:add:opt`)
+    })
+})
+
+describe('battlestack add and remove refresh the generated docs', () => {
+    /** Stands in for the preset's docs feature: writes every enabled feature's `collectDocs` headings. */
+    const docsWriter = feature('nuxt4:docs', {
+        async execute(ctx) {
+            await writeDocs(ctx)
+        },
+        async update(ctx) {
+            await writeDocs(ctx)
+            return { written: ['DOCS.md'], skipped: [], notes: [] }
+        },
+    })
+    async function writeDocs(ctx: RunContext): Promise<void> {
+        const headings = [...ctx.enabledFeatures]
+            .flatMap((id) => ctx.registries.features.get(id).collectDocs?.(ctx) ?? [])
+            .map((d) => `## ${d.heading}`)
+        await writeRecorded(ctx, 'nuxt4:docs', 'DOCS.md', `${headings.join('\n')}\n`)
+    }
+    const docsFx = (): ReturnType<typeof fixtures> => fixtures({}, [docsWriter], {
+        collectDocs: () => [{ heading: 'Opt section', body: 'opt', targets: ['readme'] }],
+    })
+
+    it('adds the added feature\'s section and drops it again on remove', async () => {
+        const p = await project(docsFx())
+        await withCwd(p.dir, () => add('nuxt4:docs')(p))
+        expect(await readFile(path.join(p.dir, 'DOCS.md'), 'utf8')).not.toContain('Opt section')
+
+        await withCwd(p.dir, () => add('add:opt')(p))
+        const added = await readFile(path.join(p.dir, 'DOCS.md'), 'utf8')
+        expect(added).toContain('## Opt section')
+        // The record follows the regenerated file, so it does not read as drift.
+        const record = (await p.manifest()).features.find((f) => f.id === `${NS}:nuxt4:docs`)!
+        expect(record.files['DOCS.md']).toBe(createHash('sha256').update(added).digest('hex'))
+
+        await withCwd(p.dir, () =>
+            removeCommand(defaultArgs({ projectName: 'add:opt', skipInstall: true }), undefined as never, p.registries))
+        expect(await readFile(path.join(p.dir, 'DOCS.md'), 'utf8')).not.toContain('Opt section')
+    })
+
+    it('leaves out a record whose plugin is not loaded, as pull does', async () => {
+        const p = await project(docsFx())
+        await withCwd(p.dir, () => add('nuxt4:docs')(p))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        const manifest = await p.manifest()
+        manifest.features.push({ id: 'gone:feature', version: '1.0.0', files: {} })
+        await writeFile(path.join(p.dir, MANIFEST_PATH), JSON.stringify(manifest, null, 2))
+
+        await withCwd(p.dir, () =>
+            removeCommand(defaultArgs({ projectName: 'add:opt', skipInstall: true }), undefined as never, p.registries))
+
+        expect((await p.manifest()).features.map((f) => f.id)).not.toContain(`${NS}:add:opt`)
+        expect(await readFile(path.join(p.dir, 'DOCS.md'), 'utf8')).not.toContain('Opt section')
     })
 })
 
