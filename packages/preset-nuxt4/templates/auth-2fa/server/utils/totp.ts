@@ -4,12 +4,12 @@ import { and, eq, isNull, lt, or } from 'drizzle-orm'
 import { db } from '#server/database/client'
 import { totpSecrets } from '#server/database/schema/auth-2fa'
 
-// `epochTolerance` = accepted 30s steps each side of "now": default 2 (±60s) survives clock skew/latency; strict (NUXT_TOTP_STRICT=true) uses 1 (±30s).
+// otplib reads `epochTolerance` in seconds: ±60s by default survives clock skew and latency; strict (NUXT_TOTP_STRICT=true) allows ±30s.
 // Read per-call from runtimeConfig, available in Nitro request handlers, so the toggle applies without a rebuild.
 function verifyOpts() {
     const strict = useRuntimeConfig().totpStrict
     const isStrict = strict === true || String(strict) === 'true'
-    return { strategy: 'totp' as const, epochTolerance: isStrict ? 1 : 2 }
+    return { strategy: 'totp' as const, epochTolerance: isStrict ? 30 : 60 }
 }
 
 function getEncryptionKey(): Buffer {

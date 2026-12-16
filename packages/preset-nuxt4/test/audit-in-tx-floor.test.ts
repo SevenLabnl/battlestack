@@ -72,7 +72,7 @@ describe('adding a feature that audits inside a transaction', () => {
 
     it('refuses auth-2fa next to an older nuxt4:auth', async () => {
         await installed({ 'nuxt4:auth': '1.13.0' })
-        await expect(auth2faFeature.execute(ctx())).rejects.toThrow(/nuxt4:auth 1\.13\.1 or later/)
+        await expect(auth2faFeature.execute(ctx())).rejects.toThrow(/nuxt4:auth 1\.14\.0 or later/)
     })
 
     it('accepts both on the floor versions', async () => {
