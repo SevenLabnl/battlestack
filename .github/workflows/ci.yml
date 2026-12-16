@@ -54,10 +54,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Empty on a push event, which makes the script fall back to the release tag.
+      # Against the latest release tag, not the PR base: a feature needs one bump per release, so
+      # two open PRs that change the same feature do not both bump it and collide on its version.
       - name: Bump check
         env:
-          BUMP_CHECK_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || '' }}
           SKIP_BUMP_CHECK: ${{ contains(github.event.pull_request.labels.*.name, 'skip-bump-check') && '1' || '' }}
         run: pnpm bump:check
 
@@ -67,8 +67,8 @@ jobs:
       - name: Lockstep package version check
         run: pnpm version:check
 
-  # Prepare release turns `## Unreleased` into the release notes, so a shipped change without an entry
-  # is missing from them. Runs on push too, where it has no base and passes.
+  # Prepare release turns the changesets in `.changeset/` into the release notes, so a shipped change without one
+  # is missing from them. On a push it has no base and checks only that CHANGELOG.md has no `## Unreleased`.
   changelog-check:
     name: Changelog entry
     runs-on: ubuntu-latest

@@ -82,9 +82,12 @@ list.
 **Strict mode is on.** `strict_required_status_checks_policy: true`, so a branch
 must be up to date with `main` before it merges, and CI runs again on the updated
 branch. Without it, two pull requests that each pass alone can break `main`
-together. The bump-check gate is the likely case, because it diffs against
-`origin/main`, so two branches bumping the same feature to the same version both
-pass and the second breaks after merge.
+together.
+
+**The bump-check gate compares against the latest release tag, not `main`.** A
+feature needs one version bump per release: once one pull request has bumped it,
+later ones in the same release cycle change it without bumping again, so open
+pull requests do not collide on the same version line.
 
 The cost is updating every pull request whenever `main` moves. The repository's
 `allow_update_branch` setting adds an "Update branch" button for that. It is not

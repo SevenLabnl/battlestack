@@ -416,7 +416,7 @@ maintained upstream, not one-shot templates you fork.
 ## 13. Roadmap
 
 There is no committed roadmap in the repository. Work is driven by the
-`## Unreleased` section of `CHANGELOG.md` and by the gaps the docs already name.
+pending changesets in `.changeset/` and by the gaps the docs already name.
 The items below are those named gaps; none has a date.
 
 | Item | Where it is recorded |
@@ -486,8 +486,8 @@ can go stale between manual runs without anything turning red?
    build, CLI smoke, real `nuxt4-fullstack` scaffold), the scaffold job that runs
    a generated project's own lint, typecheck and tests against Postgres and
    RustFS, and the theme-layer scaffold and build.
-2. A change under `packages/` has a line under `## Unreleased` in
-   `CHANGELOG.md`, or the `skip-changelog` label with a reason.
+2. A change under `packages/` adds a changeset in `.changeset/`, or has the
+   `skip-changelog` label with a reason.
 3. A change to a feature's output bumps that feature's version, and the writing
    feature's version when it goes through `collectDocs` or `collectEnv`.
 4. New assertions have been seen to fail with the behaviour removed.
