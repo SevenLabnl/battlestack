@@ -2,6 +2,7 @@ import { count, desc } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '#server/database/client'
 import { prompts } from '#server/database/schema/prompts'
+import { adminPromptColumns, toAdminPrompt } from '#server/utils/prompts'
 
 const querySchema = z.object({
     limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -14,15 +15,7 @@ export default defineEventHandler(async (event) => {
 
     const [rows, totalRow] = await Promise.all([
         db
-            .select({
-                id: prompts.id,
-                key: prompts.key,
-                name: prompts.name,
-                description: prompts.description,
-                content: prompts.content,
-                version: prompts.version,
-                updatedAt: prompts.updatedAt,
-            })
+            .select(adminPromptColumns)
             .from(prompts)
             .orderBy(desc(prompts.updatedAt))
             .limit(limit)
@@ -31,7 +24,7 @@ export default defineEventHandler(async (event) => {
     ])
 
     return {
-        rows,
+        rows: rows.map(toAdminPrompt),
         total: Number(totalRow[0]?.n ?? 0),
         limit,
         offset,

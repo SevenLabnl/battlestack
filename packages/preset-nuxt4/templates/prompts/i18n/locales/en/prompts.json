@@ -14,6 +14,16 @@
         "saveFailed": "Save failed",
         "saveFailedTitle": "Save failed",
         "resetFailed": "Reset failed",
-        "resetFailedTitle": "Reset failed"
+        "resetFailedTitle": "Reset failed",
+        "keepFailed": "Keeping your version failed",
+        "keepFailedTitle": "Keep failed",
+        "keptTitle": "{name}: your version stays",
+        "defaultChangedBadge": "Default changed",
+        "defaultChangedTitle": "The default in code changed since this prompt was edited",
+        "defaultChangedDescription": "Your version is still in use. Take the new default, or keep your version and hide this notice until the default changes again.",
+        "useNewDefault": "Use new default",
+        "keepMine": "Keep my version",
+        "yourVersion": "Your version",
+        "newDefault": "New default"
     }
 }

@@ -14,6 +14,16 @@
         "saveFailed": "Opslaan mislukt",
         "saveFailedTitle": "Opslaan mislukt",
         "resetFailed": "Herstellen mislukt",
-        "resetFailedTitle": "Herstellen mislukt"
+        "resetFailedTitle": "Herstellen mislukt",
+        "keepFailed": "Je versie behouden is mislukt",
+        "keepFailedTitle": "Behouden mislukt",
+        "keptTitle": "{name}: je versie blijft staan",
+        "defaultChangedBadge": "Standaard gewijzigd",
+        "defaultChangedTitle": "De standaard in de code is gewijzigd sinds deze prompt is aangepast",
+        "defaultChangedDescription": "Je eigen versie blijft in gebruik. Neem de nieuwe standaard over, of houd je versie en verberg deze melding tot de standaard weer verandert.",
+        "useNewDefault": "Nieuwe standaard gebruiken",
+        "keepMine": "Mijn versie houden",
+        "yourVersion": "Jouw versie",
+        "newDefault": "Nieuwe standaard"
     }
 }
