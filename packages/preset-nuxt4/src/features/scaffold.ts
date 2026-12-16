@@ -31,6 +31,7 @@ import {
     type RunContext,
 } from '@battlestack/core'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
+import { readJson, writeJson } from '@battlestack/core/utils/fs.js'
 import { usersTablePopulated } from '@battlestack/core/utils/db.js'
 import { describePortAttribution, diagnosePort } from '@battlestack/core/utils/port-diagnosis.js'
 import { pmChecks } from '@battlestack/core/utils/preflight.js'
@@ -273,15 +274,20 @@ export async function missingFromPackageJson(projectDir: string, modules: string
 
 /** Installs modules, then the required peers they declare, the way `nuxi module add` would. */
 async function installModules(pm: string, projectDir: string, modules: string[], verbose: boolean): Promise<void> {
-    await runInstall(pm, projectDir, modules, verbose)
+    const add = pm === 'npm' ? ['install'] : pm === 'pnpm' ? ['add', '--ignore-workspace-root-check'] : ['add']
+    await runInstall(pm, projectDir, [...add, ...modules], verbose)
     const peers = await requiredPeers(projectDir, modules)
-    if (peers.length > 0) await runInstall(pm, projectDir, peers, verbose)
+    if (Object.keys(peers).length === 0) return
+    // Written into package.json, not passed as `name@range`: a range's `^` or `>` is special to
+    // cmd.exe, which runs the package manager's shim on Windows.
+    const pkgPath = path.join(projectDir, 'package.json')
+    const pkg = await readJson<{ dependencies?: Record<string, string> }>(pkgPath)
+    pkg.dependencies = { ...pkg.dependencies, ...peers }
+    await writeJson(pkgPath, pkg)
+    await runInstall(pm, projectDir, ['install'], verbose)
 }
 
-async function runInstall(pm: string, projectDir: string, specs: string[], verbose: boolean): Promise<void> {
-    const args = pm === 'npm'
-        ? ['install', ...specs]
-        : pm === 'pnpm' ? ['add', '--ignore-workspace-root-check', ...specs] : ['add', ...specs]
+async function runInstall(pm: string, projectDir: string, args: string[], verbose: boolean): Promise<void> {
     const result = await runFiltered(pm, args, verbose, projectDir)
     if (result.code !== 0 && parseIgnoredBuilds(result.output).length === 0) {
         const tail = result.output.trim().split(/\r?\n/).slice(-20).join('\n')
@@ -289,8 +295,8 @@ async function runInstall(pm: string, projectDir: string, specs: string[], verbo
     }
 }
 
-/** Non-optional peers of `modules` the project does not list yet, as `name@range`. */
-export async function requiredPeers(projectDir: string, modules: string[]): Promise<string[]> {
+/** Non-optional peers of `modules` the project does not list yet, with the range each module asks for. */
+export async function requiredPeers(projectDir: string, modules: string[]): Promise<Record<string, string>> {
     const fsp = await import('node:fs/promises')
     const readPkg = async (file: string): Promise<Record<string, unknown> | null> =>
         JSON.parse(await fsp.readFile(file, 'utf8').catch(() => 'null')) as Record<string, unknown> | null
@@ -299,17 +305,17 @@ export async function requiredPeers(projectDir: string, modules: string[]): Prom
         ...Object.keys((project?.dependencies ?? {}) as object),
         ...Object.keys((project?.devDependencies ?? {}) as object),
     ])
-    const peers = new Map<string, string>()
+    const peers: Record<string, string> = {}
     for (const name of modules) {
         const pkg = await readPkg(path.join(projectDir, 'node_modules', name, 'package.json'))
         const declared = (pkg?.peerDependencies ?? {}) as Record<string, string>
         const meta = (pkg?.peerDependenciesMeta ?? {}) as Record<string, { optional?: boolean }>
         for (const [peer, range] of Object.entries(declared)) {
-            if (listed.has(peer) || modules.includes(peer) || peers.has(peer) || meta[peer]?.optional) continue
-            peers.set(peer, range && range !== '*' && !/\s/.test(range) ? `${peer}@${range}` : peer)
+            if (listed.has(peer) || modules.includes(peer) || peer in peers || meta[peer]?.optional) continue
+            peers[peer] = range || '*'
         }
     }
-    return [...peers.values()]
+    return peers
 }
 
 async function runNuxiStage(

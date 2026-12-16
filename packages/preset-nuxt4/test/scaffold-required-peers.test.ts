@@ -21,7 +21,7 @@ afterEach(async () => {
 })
 
 describe('requiredPeers', () => {
-    it('lists the non-optional peers the project does not have yet, with their range', async () => {
+    it('maps the non-optional peers the project does not have yet to their range', async () => {
         await writePkg('node_modules/@nuxt/ui', {
             peerDependencies: {
                 'typescript': '^6.0.0',
@@ -33,21 +33,21 @@ describe('requiredPeers', () => {
             },
             peerDependenciesMeta: { zod: { optional: true } },
         })
-        expect(await requiredPeers(dir, ['@nuxt/ui'])).toEqual([
-            '@tiptap/core@^3',
-            'tailwindcss@^4',
-            'vue-router',
-            'joi',
-        ])
+        expect(await requiredPeers(dir, ['@nuxt/ui'])).toEqual({
+            '@tiptap/core': '^3',
+            'tailwindcss': '^4',
+            'vue-router': '*',
+            'joi': '>=17 <19',
+        })
     })
 
     it('skips a peer that is itself one of the modules, and lists a shared peer once', async () => {
         await writePkg('node_modules/a', { peerDependencies: { b: '^1', pinia: '^4' } })
         await writePkg('node_modules/b', { peerDependencies: { pinia: '^4' } })
-        expect(await requiredPeers(dir, ['a', 'b'])).toEqual(['pinia@^4'])
+        expect(await requiredPeers(dir, ['a', 'b'])).toEqual({ pinia: '^4' })
     })
 
     it('returns nothing for a module that is not installed', async () => {
-        expect(await requiredPeers(dir, ['missing'])).toEqual([])
+        expect(await requiredPeers(dir, ['missing'])).toEqual({})
     })
 })
