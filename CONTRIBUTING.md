@@ -87,13 +87,14 @@ dependency you add, re-pin or retire reaches existing projects only when
 list its old spec under `retired`; dropping it from `prod` or `dev` alone leaves
 it in every project that already has it.
 
-## Changes that ship need a changelog entry
+## Changes that ship need a changeset
 
-Add a line under `## Unreleased` in `CHANGELOG.md` for any change under
-`packages/`, apart from a package's own `test/` and `README.md`. Write it for
+Add a changeset in `.changeset/` for any change under `packages/`, apart from a
+package's own `test/` and `README.md`: run `pnpm changeset`, or write the file
+by hand as [.changeset/README.md](.changeset/README.md) shows. Write it for
 someone using battlestack: what changes for them, and what they have to do, if
-anything. Prepare release turns the section into the release's notes and lists
-the commit subjects below them.
+anything. Do not edit `CHANGELOG.md`; Prepare release turns the changesets into
+the release's notes and lists the commit subjects below them.
 
 The **Changelog entry** check in CI enforces this. A change with nothing to tell
 users can take the `skip-changelog` label; say why in the pull request.

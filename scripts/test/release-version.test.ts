@@ -119,6 +119,13 @@ describe('renderChangelog', () => {
         )
     })
 
+    it('writes the changeset notes above the commits', () => {
+        const existing = '# Changelog\n\n## v1.3.0 (2026-09-24)\n\n- old\n'
+        expect(renderChangelog(existing, { ...stanza, compareUrl: null, notes: '- From a changeset.\n' })).toBe(
+            '# Changelog\n\n## v1.4.0 (2026-10-15)\n\n- From a changeset.\n\n### Commits\n\n- fix: a (abc1234)\n\n## v1.3.0 (2026-09-24)\n\n- old\n',
+        )
+    })
+
     it('handles an Unreleased section that is the last one in the file', () => {
         const out = renderChangelog('# Changelog\n\n## Unreleased\n\n- Only note.\n', { ...stanza, compareUrl: null })
         expect(out).toBe('# Changelog\n\n## v1.4.0 (2026-10-15)\n\n- Only note.\n\n### Commits\n\n- fix: a (abc1234)\n\n')

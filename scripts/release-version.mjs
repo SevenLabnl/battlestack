@@ -10,6 +10,9 @@
  *   node scripts/release-version.mjs --bump prerelease --preid next
  *   node scripts/release-version.mjs --changelog
  *
+ * A release normally runs `pnpm version-packages` (scripts/changeset-version.mjs) instead of
+ * `--bump` and `--changelog`: the pending changesets choose the version and become the notes.
+ *
  * `--check` is a CI gate: every publishable package must carry the same
  * version and reference its siblings as `workspace:*`. `--newer-than` is a
  * second gate, guarding against a publish that moves npm's `latest` backwards.
@@ -223,8 +226,8 @@ export function compare(a, b) {
     return 0
 }
 
-/** Prepends a stanza of commit subjects since the previous release tag. */
-function writeChangelog(version) {
+/** Prepends a stanza: `notes` (the pending changesets), then the commit subjects since the previous release tag. */
+export function writeChangelog(version, notes = '') {
     const previous = previousReleaseTag()
     const range = previous ? `${previous}..HEAD` : 'HEAD'
     const log = git(['log', '--no-merges', '--pretty=format:- %s (%h)', range]) ?? ''
@@ -235,7 +238,7 @@ function writeChangelog(version) {
     const compareUrl = previous ? `https://github.com/SevenLabnl/battlestack/compare/${previous}...v${version}` : null
 
     const existing = existsSync(CHANGELOG) ? readFileSync(CHANGELOG, 'utf8') : '# Changelog\n'
-    writeFileSync(CHANGELOG, renderChangelog(existing, { version, date, entries, compareUrl }))
+    writeFileSync(CHANGELOG, renderChangelog(existing, { version, date, entries, compareUrl, notes }))
     console.log(`CHANGELOG.md: added v${version} (${entries.split('\n').length} entries since ${previous ?? 'the first commit'})`)
 }
 
@@ -243,13 +246,13 @@ function writeChangelog(version) {
  * The new stanza goes under the title. A `## Unreleased` section's hand-written notes become its body, with the
  * commit subjects below them under `### Commits`; without one, the stanza is the commit subjects alone.
  */
-export function renderChangelog(existing, { version, date, entries, compareUrl }) {
+export function renderChangelog(existing, { version, date, entries, compareUrl, notes: given = '' }) {
     const [heading, ...rest] = existing.split('\n')
     let body = rest.join('\n')
-    let notes = ''
+    let notes = given.trim()
     const unreleased = /^## Unreleased[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(body)
     if (unreleased) {
-        notes = unreleased[1].trim()
+        notes = [notes, unreleased[1].trim()].filter(Boolean).join('\n\n')
         body = body.slice(0, unreleased.index) + body.slice(unreleased.index + unreleased[0].length)
     }
     const compare = compareUrl ? `\n\n[Full changelog](${compareUrl})` : ''

@@ -1,0 +1,12 @@
+{
+    "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
+    "baseBranch": "main",
+    "access": "public",
+    "changelog": false,
+    "commit": false,
+    "fixed": [["battlestack", "@battlestack/*"]],
+    "linked": [],
+    "ignore": [],
+    "privatePackages": { "version": false, "tag": false },
+    "updateInternalDependencies": "patch"
+}

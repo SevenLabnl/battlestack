@@ -56,7 +56,7 @@ Files under `packages/*/templates/**` are copied into projects. `pnpm tsc` does 
 
 - **Tests that cannot fail.** A new assertion should go red when the behaviour it covers is removed. A fixture hand-built in a shape production never produces (bare ids equal to fully-qualified ids, an npm alias replaced by a plain name, `--overwrite` state the CLI never creates) hides the bug the test is for.
 - **Public repository content.** No internal tracker numbers, incident narrative, internal infrastructure, hostnames or client names in code, docs, commit messages or PR text. Use `acme-` style placeholders.
-- **Changelog.** A change under `packages/` (outside a package's `test/` and `README.md`) needs a line under `## Unreleased`, written for someone using battlestack. An entry that no longer matches what the change does is a bug too.
+- **Changelog.** A change under `packages/` (outside a package's `test/` and `README.md`) needs a changeset in `.changeset/`, written for someone using battlestack. An entry that no longer matches what the change does is a bug too, and so is a direct edit of `CHANGELOG.md`.
 - **Comments.** Few, short, in English, and only where the code cannot show why. Flag comments that restate the code, tell the story of a bug, or will turn false on the next change.
 - **Docs and CLI text.** No em dashes and no filler. A behaviour change updates the matching page in `docs/`.
 
