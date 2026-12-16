@@ -40,7 +40,7 @@ describe('security-relevant changes are audited inside their transaction', () =>
     it('user-admin PUT rewrites the caller\'s own cookie, which carries the role, after a change to their own account', async () => {
         const src = await read('user-admin/server/api/users/[id].put.ts')
         const after = src.slice(src.indexOf('if (!updated)'))
-        expect(after).toMatch(/if \(isSelf\) \{\s*await setUserSession\(event, \{ user: \{ \.\.\.session\.user, email: updated\.email, name: updated\.name, role: updated\.role \} \}\)/)
+        expect(after).toMatch(/if \(isSelf\) \{\s*await setUserSession\(event, \{ user: \{ \.\.\.session\.user, email: updated\.email, name: updated\.name, role: updated\.role as Role \} \}\)/)
     })
 
     it('the role a route checks comes from the sealed cookie, not from a per-request database read', async () => {
