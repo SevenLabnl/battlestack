@@ -424,6 +424,12 @@ describe('report', () => {
         expect(text).not.toMatch(/—/)
     })
 
+    it('lists changes to shared files for review without counting them as work left', () => {
+        const summary = { ...EMPTY, changes: ['`package.json`: removed `a` (`^1`) from dependencies'] }
+        expect(needsAttention(summary)).toBe(false)
+        expect(renderReport(summary)).toMatch(/## Other changes to review[\s\S]*- `package.json`: removed `a`/)
+    })
+
     it('lists a suggestion under Optional without counting it as work left', () => {
         const summary = { ...EMPTY, suggestions: ['Add the header actions slot'] }
         expect(needsAttention(summary)).toBe(false)

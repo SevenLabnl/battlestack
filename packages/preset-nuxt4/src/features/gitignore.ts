@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
-import { exists, writeFileEnsured, STAGE, type Feature } from '@battlestack/core'
+import { exists, updateLedger, writeFileEnsured, STAGE, type Feature, type RunContext } from '@battlestack/core'
 import { ui } from '@battlestack/tui'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
 
@@ -37,25 +37,28 @@ const REQUIRED_PATTERNS = [
     '*.battlestack.patch',
 ]
 
-// Patterns earlier CLI versions emitted, removed here.
+// Patterns only earlier CLI versions wrote, so removing them cannot take a line the project added.
 const OBSOLETE_PATTERNS = [
     '*.battlestack',
     '*.wolf',
     '*.wolf.bak',
     '*.wolf.new',
     '*.wolf.patch',
-    // Scan scratch for tooling that no longer ships in the public preset.
-    '.scannerwork',
-    'dependencycheck',
 ]
 
-async function applyPatterns(projectDir: string): Promise<void> {
-    const target = path.join(projectDir, '.gitignore')
+/** Drops obsolete patterns and appends missing required ones, leaving every other line as it is. */
+async function applyPatterns(ctx: RunContext): Promise<void> {
+    const target = path.join(ctx.projectDir, '.gitignore')
     const current = (await exists(target)) ? await readFile(target, 'utf8') : ''
-    const lines = new Set(current.split('\n').map((l) => l.trim()).filter(Boolean))
-    for (const p of OBSOLETE_PATTERNS) lines.delete(p)
-    for (const p of REQUIRED_PATTERNS) lines.add(p)
-    await writeFileEnsured(target, [...lines].join('\n') + '\n')
+    const eol = current.includes('\r\n') ? '\r\n' : '\n'
+    const lines = current === '' ? [] : current.replace(/\r?\n$/, '').split(/\r?\n/)
+    const removed = lines.filter((l) => OBSOLETE_PATTERNS.includes(l.trim()))
+    const kept = lines.filter((l) => !OBSOLETE_PATTERNS.includes(l.trim()))
+    const present = new Set(kept.map((l) => l.trim()))
+    const next = [...kept, ...REQUIRED_PATTERNS.filter((p) => !present.has(p))].join(eol) + eol
+    if (next === current) return
+    await writeFileEnsured(target, next)
+    updateLedger(ctx).changes.push(...removed.map((l) => `\`.gitignore\`: removed \`${l.trim()}\``))
 }
 
 // Legacy in-tree merge artifacts, hidden from Nitro's scanner.
@@ -230,13 +233,13 @@ async function applyNuxtIgnore(projectDir: string): Promise<void> {
 /** Ignore patterns for git, Nuxt's and Nitro's auto-import scanners, and the ESLint config. */
 export const gitignoreFeature: Feature = {
     id: 'nuxt4:gitignore',
-    version: '1.5.4',
+    version: '1.5.5',
     label: 'Enforce ignore patterns (git, Nuxt, ESLint)',
     frameworks: ['nuxt4'],
     stage: STAGE.GITIGNORE,
 
     async execute(ctx) {
-        await applyPatterns(ctx.projectDir)
+        await applyPatterns(ctx)
         await applyNuxtIgnore(ctx.projectDir)
         await applyEslintIgnore(ctx.projectDir)
         await applyEslintStyle(ctx.projectDir)
@@ -244,7 +247,7 @@ export const gitignoreFeature: Feature = {
     },
 
     async update(ctx) {
-        await applyPatterns(ctx.projectDir)
+        await applyPatterns(ctx)
         await applyNuxtIgnore(ctx.projectDir)
         await applyEslintIgnore(ctx.projectDir)
         await applyEslintStyle(ctx.projectDir)
