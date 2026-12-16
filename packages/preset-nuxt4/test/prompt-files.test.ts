@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { getDefaultPrompts } from '../templates/mastra/server/utils/prompts/defaults.js'
 import { promptsFeature } from '../src/features/prompts.js'
+import { mastraFeature, PROMPT_FILES_SINCE } from '../src/features/mastra.js'
+import { versionBelow } from '../src/features/auth.js'
 
 const templates = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'templates')
 const read = (...parts: string[]): Promise<string> => readFile(path.join(templates, ...parts), 'utf8')
@@ -34,5 +36,10 @@ describe('shipped prompt defaults', () => {
         expect(String(promptsFeature.execute)).toContain('addExportScript')
         expect(String(promptsFeature.update)).toContain('addExportScript')
         expect(await read('prompts', 'server', 'database', 'prompts-export.ts')).toMatch(/sql\.begin\('read only'/)
+    })
+
+    it('the pull note threshold is a version nuxt4:mastra ships', () => {
+        // Above the shipped version, every later pull would repeat the note.
+        expect(versionBelow(mastraFeature.version, PROMPT_FILES_SINCE)).toBe(false)
     })
 })
