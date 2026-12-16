@@ -511,9 +511,9 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             const lockfileBlocked = !hadReleaseAgePolicy && await checkLockfileAgainstReleaseAge(ctx)
             // `--no-format` skips the format pass and its drift re-baseline.
             if (args.format && !lockfileBlocked) {
-                await formatAndReconcile(ctx, manifest, registries)
+                const conflicted = await formatAndReconcile(ctx, manifest, registries)
                 // Lint debt the project already had would otherwise fail every pull, even a no-op one.
-                if (ctx.state['format:error'] && safety.git && await lintCleanWhereTouched(projectDir, String(ctx.state.packageManager ?? 'pnpm'))) {
+                if (ctx.state['format:error'] && safety.git && await lintCleanWhereTouched(projectDir, String(ctx.state.packageManager ?? 'pnpm'), conflicted)) {
                     delete ctx.state['format:error']
                 }
             }
