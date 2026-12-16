@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { applyPlugin, BattlestackRegistries, finalizeRegistries } from '@battlestack/core'
 import type { RunContext } from '@battlestack/core'
 import preset from '../src/index.js'
-import { authFeature, TRUSTED_PROXY_ACTION } from '../src/features/auth.js'
+import { authFeature, REGISTRATION_VERIFICATION_ACTION, TRUSTED_PROXY_ACTION } from '../src/features/auth.js'
 import { mockRunContext } from './test-utils.js'
 
 let projectDir: string
@@ -53,5 +53,18 @@ describe('trusted proxy addresses', () => {
     it('documents both env vars', () => {
         const keys = (authFeature.collectEnv!(context()) ?? []).map((v) => v.key)
         expect(keys).toEqual(expect.arrayContaining(['NUXT_TRUSTED_PROXY_ADDRESSES', 'NUXT_CLIENT_IP_HEADER']))
+    })
+})
+
+describe('registration gated on e-mail verification', () => {
+    it('registers the opt-out key closed', async () => {
+        await authFeature.execute(context())
+        const config = await readFile(path.join(projectDir, 'nuxt.config.ts'), 'utf8')
+        expect(config).toMatch(/allowUnverifiedRegistration: false/)
+    })
+
+    it('tells a project pulled from an older auth that signup now needs verification', async () => {
+        expect((await pull('1.13.0')).actions).toContain(REGISTRATION_VERIFICATION_ACTION)
+        expect((await pull('1.14.0')).actions ?? []).not.toContain(REGISTRATION_VERIFICATION_ACTION)
     })
 })

@@ -85,7 +85,9 @@ export const authFeature: Feature = {
                     '',
                     '### Self-service registration',
                     '',
-                    'Registration is **off by default**. Both `/signup` and `POST /api/auth/signup` return 404 until you flip `NUXT_PUBLIC_ALLOW_REGISTRATION=true` (or set `runtimeConfig.public.allowRegistration: true` in `nuxt.config.ts`). The login page hides the "Create account" link automatically when the flag is off.',
+                    'Registration is **off by default**. Both `/signup` and `POST /api/auth/signup` return 404 until you flip `NUXT_PUBLIC_ALLOW_REGISTRATION=true` (or set `runtimeConfig.public.allowRegistration: true` in `nuxt.config.ts`). The login page hides the "Create account" link automatically when signup is closed.',
+                    '',
+                    'The flag alone does not open signup. A new account must prove it owns its e-mail address before it can sign in, so signup also needs `nuxt4:auth-verification` installed with `NUXT_PUBLIC_REQUIRE_EMAIL_VERIFICATION=true`. Without that, anyone could register an address they do not own and receive whatever the app attaches to it (invitations, role or group mappings, accounts linked by e-mail). To accept unverified addresses anyway, set `NUXT_PUBLIC_ALLOW_UNVERIFIED_REGISTRATION=true` as well. `isRegistrationOpen()` in `shared/utils/registration.ts` is the single check the API, the signup page and the login link use; the server logs a warning at boot when the flag is on but signup stays closed.',
                     '',
                     'Until you flip it, the only path to a working account is `battlestack db:seed` (admin from `SEED_ADMIN_*`) or an admin manually creating users via `/dashboard/users`.',
                     '',
@@ -141,6 +143,13 @@ export const authFeature: Feature = {
                 group: 'Security',
                 description:
                     'Dev-only opt-out for the (Postgres-backed, cross-replica) rate limiter so `battlestack test` / e2e runs don\'t exhaust the 10-attempt LOGIN bucket on the first run. **Never set on a production deployment**: it removes brute-force protection.',
+            },
+            {
+                key: 'NUXT_PUBLIC_ALLOW_UNVERIFIED_REGISTRATION',
+                value: 'false',
+                group: 'Auth',
+                description:
+                    'Opens self-service signup (`NUXT_PUBLIC_ALLOW_REGISTRATION=true`) without enforced e-mail verification. false (default) keeps signup closed until `nuxt4:auth-verification` is installed with `NUXT_PUBLIC_REQUIRE_EMAIL_VERIFICATION=true`.',
             },
             {
                 key: 'NUXT_SMTP_HOST',
@@ -221,7 +230,7 @@ export const authFeature: Feature = {
             result.actions = [...(result.actions ?? []), APP_SECRET_ACTION]
         }
         if (prev && versionBelow(prev.version, '1.14.0')) {
-            result.actions = [...(result.actions ?? []), TRUSTED_PROXY_ACTION]
+            result.actions = [...(result.actions ?? []), TRUSTED_PROXY_ACTION, REGISTRATION_VERIFICATION_ACTION]
         }
         await emitRecoveryHookStub(ctx)
         await emitAuditStub(ctx)
@@ -307,6 +316,11 @@ export const TRUSTED_PROXY_ACTION = 'The client address no longer comes from `cf
     + '`NUXT_TRUSTED_PROXY_ADDRESSES` (IP addresses or CIDR ranges of the proxies) in every deployed environment, and '
     + '`NUXT_CLIENT_IP_HEADER=cf-connecting-ip` if you relied on Cloudflare\'s header. Without it all clients share one '
     + 'login rate-limit bucket.'
+
+export const REGISTRATION_VERIFICATION_ACTION = 'Self-service signup now stays closed unless e-mail verification is enforced. '
+    + 'If a deployed environment sets `NUXT_PUBLIC_ALLOW_REGISTRATION=true`, either install `nuxt4:auth-verification` and set '
+    + '`NUXT_PUBLIC_REQUIRE_EMAIL_VERIFICATION=true`, or set `NUXT_PUBLIC_ALLOW_UNVERIFIED_REGISTRATION=true` to keep accepting '
+    + 'unverified addresses. Otherwise `/signup` returns 404 after the deploy.'
 
 export function versionBelow(version: string, floor: string): boolean {
     const parts = (v: string) => v.split('-')[0]!.split('.').map(Number)
@@ -548,6 +562,7 @@ async function postPatches(projectDir: string): Promise<void> {
             appUrl: '',
             // Closed by default: while `false`, `/signup` and `/api/auth/signup` return 404.
             allowRegistration: false,
+            allowUnverifiedRegistration: false,
         })
     })
 }
