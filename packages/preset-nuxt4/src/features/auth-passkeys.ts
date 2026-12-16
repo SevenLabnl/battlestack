@@ -1,5 +1,5 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import type { EnvVar } from '@battlestack/core'
 import type { Feature } from '@battlestack/core'
 import { STAGE } from '@battlestack/core'
@@ -7,7 +7,7 @@ import { STAGE } from '@battlestack/core'
 /** Passkeys (WebAuthn) on `nuxt-auth-utils`. Requires `auth.webAuthn = true` in nuxt.config. */
 export const authPasskeysFeature: Feature = {
     id: 'nuxt4:auth-passkeys',
-    version: '1.2.0',
+    version: '1.2.1',
     label: 'Passkeys (WebAuthn)',
     description: 'Passwordless login and registration via platform passkeys.',
     frameworks: ['nuxt4'],
@@ -67,6 +67,10 @@ export const authPasskeysFeature: Feature = {
         const report = await emitTemplateUpdate(ctx, 'nuxt4:auth-passkeys', import.meta.url, 'auth-passkeys', prev)
         await enableWebAuthn(ctx.projectDir)
         return report
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['authPasskeys'])
     },
 }
 

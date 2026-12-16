@@ -1,6 +1,6 @@
 import { CLIError, ErrorCode, readManifest, STAGE, type EnvVar, type Feature, type RunContext } from '@battlestack/core'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import { versionBelow } from './auth.js'
 
 const ID = 'nuxt4:oidc'
@@ -128,6 +128,10 @@ export const oidcFeature: Feature = {
         const result = await emitTemplateUpdate(ctx, ID, import.meta.url, 'oidc', prev)
         await configure(ctx.projectDir)
         return result
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['sso'])
     },
 }
 

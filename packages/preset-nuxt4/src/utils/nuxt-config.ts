@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { existsSync } from 'node:fs'
 import { writeFile as fsWriteFile } from 'node:fs/promises'
 import { generateCode, loadFile, parseModule } from 'magicast'
 import { defaultObject, mergeDefaults, pushUnique, pushUniqueAll } from '@battlestack/core/utils/ts-file.js'
@@ -153,6 +154,17 @@ export class NuxtConfig {
         return this.mergeRuntimeConfig({ public: patch })
     }
 
+    /** Deletes `runtimeConfig.public[key]` for each key present. Returns the keys it deleted. */
+    unsetRuntimePublic(keys: string[]): string[] {
+        const runtimeConfig = this.config.runtimeConfig
+        if (runtimeConfig?.$type !== 'object') return []
+        const pub = runtimeConfig.public
+        if (pub?.$type !== 'object') return []
+        const removed = keys.filter((k) => k in pub)
+        for (const k of removed) delete pub[k]
+        return removed
+    }
+
     skippedDefaults(): string[] {
         return [...this.skipped]
     }
@@ -243,6 +255,13 @@ export async function patchNuxtConfig(
         if (!skippedByProject.has(key)) skippedByProject.set(key, new Set())
         skippedByProject.get(key)!.add(skipped)
     }
+}
+
+/** Undoes a feature's `mergeRuntimePublic` flags. Leaves `nuxt.config.ts` unwritten when none is set. */
+export async function unsetRuntimePublicFlags(projectDir: string, keys: string[]): Promise<void> {
+    if (!existsSync(path.join(projectDir, 'nuxt.config.ts'))) return
+    const cfg = await NuxtConfig.load(projectDir)
+    if (cfg.unsetRuntimePublic(keys).length > 0) await cfg.save()
 }
 
 /** The defaults `patchNuxtConfig` could not add in this project since the last call, which clears them. */
