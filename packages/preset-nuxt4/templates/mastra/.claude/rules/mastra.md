@@ -26,7 +26,7 @@ conversation history and traces.
 - `@mastra/ai-sdk`: `handleChatStream()` for Nuxt server routes
 - `@mastra/loggers`: `PinoLogger`
 - `@mastra/pg`: `PostgresStore` for threads, `PgVector` for RAG
-- `@mastra/observability`: `Observability` + `DefaultExporter`
+- `@mastra/observability`: `Observability` + `MastraStorageExporter`
 - `@ai-sdk/vue`: `Chat` class for Vue components
 - `@ai-sdk/openai-compatible`: AI gateway transport
 - `ai`: Vercel AI SDK primitives
