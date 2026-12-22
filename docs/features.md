@@ -143,7 +143,7 @@ the system prompt, model and tools live.
 | `nuxt4:build-info` | Version and commit sha in the footer and on `/api/health`, from the image's build args. |
 | `nuxt4:vitest` | Vitest configuration and scripts. |
 | `shared:playwright` | Playwright MCP for AI browser testing, plus test utilities. |
-| `shared:ci` | Pre-commit ESLint on staged files, via lefthook. |
+| `shared:ci` | Pre-push lint, typecheck and unit tests, via lefthook. |
 | `shared:github` | GitHub Actions workflows. |
 | `shared:docker` | Production Dockerfile plus the `prod:*` command family. |
 | `shared:security` | Security headers, via nuxt-security. |

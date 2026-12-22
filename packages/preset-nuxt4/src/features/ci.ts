@@ -20,12 +20,12 @@ const FILES = ['lefthook.yml'] as const
 const PREPARE = 'lefthook install || exit 0'
 const PREPARE_TAKEN = 'package.json has its own `prepare` script, so `lefthook install` was not added; make sure it runs it.'
 
-/** Lefthook git hooks: pre-commit eslint. Typecheck runs in CI, not on push. */
+/** Lefthook git hook: before a push, runs the lint, typecheck and unit tests CI runs. */
 export const ciFeature: Feature = {
     id: 'shared:ci',
-    version: '1.1.2',
+    version: '1.2.0',
     label: 'Git hooks (lefthook)',
-    description: 'Pre-commit eslint on staged files via lefthook.',
+    description: 'Pre-push lint, typecheck and unit tests via lefthook.',
     stage: STAGE.GITIGNORE,
     failureIsNonFatal: true,
 
@@ -38,7 +38,7 @@ export const ciFeature: Feature = {
             {
                 heading: 'Git hooks',
                 body: [
-                    'Lefthook at `lefthook.yml` wires pre-commit (eslint on staged files). Install hooks once: `lefthook install`. Typecheck (`nuxi typecheck`) runs in CI rather than on push to keep local cycles fast.',
+                    'Lefthook at `lefthook.yml` runs lint, typecheck and the `unit` and `nuxt` tests before every `git push`, so a push CI would fail stops on your machine. Commits are not checked. The e2e tests need a running app and stay in CI. Installing dependencies installs the hook; skip it once with `git push --no-verify`.',
                     '',
                     'CI/CD runs on GitHub Actions. Deploy pipelines and the lint/test quality gate live under `.github/workflows/` (see the GitHub Actions section).',
                 ].join('\n'),

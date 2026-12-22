@@ -1,13 +1,20 @@
-# Silences lefthook's TTY UI and summary output: captured stdout/stderr otherwise leaks ANSI escapes and makes a passing hook look like git itself errored.
-# `output: false` prints only real errors (exit codes still propagate, so failures still block the commit); `no_tty: true` covers rendering even with a TTY attached.
+# Runs before `git push`, not on commit: a commit stays instant, and a push gets the checks CI would fail it on.
+# Skip once with `git push --no-verify`, or for a shell with `LEFTHOOK=0`.
+# `no_tty` keeps lefthook's UI out of captured output; `failure` prints a failing job's output and nothing else.
 no_tty: true
-output: false
+output:
+    - failure
 
-pre-commit:
-    parallel: true
-    commands:
-        # ESLint owns both linting and formatting, so this is the only hook: a second formatter would fight it (e.g. over `<img />`'s self-closing slash).
-        # Run `pnpm format` to fix findings.
-        lint:
-            glob: '*.{ts,tsx,vue,js,mjs}'
-            run: __PM_EXEC__ eslint {staged_files}
+pre-push:
+    piped: true
+    jobs:
+        # ESLint's config imports `.nuxt/eslint.config.mjs`, which only `nuxi prepare` writes.
+        - name: prepare
+          run: __PM_EXEC__ nuxi prepare
+        - name: lint
+          run: __PM_RUN__ lint
+        - name: typecheck
+          run: __PM_RUN__ typecheck
+        # The `e2e` project needs a running app and database, so it stays in CI.
+        - name: test
+          run: __PM_EXEC__ vitest run --project unit --project nuxt --passWithNoTests
