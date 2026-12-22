@@ -35,6 +35,12 @@ project's template does not offer the missing feature, it names the templates th
 do. `battlestack features` lists what each feature needs, and `remove` warns when
 an installed feature needs the one you remove.
 
+`remove` deletes the files the feature wrote that you have not edited and
+leaves the edited ones. A file another feature also ships, such as the profile
+page that `nuxt4:storage` writes over `nuxt4:dashboard-shell`'s, goes back to
+that feature's version. If you edited it, your edits are merged into that
+version, or it is staged in `.battlestack/pull/` when no merge base is known.
+
 A feature is only addable if the project's framework supports it. Adding
 something meaningless for your template is refused rather than half-applied.
 

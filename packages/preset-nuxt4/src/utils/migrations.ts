@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
-import { exists, hashFile, isFeatureEnabled, resolveProjectPM, run, updateLedger, type RunContext } from '@battlestack/core'
+import { exists, hashFile, isFeatureEnabled, isProvided, resolveProjectPM, run, updateLedger, type RunContext } from '@battlestack/core'
 import { ui } from '@battlestack/tui'
 import { LOCKFILE_BLOCKED_STATE_KEY } from './release-age.js'
 
@@ -157,7 +157,7 @@ const RESTORE_SQL = 'ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "avatar_key" t
  * would run an edited one again.
  */
 async function repairDroppedAvatarColumn(ctx: RunContext): Promise<void> {
-    if (!isFeatureEnabled(ctx, 'nuxt4:storage')) return
+    if (!isProvided(ctx, 'nuxt4:storage')) return
     const migrations = await migrationsRel(ctx.projectDir)
     const dir = path.join(ctx.projectDir, migrations)
     let droppedIn: string | undefined

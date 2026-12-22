@@ -132,6 +132,7 @@ const FEATURE_ID_ROLES = {
     requiresReason: 'opaque',
     breakingChanges: 'opaque',
     splitFrom: 'bareFeatureId',
+    provides: 'bareFeatureIds',
     failureIsNonFatal: 'opaque',
     upgradable: 'opaque',
     collectDeps: 'opaque',

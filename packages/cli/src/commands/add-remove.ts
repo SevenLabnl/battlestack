@@ -12,7 +12,9 @@ import {
     installArgs,
     readJson,
     readManifest,
+    queueObsoleteDeletions,
     recordOwned,
+    removeQueuedObsoleteFiles,
     run,
     ownedPaths,
     toPosixRel,
@@ -204,13 +206,13 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
 }
 
 /** Puts add's leftovers above an earlier report, so a pull's unfinished items stay listed, replacing this feature's own earlier block. */
-async function writeAddReport(projectRoot: string, fqid: string, leftover: PullSummary): Promise<string> {
+async function writeAddReport(projectRoot: string, fqid: string, leftover: PullSummary, command: 'add' | 'remove' = 'add'): Promise<string> {
     const dest = path.join(projectRoot, REPORT_PATH)
     if (!(await exists(dest))) return writeReport(projectRoot, leftover)
     const rendered = renderReport(leftover)
     const sections = rendered.slice(rendered.indexOf('\n## ') + 1)
-    const intro = `Adding ${fqid} left work to finish. The report of an earlier run follows it.`
-    const header = `# battlestack add ${fqid}`
+    const intro = `${command === 'add' ? 'Adding' : 'Removing'} ${fqid} left work to finish. The report of an earlier run follows it.`
+    const header = `# battlestack ${command} ${fqid}`
     // Sections are `## `, so each `# ` line starts the block of one run.
     const blocks = (await readFile(dest, 'utf8')).split(/^(?=# )/m)
     const prior = blocks.filter((b) => b.split(/\r?\n/, 1)[0] !== header).join('')
@@ -233,13 +235,17 @@ export async function removeCommand(args: ParsedArgs, _loader: Ora, registries: 
     }
 }
 
-/** The ids of installed, loaded features whose `requires` names `featureId`. */
+/** The ids of installed, loaded features whose `requires` names `featureId` or an id it `provides`. */
 function dependentsOf(manifest: ProjectManifest, featureId: string, registries: BattlestackRegistries): string[] {
-    // `requires` holds bare ids: an fqid without its namespace segment.
+    // `requires` and `provides` hold bare ids: an fqid without its namespace segment.
     const bare = featureId.split(':').slice(-2).join(':')
+    const names = new Set([bare, featureId])
+    if (registries.features.has(featureId)) {
+        for (const p of registries.features.get(featureId).provides ?? []) names.add(p)
+    }
     return manifest.features
         .filter((f) => f.id !== featureId && registries.features.has(f.id))
-        .filter((f) => (registries.features.get(f.id).requires ?? []).some((r) => r === bare || r === featureId))
+        .filter((f) => (registries.features.get(f.id).requires ?? []).some((r) => names.has(r)))
         .map((f) => f.id)
 }
 
@@ -259,6 +265,49 @@ function handOverOwnership(manifest: ProjectManifest, record: InstalledFeatureRe
         }
     }
     return [...receivers]
+}
+
+/** Per other installed feature, the rels of `record` it tracks too. */
+function sharedFiles(manifest: ProjectManifest, record: InstalledFeatureRecord): Map<string, string[]> {
+    const sharers = new Map<string, string[]>()
+    for (const other of manifest.features) {
+        if (other.id === record.id) continue
+        const theirs = new Set(Object.keys(other.files).map(toPosixRel))
+        const rels = Object.keys(record.files).filter((rel) => theirs.has(toPosixRel(rel)))
+        if (rels.length > 0) sharers.set(other.id, rels)
+    }
+    return sharers
+}
+
+/**
+ * Reruns `update()` of each feature that shares a file with the removed one, so it writes its
+ * own version through the drift check: a pristine file is replaced, an edited one merged.
+ */
+async function handBackSharedFiles(
+    ctx: RunContext,
+    manifest: ProjectManifest,
+    sharers: Map<string, string[]>,
+    registries: BattlestackRegistries,
+): Promise<{ ran: Set<string>, unrestored: string[], unmanaged: string[] }> {
+    const ran = new Set<string>()
+    const restorable = new Set<string>()
+    if (sharers.size > 0) queueObsoleteDeletions(ctx)
+    for (const record of manifest.features) {
+        if (!sharers.has(record.id) || !registries.features.has(record.id)) continue
+        const feature = registries.features.get(record.id)
+        // An older version on this machine would downgrade the file; `keepRecordedVersions` says to update it.
+        if (!feature.update || feature.upgradable === false || semverLt(feature.version, record.version)) continue
+        if (record.stagedFiles) ctx.state[`staged:${feature.id}`] = { ...record.stagedFiles }
+        await feature.update(ctx, record)
+        if (feature.structuralFiles) {
+            for (const rel of feature.structuralFiles(ctx)) recordOwned(ctx, feature.id, rel)
+        }
+        ran.add(record.id)
+        for (const rel of sharers.get(record.id)!) restorable.add(toPosixRel(rel))
+    }
+    const obsolete = sharers.size > 0 ? await removeQueuedObsoleteFiles(ctx) : { removed: [], unmanaged: [] }
+    const unrestored = [...new Set([...sharers.values()].flat().map(toPosixRel))].filter((rel) => !restorable.has(rel))
+    return { ran, unrestored, unmanaged: obsolete.unmanaged }
 }
 
 async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries, requested: string, projectRoot: string): Promise<void> {
@@ -314,25 +363,16 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
     const template = registries.templates.get(manifest.template)
     const isRequired = template.requiredFeatures.includes(featureId)
 
-    const myFiles = new Set(Object.keys(record.files))
-    const conflicts: Array<{ rel: string, otherFeature: string }> = []
-    for (const other of manifest.features) {
-        if (other.id === featureId) continue
-        for (const rel of Object.keys(other.files)) {
-            if (myFiles.has(rel)) conflicts.push({ rel, otherFeature: other.id })
-        }
-    }
-    if (conflicts.length > 0) {
-        ui.fail('Cannot remove: files shared with other features')
-        for (const c of conflicts) ui.bullet(`${c.rel} ${ui.color.dim('← also owned by ' + c.otherFeature)}`)
-        throw new CLIError(ErrorCode.UNSUPPORTED_FEATURE, 'Shared file ownership prevents removal')
-    }
+    // A file another feature also tracks stays: that feature writes its own version back below.
+    const sharers = sharedFiles(manifest, record)
+    const shared = new Set([...sharers.values()].flat().map(toPosixRel))
 
     // pristine → delete, drifted → leave. Owned files are skipped.
     const pristine: string[] = []
     const drifted: string[] = []
     const ownedSet = ownedPaths(manifest)
     for (const [rel, recordedHash] of Object.entries(record.files)) {
+        if (shared.has(toPosixRel(rel))) continue
         const abs = path.join(projectRoot, rel)
         const state = await classifyFileState(abs, recordedHash, ownedSet.has(toPosixRel(rel)))
         if (state === 'pristine' || state === 'missing') pristine.push(rel)
@@ -359,6 +399,10 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
         if (drifted.length > 0) {
             ui.info(`would leave ${drifted.length} drifted file(s) for manual cleanup`)
             for (const rel of drifted) ui.dim(`  ${rel}`)
+        }
+        for (const [other, rels] of sharers) {
+            ui.info(`would hand ${rels.length} shared file(s) back to ${other}`)
+            for (const rel of rels) ui.dim(`  ${rel}`)
         }
         ui.dim(`  would record "${featureId}" as opted-out so \`battlestack pull\` leaves it gone`)
         return
@@ -389,7 +433,7 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
     const removedOnly = computeRemovedOnlyDeps(ctxForDeps, featureId, registries)
     await stripDepsAndInstall(ctxForDeps, removedOnly, pm)
 
-    const receivers = handOverOwnership(manifest, record)
+    handOverOwnership(manifest, record)
     manifest.features = manifest.features.filter((f) => f.id !== featureId)
     manifest.updatedAt = new Date().toISOString()
     const ctx = buildCtx(
@@ -401,12 +445,13 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
         registries,
     )
     // Keyed bare, as `writeManifest` reads the state bag back by bare id.
+    // Every feature's ownership, not only the receivers': the hand-back below must not write an owned path.
     for (const f of manifest.features) {
         if (!registries.features.has(f.id)) continue
-        ctx.state[`files:${registries.features.get(f.id).id}`] = { ...f.files }
-    }
-    for (const f of receivers) {
-        if (registries.features.has(f.id)) ctx.state[`owned:${registries.features.get(f.id).id}`] = [...f.ownedByUser!]
+        const bare = registries.features.get(f.id).id
+        ctx.state[`files:${bare}`] = { ...f.files }
+        if (f.ownedByUser?.length) ctx.state[`owned:${bare}`] = [...f.ownedByUser]
+        if (f.declinedFiles?.length) ctx.state[`declined:${bare}`] = [...f.declinedFiles]
     }
     ctx.state.optedOut = [...new Set([...(manifest.optedOut ?? []), featureId])]
     // Files are already gone, so a failing hook must not abort before the manifest is written.
@@ -415,6 +460,8 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
     } catch (err) {
         ui.warn(`${featureId}: could not undo its config changes: ${(err as Error).message}`)
     }
+    const handBack = await handBackSharedFiles(ctx, manifest, sharers, registries)
+    if (handBack.ran.size > 0 && args.format) await formatAndReconcile(ctx, manifest, registries)
     const docsBackups = await refreshDocs(ctx, manifest, registries)
     await writeManifest(ctx, { failed: keepRecordedVersions(manifest, registries) })
 
@@ -436,6 +483,24 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
         ui.blank()
         ui.warn('Drifted files left for manual cleanup')
         for (const rel of drifted) ui.bullet(rel)
+    }
+
+    if (handBack.unrestored.length > 0) {
+        ui.blank()
+        ui.warn('Shared files left with the removed feature\'s content: no loaded feature can write its own version')
+        for (const rel of handBack.unrestored) ui.bullet(rel)
+    }
+    const ledger = updateLedger(ctx)
+    const leftover: PullSummary = {
+        merged: ledger.merged, conflicts: ledger.conflicts, staged: ledger.staged,
+        backups: [], unmanaged: handBack.unmanaged, restored: [], added: [], orphans: [], actions: ledger.actions, repairs: [],
+    }
+    if (needsAttention(leftover)) {
+        const reportPath = await writeAddReport(projectRoot, featureId, leftover, 'remove')
+        ui.blank()
+        ui.warn(`Shared files need a look: ${ledger.conflicts.length} with conflicts, ${ledger.staged.length} staged`)
+        ui.dim(`  Next steps: ${reportPath}`)
+        process.exitCode = NEEDS_ATTENTION_EXIT_CODE
     }
 
     const staleKeys = computeStaleEnvKeys(ctx, featureId)

@@ -22,13 +22,20 @@ export function resolveExecutionOrder(ctx: RunContext): Feature[] {
     return topoOrder(candidates, ctx.debug)
 }
 
-/** Topological sort over stage + before/after/requires. The graph is keyed on bare `f.id`. */
+/** Topological sort over stage + before/after/requires, with `provides` standing in for absent ids. The graph is keyed on bare `f.id`. */
 export function topoOrder(features: Feature[], debug = false): Feature[] {
     const byId = new Map(features.map((f) => [f.id, f]))
     const incoming = new Map<string, Set<string>>()
     for (const f of features) incoming.set(f.id, new Set())
 
-    const addEdge = (from: string, to: string): void => {
+    // An id no candidate has resolves to the candidate that `provides` it.
+    const providerOf = new Map<string, string>()
+    for (const f of features) {
+        for (const p of f.provides ?? []) if (!byId.has(p)) providerOf.set(p, f.id)
+    }
+    const addEdge = (rawFrom: string, rawTo: string): void => {
+        const from = byId.has(rawFrom) ? rawFrom : (providerOf.get(rawFrom) ?? rawFrom)
+        const to = byId.has(rawTo) ? rawTo : (providerOf.get(rawTo) ?? rawTo)
         if (!byId.has(from) || !byId.has(to)) return
         if (from === to) return
         incoming.get(to)!.add(from)

@@ -12,7 +12,7 @@ export interface UnmetRequirement {
     reason?: string
 }
 
-/** Everything `feature` needs, directly or through another requirement, that is not in `enabled`. In the order to add them. */
+/** Everything `feature` needs, directly or through another requirement, that is not in `enabled` or provided by it. In the order to add them. */
 export function unmetRequirements(
     feature: Feature,
     enabled: ReadonlySet<string>,
@@ -20,11 +20,17 @@ export function unmetRequirements(
 ): UnmetRequirement[] {
     const found = new Map<string, UnmetRequirement>()
     const visiting = new Set<string>()
+    const fqidOf = (id: string) => (registries.features.has(id) ? registries.features.get(id).fqid : id)
+    const provided = new Set<string>()
+    for (const id of enabled) {
+        if (!registries.features.has(id)) continue
+        for (const p of registries.features.get(id).provides ?? []) provided.add(fqidOf(p))
+    }
     const visit = (needing: Feature): void => {
         for (const authored of needing.requires ?? []) {
             const required = registries.features.has(authored) ? registries.features.get(authored) : null
             const id = required?.fqid ?? authored
-            if (enabled.has(id) || enabled.has(authored) || visiting.has(id)) continue
+            if (enabled.has(id) || enabled.has(authored) || provided.has(id) || visiting.has(id)) continue
             visiting.add(id)
             if (required) visit(required)
             found.set(id, { id, label: required?.label ?? authored, neededBy: needing.label, reason: needing.requiresReason?.[authored] })

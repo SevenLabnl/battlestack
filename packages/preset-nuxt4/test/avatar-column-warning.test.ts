@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promise
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { exists, updateLedger, type PackageManager } from '@battlestack/core'
+import { exists, updateLedger, type BattlestackRegistries, type PackageManager } from '@battlestack/core'
 import { ui } from '@battlestack/tui'
 import { generatePulledMigration, hashSchemaFiles } from '../src/utils/migrations.js'
-import { mockRunContext } from './test-utils.js'
+import { mockRunContext, storageProviderRegistries } from './test-utils.js'
 
 // Earlier pulls staged a users.ts without avatarKey on storage projects; generating from it
 // wrote a migration that deletes every avatar on deploy.
@@ -54,10 +54,10 @@ async function schemaDeclaresAvatar(declares: boolean): Promise<void> {
     await writeFile(path.join(projectDir, 'server', 'database', 'schema', 'users.ts'), `export const users = pgTable('users', {${column}\n})\n`)
 }
 
-async function pull(enabled = ['nuxt4:database', 'nuxt4:storage'], packageManager: PackageManager = 'pnpm'): Promise<{ warnings: string[], actions: string[] }> {
+async function pull(enabled = ['nuxt4:database', 'nuxt4:storage'], packageManager: PackageManager = 'pnpm', registries?: BattlestackRegistries): Promise<{ warnings: string[], actions: string[] }> {
     vi.restoreAllMocks()
     const warn = vi.spyOn(ui, 'warn').mockImplementation(() => {})
-    const ctx = mockRunContext({ projectDir, enabledFeatures: new Set(enabled), state: { packageManager } })
+    const ctx = mockRunContext({ projectDir, enabledFeatures: new Set(enabled), state: { packageManager }, ...(registries ? { registries } : {}) })
     // An unchanged schema, so only the repair runs db:generate.
     await generatePulledMigration(ctx, await hashSchemaFiles(projectDir))
     return { warnings: warn.mock.calls.map(([m]) => String(m)), actions: updateLedger(ctx).actions }
@@ -75,6 +75,12 @@ describe('a migration that dropped users.avatar_key on a storage project', () =>
         expect(await avatarIn('0001_snapshot.json')).toBeUndefined()
         expect(actions.join('\n')).toContain('0001_oops.sql')
         expect(actions.join('\n')).toContain('0002_restore_avatar_key.sql')
+    })
+
+    it('does the same where a plugin feature provides nuxt4:storage', async () => {
+        await pull(['nuxt4:nuxt4:database', 'acme:nuxt4:blob-storage'], 'pnpm', storageProviderRegistries())
+
+        expect(await readFile(migrations('0002_restore_avatar_key.sql'), 'utf8')).toBe('ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "avatar_key" text;\n')
     })
 
     it('leaves the dropping migration as it is, since it may have run already', async () => {

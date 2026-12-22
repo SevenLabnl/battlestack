@@ -8,6 +8,7 @@ import {
     ErrorCode,
     hashFile,
     isFeatureEnabled,
+    isProvided,
     MANIFEST_PATH,
     readJson,
     readManifest,
@@ -255,7 +256,7 @@ async function registerRuntimeConfig(projectDir: string): Promise<void> {
 /** PostgreSQL 18 in Docker, Drizzle ORM, users schema, seed script. */
 export const databaseFeature: Feature = {
     id: 'nuxt4:database',
-    version: '1.7.7',
+    version: '1.7.8',
     get breakingChanges() {
         return [{ since: '1.7.7', text: STATEMENT_TIMEOUT_ACTION }]
     },
@@ -646,9 +647,9 @@ export const databaseFeature: Feature = {
     },
 }
 
-/** `nuxt4:storage` adds `avatarKey` to users.ts, so the file ships with it whenever storage is on. */
-function usersTemplate(ctx: RunContext): string {
-    return isFeatureEnabled(ctx, 'nuxt4:storage') ? 'database-users/with-storage' : 'database-users/base'
+/** `nuxt4:storage` and its drop-in replacements add `avatarKey` to users.ts, so the file ships with it whenever one is on. */
+export function usersTemplate(ctx: RunContext): string {
+    return isProvided(ctx, 'nuxt4:storage') ? 'database-users/with-storage' : 'database-users/base'
 }
 
 /**
