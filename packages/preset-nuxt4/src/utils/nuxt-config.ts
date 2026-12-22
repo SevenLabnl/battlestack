@@ -235,6 +235,30 @@ export class NuxtConfig {
         return 'gated'
     }
 
+    /**
+     * Replaces CSP `connect-src` with `expr` when it is still the array literal `from`. Otherwise
+     * says whether a literal value still allows WebSockets to any host (`ws:` or `wss:`).
+     */
+    replaceConnectSrc(from: string[], expr: string): 'replaced' | 'unchanged' | 'any-websocket' {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const find = (obj: any, key: string): any =>
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            obj?.type === 'ObjectExpression' ? obj.properties.find((p: any) => (p.key?.name ?? p.key?.value) === key) : undefined
+        const security = this.config.security
+        if (security?.$type !== 'object') return 'unchanged'
+        const csp = find(find(security.$ast, 'headers')?.value, 'contentSecurityPolicy')?.value
+        const prop = find(csp, 'connect-src')
+        if (prop?.value?.type !== 'ArrayExpression') return 'unchanged'
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const values = prop.value.elements.map((e: any) => (typeof e?.value === 'string' ? e.value : null))
+        if (values.length === from.length && values.every((v: string | null, i: number) => v === from[i])) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            prop.value = (parseModule(`const v = ${expr}`).$ast as any).body[0].declarations[0].init
+            return 'replaced'
+        }
+        return values.includes('ws:') || values.includes('wss:') ? 'any-websocket' : 'unchanged'
+    }
+
     async save(): Promise<void> {
         // Matches the project's ESLint style: single quotes, indent 4. magicast only honours styles
         // under `format`, and detects the rest from the file, never wider than 2.

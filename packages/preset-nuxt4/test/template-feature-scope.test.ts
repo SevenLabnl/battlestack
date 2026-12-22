@@ -24,6 +24,7 @@ const SUBTREES: Record<string, { feature: string, gatedBy?: string }> = {
     'chat/http': { feature: 'nuxt4:chat' },
     'chat/ws-nitro': { feature: 'nuxt4:chat' },
     'ai-tool-config/claude-code': { feature: 'shared:ai-tool-config' },
+    'ai-tool-config/mcp-servers': { feature: 'shared:ai-tool-config' },
     '.github': { feature: 'shared:github' },
 }
 

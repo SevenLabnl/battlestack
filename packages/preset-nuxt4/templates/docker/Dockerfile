@@ -113,7 +113,8 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack 
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
 
-COPY --from=build --chown=node:node /app/.output/ ./
+# Root-owned, so the `node` user the app runs as can read the code but not rewrite it.
+COPY --from=build /app/.output/ ./
 
 __COPY_TOOLS_BLOCK__
 

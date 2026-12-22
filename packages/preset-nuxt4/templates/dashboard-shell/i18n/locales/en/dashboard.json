@@ -112,6 +112,7 @@
                 "none": "No backup codes generated yet.",
                 "generate": "Generate codes",
                 "regenerate": "Regenerate codes",
+                "codeLabel": "Current 6-digit code",
                 "saveTitle": "Save these codes now",
                 "saveDescription": "They won't be shown again. Store them in a password manager.",
                 "saved": "I've saved them",

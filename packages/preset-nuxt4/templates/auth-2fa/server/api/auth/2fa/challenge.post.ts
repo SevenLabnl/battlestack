@@ -3,7 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { db } from '#server/database/client'
 import { users } from '#server/database/schema/users'
 import { totpSecrets, backupCodes } from '#server/database/schema/auth-2fa'
-import { verifyEncryptedTotp } from '#server/utils/totp'
+import { acceptTotpCode } from '#server/utils/totp'
 import { hashBackupCode } from '#server/utils/backup-codes'
 import { consumeMfaChallenge } from '#server/utils/mfa-challenge'
 import { rateLimit, RATE_LIMIT_POLICIES } from '#server/utils/rate-limit'
@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
         if (!secret || !secret.enabled) {
             throw createError({ statusCode: 401, statusMessage: 'Invalid or expired challenge' })
         }
-        ok = verifyEncryptedTotp(secret.encryptedSecret, code)
+        ok = await acceptTotpCode(userId, secret.encryptedSecret, code)
     } else {
         const canonical = canonicaliseBackupCode(code)
         const hash = hashBackupCode(canonical)

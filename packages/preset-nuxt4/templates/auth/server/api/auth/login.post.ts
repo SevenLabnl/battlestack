@@ -17,14 +17,9 @@ export default defineEventHandler(async (event) => {
     )
 
     const [user] = await db.select().from(users).where(eq(users.email, body.email)).limit(1)
-    if (!user) {
-        await tryLogAudit(event, 'user.login.fail', null, { email: body.email })
-        throw createError({ statusCode: 401, statusMessage: 'Invalid credentials' })
-    }
-
-    const ok = await verifyUserPassword(user.passwordHash, body.password)
-    if (!ok) {
-        await tryLogAudit(event, 'user.login.fail', user.id, { email: body.email })
+    const ok = await verifyUserPassword(user?.passwordHash, body.password)
+    if (!user || !ok) {
+        await tryLogAudit(event, 'user.login.fail', user?.id ?? null, { email: body.email })
         throw createError({ statusCode: 401, statusMessage: 'Invalid credentials' })
     }
 

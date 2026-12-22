@@ -21,6 +21,7 @@ export const RATE_LIMIT_POLICIES = {
     PASSWORD_RESET: { windowMs: 60_000, max: 5 },
     RESET_CONSUME: { windowMs: 60_000, max: 10 },
     MFA_CHALLENGE: { windowMs: 60_000, max: 6 },
+    MFA_STEP_UP: { windowMs: 15 * 60_000, max: 5 },
     VERIFY_EMAIL: { windowMs: 60_000, max: 3 },
     CHAT_MESSAGE: { windowMs: 60_000, max: 10 },
 } as const

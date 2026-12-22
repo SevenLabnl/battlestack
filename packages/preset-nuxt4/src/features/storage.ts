@@ -10,7 +10,7 @@ import { allocatePort, STAGE, type EnvVar, type Feature } from '@battlestack/cor
  */
 export const storageFeature: Feature = {
     id: 'nuxt4:storage',
-    version: '1.3.4',
+    version: '1.3.5',
     label: 'Object storage (RustFS dev / S3 prod)',
     description: 'File uploads and presigned downloads; RustFS locally, S3-compatible provider in prod.',
     frameworks: ['nuxt4'],
@@ -45,6 +45,8 @@ export const storageFeature: Feature = {
                     '- `GET /api/files/:id/download-url` per-row download (owner or admin). Default returns a time-limited **signed** URL; `?mode=public` returns a stable non-expiring URL (for forwarding to an LLM/agent; only resolves if the object/bucket is public). Response includes `etag`.',
                     '- `DELETE /api/files/:id` deletes object then row (owner or admin)',
                     '- `useS3Upload()` composable + `<FileUpload />` component handle the browser side',
+                    '',
+                    'Calls to the bucket give up when connecting takes longer than `NUXT_S3_CONNECTION_TIMEOUT_MS` (default 5000) or the connection sits idle for `NUXT_S3_SOCKET_TIMEOUT_MS` (default 30000), so a stalled endpoint fails the request instead of hanging it. `0` disables either.',
                     '',
                     'MIME allowlist lives in `upload-url.post.ts`. Adding a type there is the explicit signoff that it can land in your bucket.',
                     '',
@@ -148,6 +150,8 @@ async function addRuntimeConfig(projectDir: string): Promise<void> {
             s3SecretAccessKey: '',
             s3PublicBaseUrl: '',
             s3ForcePathStyle: '',
+            s3ConnectionTimeoutMs: 5000,
+            s3SocketTimeoutMs: 30000,
         }),
     )
 }

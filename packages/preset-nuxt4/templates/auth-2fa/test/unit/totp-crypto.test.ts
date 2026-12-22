@@ -12,7 +12,9 @@ describe('sealTotpSecret', () => {
     it('refuses another key or a changed ciphertext', () => {
         const sealed = sealTotpSecret('JBSWY3DPEHPK3PXP', KEY)
         expect(() => openTotpSecret(sealed, randomBytes(32))).toThrow()
-        expect(() => openTotpSecret(`${sealed.slice(0, -2)}00`, KEY)).toThrow()
+        const last = sealed.slice(-2)
+        const flipped = (Number.parseInt(last, 16) ^ 1).toString(16).padStart(2, '0')
+        expect(() => openTotpSecret(`${sealed.slice(0, -2)}${flipped}`, KEY)).toThrow()
     })
 
     it('refuses a tag shorter than 16 bytes', () => {

@@ -3,7 +3,7 @@ import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.j
 import type { Feature } from '@battlestack/core'
 import { STAGE } from '@battlestack/core'
 
-/** Append-only audit trail. Best-effort on insert. */
+/** Append-only audit trail. */
 export const auditLogFeature: Feature = {
     id: 'nuxt4:audit-log',
     version: '1.0.4',
@@ -19,7 +19,10 @@ export const auditLogFeature: Feature = {
             {
                 heading: 'Audit log',
                 body: [
-                    'Append-only `audit_events` table. Auth-relevant events (login, signup, role change, TOTP toggle, passkey register, etc.) are inserted by `server/utils/audit.ts:logAuditEvent`. Best-effort: a DB failure during audit insert is logged to `console.error` and the request proceeds normally.',
+                    'Append-only `audit_events` table, indexed on user, on action plus time, and on time. Auth-relevant events (login, signup, role change, TOTP toggle, passkey register, etc.) are inserted by `server/utils/audit.ts`.',
+                    '',
+                    '- `logAuditEvent` (through `tryLogAudit`) is best-effort: a failed insert is logged to `console.error` and the request proceeds normally. Used for logins, logouts and other events.',
+                    '- `logRequiredAudit(tx, ...)` (through `logAuditInTx`) inserts inside the caller\'s transaction and throws on failure, so the change rolls back with it. Used for role, email and password changes in user admin and for enabling or disabling 2FA and new backup codes. Use it for any change of your own that must not go unrecorded.',
                     '',
                     '- `GET /api/audit/me`: last 50 events for the calling user (used by `/dashboard/security`)',
                     '',

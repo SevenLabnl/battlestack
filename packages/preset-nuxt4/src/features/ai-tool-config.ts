@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
     hashFile,
@@ -16,7 +17,7 @@ const SUPPORTED: AiTool[] = ['claude-code', 'gemini-cli', 'cursor', 'codex']
 /** AI coding tool rules + MCP server scaffolding. Selection via `state.aiTool` (default: `claude-code`). */
 export const aiToolConfigFeature: Feature = {
     id: 'shared:ai-tool-config',
-    version: '1.3.2',
+    version: '1.3.3',
     label: 'AI coding tool config',
     stage: STAGE.AI_TOOL_CONFIG,
 
@@ -44,7 +45,7 @@ export const aiToolConfigFeature: Feature = {
                     '',
                     'Feature-gated rules ship from the relevant feature: `mastra.md` (mastra), `realtime.md` (chat).',
                     '',
-                    'MCP servers live in `.mcp.json` at the project root (Claude Code picks them up automatically). Entries are gated by the enabled feature set: `nuxt` (always for Nuxt projects), `nuxt-ui` (when `nuxt:nuxt-ui` is on), `mastra` (when `nuxt:mastra` is on), `playwright` (when `shared:playwright` is on).',
+                    'MCP servers live in `.mcp.json` at the project root (Claude Code picks them up automatically). Entries are gated by the enabled feature set: `nuxt` (always for Nuxt projects), `nuxt-ui` (when `nuxt:nuxt-ui` is on), `mastra` (when `nuxt:mastra` is on), `playwright` (when `shared:playwright` is on). Each server package is pinned to an exact version and `npx` fetches it outside the lockfile, so do not change a pin to `@latest`; `battlestack pull` rewrites `.mcp.json` with current pins.',
                 ].join('\n'),
                 targets: ['readme', 'agents'] as const satisfies Array<'readme' | 'agents'>,
             },
@@ -88,19 +89,20 @@ function pickTool(raw: unknown): AiTool {
 
 /** Project-root `.mcp.json` aggregating MCP entries from the enabled feature set. Always overwritten. */
 async function emitMcpJson(ctx: RunContext): Promise<void> {
+    const pinned = await mcpServerPins()
     const mcpServers: Record<string, McpEntry> = {}
 
     if (ctx.framework.id === 'nuxt4') {
         mcpServers.nuxt = {
             command: 'npx',
-            args: ['mcp-remote', 'https://nuxt.com/mcp'],
+            args: [pinned('mcp-remote'), 'https://nuxt.com/mcp'],
         }
     }
 
     if (isFeatureEnabled(ctx, 'nuxt4:nuxt-ui')) {
         mcpServers['nuxt-ui'] = {
             command: 'npx',
-            args: ['mcp-remote', 'https://ui.nuxt.com/mcp'],
+            args: [pinned('mcp-remote'), 'https://ui.nuxt.com/mcp'],
         }
     }
 
@@ -108,7 +110,7 @@ async function emitMcpJson(ctx: RunContext): Promise<void> {
         mcpServers.mastra = {
             type: 'stdio',
             command: 'npx',
-            args: ['-y', '@mastra/mcp-docs-server@latest'],
+            args: ['-y', pinned('@mastra/mcp-docs-server')],
             env: {},
         }
     }
@@ -116,7 +118,7 @@ async function emitMcpJson(ctx: RunContext): Promise<void> {
     if (isFeatureEnabled(ctx, 'shared:playwright')) {
         mcpServers.playwright = {
             command: 'npx',
-            args: ['-y', '@playwright/mcp@latest'],
+            args: ['-y', pinned('@playwright/mcp')],
             env: {
                 PLAYWRIGHT_TEST_EMAIL: '${PLAYWRIGHT_TEST_EMAIL}',
                 PLAYWRIGHT_TEST_PASSWORD: '${PLAYWRIGHT_TEST_PASSWORD}',
@@ -127,6 +129,20 @@ async function emitMcpJson(ctx: RunContext): Promise<void> {
     const target = path.join(ctx.projectDir, '.mcp.json')
     await writeFileEnsured(target, JSON.stringify({ mcpServers }, null, 4) + '\n')
     recordFile(ctx, 'shared:ai-tool-config', '.mcp.json', await hashFile(target))
+}
+
+/**
+ * `name@version` lookup over the manifest Dependabot updates. Exact versions, because `npx`
+ * runs these outside the project's lockfile and release-age policy.
+ */
+async function mcpServerPins(): Promise<(name: string) => string> {
+    const manifest = templatesDir(import.meta.url, '..', '..', 'templates', 'ai-tool-config', 'mcp-servers', 'package.json')
+    const { dependencies } = JSON.parse(await readFile(manifest, 'utf8')) as { dependencies: Record<string, string> }
+    return (name) => {
+        const version = dependencies[name]
+        if (!version) throw new Error(`${manifest} has no version for ${name}`)
+        return `${name}@${version}`
+    }
 }
 
 interface McpEntry {

@@ -15,6 +15,7 @@ import {
     CLIError,
     ErrorCode,
     isFeatureEnabled,
+    readManifest,
     STAGE,
 } from '@battlestack/core'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
@@ -32,7 +33,7 @@ function titleCase(slug: string): string {
 /** Session auth on `nuxt-auth-utils`. The sealed cookie carries an opaque sessionId. */
 export const authFeature: Feature = {
     id: 'nuxt4:auth',
-    version: '1.13.1',
+    version: '1.14.0',
     label: 'Session-based auth (argon2id)',
     frameworks: ['nuxt4'],
     stage: STAGE.AUTH,
@@ -74,9 +75,20 @@ export const authFeature: Feature = {
                     '',
                     'Mechanism: CLI builds an HMAC-signed token with `NUXT_APP_SECRET`, the secret session cookies are sealed from, and opens `/auth/magic-login?token=…&sig=…` on the running dev server. The Nuxt page (`app/pages/auth/magic-login.vue`) POSTs the token to `/api/auth/magic-login`, which verifies the HMAC, calls `createDbSession`, and sets the session cookie; the page then client-side navigates to `/dashboard`. The endpoint stacks two guards (`NODE_ENV !== \'production\'` AND the request `host` header must resolve to a local hostname: `localhost`, `127.0.0.1`, `::1`, `0.0.0.0`, `*.local`, or `*.battlestack.test`), so even a dev-tagged server tunnelled through ngrok or exposed publicly returns 404. Tokens expire after 60 seconds.',
                     '',
+                    '### Client address behind a proxy',
+                    '',
+                    '`getClientIP(event)` (`server/utils/request-ip.ts`) is the client address for rate limits, the `sessions.ip` column and the audit log. By default it is the socket peer and every forwarded header is ignored, so a client cannot pick its own address. Behind a reverse proxy, load balancer or ingress, list the proxy addresses in `NUXT_TRUSTED_PROXY_ADDRESSES` (IP addresses or CIDR ranges, comma-separated). The header in `NUXT_CLIENT_IP_HEADER` (default `x-forwarded-for`) is then read right to left and the first entry that is not a trusted proxy is the client.',
+                    '',
+                    '- Kubernetes ingress or a load balancer on a private network: set `NUXT_TRUSTED_PROXY_ADDRESSES` to the pod or subnet range, e.g. `10.0.0.0/8`.',
+                    '- Cloudflare in front of that: either add the Cloudflare ranges to the list as well, or set `NUXT_CLIENT_IP_HEADER=cf-connecting-ip` when nothing can reach the app except through Cloudflare.',
+                    '',
+                    'Without this setting every client behind the proxy shares the proxy address, so they all share one login rate-limit bucket. A production server logs one warning when it sees a forwarded header while the list is empty. An invalid entry fails every request with an error naming the variable.',
+                    '',
                     '### Self-service registration',
                     '',
-                    'Registration is **off by default**. Both `/signup` and `POST /api/auth/signup` return 404 until you flip `NUXT_PUBLIC_ALLOW_REGISTRATION=true` (or set `runtimeConfig.public.allowRegistration: true` in `nuxt.config.ts`). The login page hides the "Create account" link automatically when the flag is off.',
+                    'Registration is **off by default**. Both `/signup` and `POST /api/auth/signup` return 404 until you flip `NUXT_PUBLIC_ALLOW_REGISTRATION=true` (or set `runtimeConfig.public.allowRegistration: true` in `nuxt.config.ts`). The login page hides the "Create account" link automatically when signup is closed.',
+                    '',
+                    'The flag alone does not open signup. A new account must prove it owns its e-mail address before it can sign in, so signup also needs `nuxt4:auth-verification` installed with `NUXT_PUBLIC_REQUIRE_EMAIL_VERIFICATION=true`. Without that, anyone could register an address they do not own and receive whatever the app attaches to it (invitations, role or group mappings, accounts linked by e-mail). To accept unverified addresses anyway, set `NUXT_PUBLIC_ALLOW_UNVERIFIED_REGISTRATION=true` as well. `isRegistrationOpen()` in `shared/utils/registration.ts` is the single check the API, the signup page and the login link use; the server logs a warning at boot when the flag is on but signup stays closed.',
                     '',
                     'Until you flip it, the only path to a working account is `battlestack db:seed` (admin from `SEED_ADMIN_*`) or an admin manually creating users via `/dashboard/users`.',
                     '',
@@ -110,12 +122,35 @@ export const authFeature: Feature = {
                     'Comma-separated origin allowlist for mutating requests (server/middleware/01.origin-check.ts). Empty in dev = allow all.',
             },
             {
+                key: 'NUXT_TRUSTED_PROXY_ADDRESSES',
+                value: '',
+                example: '10.0.0.0/8,fd00::/8',
+                group: 'Security',
+                description:
+                    'Comma-separated IP addresses and CIDR ranges of the reverse proxies or load balancers in front of the app. Only a request whose socket peer is listed here may set the client address through `NUXT_CLIENT_IP_HEADER`. Empty (default) = the socket address is the client address.',
+            },
+            {
+                key: 'NUXT_CLIENT_IP_HEADER',
+                value: 'x-forwarded-for',
+                example: 'x-forwarded-for',
+                group: 'Security',
+                description:
+                    'Header that carries the client address from a trusted proxy. The right-most entry that is not a trusted proxy is used. Set `cf-connecting-ip` when Cloudflare is the only way in.',
+            },
+            {
                 key: 'NUXT_RATE_LIMIT_DISABLED',
                 value: 'true',
                 example: 'false',
                 group: 'Security',
                 description:
                     'Dev-only opt-out for the (Postgres-backed, cross-replica) rate limiter so `battlestack test` / e2e runs don\'t exhaust the 10-attempt LOGIN bucket on the first run. **Never set on a production deployment**: it removes brute-force protection.',
+            },
+            {
+                key: 'NUXT_PUBLIC_ALLOW_UNVERIFIED_REGISTRATION',
+                value: 'false',
+                group: 'Auth',
+                description:
+                    'Opens self-service signup (`NUXT_PUBLIC_ALLOW_REGISTRATION=true`) without enforced e-mail verification. false (default) keeps signup closed until `nuxt4:auth-verification` is installed with `NUXT_PUBLIC_REQUIRE_EMAIL_VERIFICATION=true`.',
             },
             {
                 key: 'NUXT_SMTP_HOST',
@@ -194,6 +229,9 @@ export const authFeature: Feature = {
         // Deployed environments need the new secret even when the local files were moved already.
         if (migrated || (prev && versionBelow(prev.version, '1.11.0'))) {
             result.actions = [...(result.actions ?? []), APP_SECRET_ACTION]
+        }
+        if (prev && versionBelow(prev.version, '1.14.0')) {
+            result.actions = [...(result.actions ?? []), TRUSTED_PROXY_ACTION, REGISTRATION_VERIFICATION_ACTION]
         }
         await emitRecoveryHookStub(ctx)
         await emitAuditStub(ctx)
@@ -274,6 +312,17 @@ export const APP_SECRET_ACTION = 'nuxt-auth-utils 0.6 seals sessions with a key 
     + '`NUXT_SESSION_PASSWORD` value works) in every deployed environment and CI secret, and remove '
     + '`NUXT_SESSION_PASSWORD`. Production refuses to boot without it. Every user is logged out once.'
 
+export const TRUSTED_PROXY_ACTION = 'The client address no longer comes from `cf-connecting-ip` or `x-forwarded-for` unless the '
+    + 'request arrives from a trusted proxy. Before deploying behind a reverse proxy, load balancer, ingress or Cloudflare, set '
+    + '`NUXT_TRUSTED_PROXY_ADDRESSES` (IP addresses or CIDR ranges of the proxies) in every deployed environment, and '
+    + '`NUXT_CLIENT_IP_HEADER=cf-connecting-ip` if you relied on Cloudflare\'s header. Without it all clients share one '
+    + 'login rate-limit bucket.'
+
+export const REGISTRATION_VERIFICATION_ACTION = 'Self-service signup now stays closed unless e-mail verification is enforced. '
+    + 'If a deployed environment sets `NUXT_PUBLIC_ALLOW_REGISTRATION=true`, either install `nuxt4:auth-verification` and set '
+    + '`NUXT_PUBLIC_REQUIRE_EMAIL_VERIFICATION=true`, or set `NUXT_PUBLIC_ALLOW_UNVERIFIED_REGISTRATION=true` to keep accepting '
+    + 'unverified addresses. Otherwise `/signup` returns 404 after the deploy.'
+
 export function versionBelow(version: string, floor: string): boolean {
     const parts = (v: string) => v.split('-')[0]!.split('.').map(Number)
     const [a, b] = [parts(version), parts(floor)]
@@ -281,6 +330,28 @@ export function versionBelow(version: string, floor: string): boolean {
         if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0)
     }
     return false
+}
+
+/** First `nuxt4:auth` and `nuxt4:audit-log` versions that can write an audit row inside a transaction. */
+export const AUDIT_IN_TX_SINCE = { 'nuxt4:auth': '1.14.0', 'nuxt4:audit-log': '1.0.4' } as const
+
+/**
+ * `battlestack add` does not update installed features, so a template that needs a newer one would import
+ * something that is not there. Throws when an installed feature in `floors` is older than its floor.
+ */
+export async function assertInstalledAtLeast(ctx: RunContext, dependent: string, floors: Record<string, string>): Promise<void> {
+    const manifest = await readManifest(ctx.projectDir, ctx.registries)
+    if (!manifest) return
+    for (const [id, floor] of Object.entries(floors)) {
+        const fqid = ctx.registries.features.get(id).fqid
+        const installed = manifest.features.find((f) => f.id === fqid)
+        if (installed && versionBelow(installed.version, floor)) {
+            throw new CLIError(
+                ErrorCode.UNSUPPORTED_FEATURE,
+                `${dependent} needs ${id} ${floor} or later (this project has ${installed.version}). Run \`battlestack pull\` first, then add it again.`,
+            )
+        }
+    }
 }
 
 /** Moves a nuxt-auth-utils 0.5 project to `NUXT_APP_SECRET`; true when it found anything to move. */
@@ -398,6 +469,16 @@ async function emitAuditStub(ctx: RunContext): Promise<void> {
         '    // intentionally empty',
         '}',
         '',
+        'export async function logRequiredAudit(',
+        '    _tx: unknown,',
+        '    _event: H3Event | null,',
+        '    _action: string,',
+        '    _userId: string | null,',
+        '    _metadata?: Record<string, unknown>,',
+        '): Promise<void> {',
+        '    // intentionally empty',
+        '}',
+        '',
     ].join('\n')
     const dest = path.join(ctx.projectDir, rel)
     await writeFileEnsured(dest, body)
@@ -507,11 +588,14 @@ async function postPatches(projectDir: string): Promise<void> {
             allowedOrigins: '',
             // Must be registered: `NUXT_RATE_LIMIT_DISABLED` only binds onto an existing key.
             rateLimitDisabled: false,
+            trustedProxyAddresses: '',
+            clientIpHeader: 'x-forwarded-for',
         })
         c.mergeRuntimePublic({
             appUrl: '',
             // Closed by default: while `false`, `/signup` and `/api/auth/signup` return 404.
             allowRegistration: false,
+            allowUnverifiedRegistration: false,
         })
     })
 }

@@ -99,6 +99,16 @@ describe('verifySsoIdToken', () => {
         await expect(verifySsoIdToken(await idToken({ azp: AUD }, [AUD, 'other']), keys, idOpts)).resolves.toMatchObject({ sub: 'u1' })
     })
 
+    it('with maxAge, requires an auth_time no older than maxAge', async () => {
+        const now = Math.floor(Date.now() / 1000)
+        const opts = { ...idOpts, maxAge: 300 }
+        await expect(verifySsoIdToken(await idToken({ auth_time: now - 60 }, AUD), keys, opts)).resolves.toMatchObject({ sub: 'u1' })
+        await expect(verifySsoIdToken(await idToken({ auth_time: now - 3600 }, AUD), keys, opts)).rejects.toThrow(/auth_time/)
+        await expect(verifySsoIdToken(await idToken({}, AUD), keys, opts)).rejects.toThrow(/auth_time/)
+        await expect(verifySsoIdToken(await idToken({ auth_time: String(now) }, AUD), keys, opts)).rejects.toThrow(/auth_time/)
+        await expect(verifySsoIdToken(await idToken({ auth_time: now - 3600 }, AUD), keys, { ...idOpts, maxAge: null })).resolves.toMatchObject({ sub: 'u1' })
+    })
+
     it('rejects an azp for another client even with one audience', async () => {
         await expect(verifySsoIdToken(await idToken({ azp: 'other' }, AUD), keys, idOpts)).rejects.toThrow(/azp/)
         await expect(verifySsoIdToken(await idToken({}, AUD), keys, idOpts)).resolves.toMatchObject({ sub: 'u1' })
