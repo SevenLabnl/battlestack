@@ -36,10 +36,18 @@ interface DockerContainer {
 
 /** Snapshot of this project's running services, ports and gateway. */
 export async function describeCommand(
-    _args: ParsedArgs,
+    args: ParsedArgs,
     _loader: Ora,
     registries: BattlestackRegistries,
 ): Promise<void> {
+    const extra = args.positionals.slice(1)
+    if (extra.length > 0) {
+        throw new CLIError(
+            ErrorCode.UNKNOWN_FEATURE,
+            `Usage: battlestack describe (it takes no argument, got "${extra.join(' ')}"). `
+            + 'It describes the current project. Run `battlestack features` to list the available features.',
+        )
+    }
     const projectDir = await findProjectRoot(process.cwd())
     if (!projectDir) {
         throw new CLIError(
