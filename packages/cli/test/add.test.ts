@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -995,10 +996,123 @@ describe('features that need other features', () => {
         expect(waiting).toMatch(new RegExp(`${NS}:add:sso.*needs ${NS}:add:db, ${NS}:add:auth`))
     })
 
+    it('counts a feature that provides the required one as installed', async () => {
+        const blob = feature('add:blob', { label: 'Blob database', provides: ['add:db'] })
+        const p = await project(fixtures({}, [...chain(), blob]))
+        await withCwd(p.dir, () => add('add:blob')(p))
+
+        await withCwd(p.dir, () => add('add:auth')(p))
+        expect((await p.manifest()).features.map((f) => f.id)).toContain(`${NS}:add:auth`)
+
+        const out = await withCwdCapture(p.dir, () => removeCommand(defaultArgs({ projectName: 'add:blob', dryRun: true }), undefined as never, p.registries))
+        expect(out.join('\n')).toMatch(/Auth needs Database .*sessions live there.*battlestack remove addtest:add:auth/)
+    })
+
     it('warns on remove about the installed features that need the removed one', async () => {
         const p = await project(fixtures({}, chain()))
         for (const id of ['add:db', 'add:auth']) await withCwd(p.dir, () => add(id)(p))
         const out = await withCwdCapture(p.dir, () => removeCommand(defaultArgs({ projectName: 'add:db', dryRun: true }), undefined as never, p.registries))
         expect(out.join('\n')).toMatch(/Auth needs Database .*sessions live there.*battlestack remove addtest:add:auth/)
+    })
+})
+
+describe('battlestack remove of a feature that shares a file', () => {
+    const SHELL = 'line 1\nline 2\nline 3\nshell\nline 5\n'
+    const OVERLAY = 'line 1\nline 2\nline 3\noverlay\nline 5\n'
+    const EDITED = 'edited\nline 2\nline 3\noverlay\nline 5\n'
+
+    /** Writes its own version of `shared.txt` on scaffold and on every update, like a template-dir feature. */
+    function writer(id: string, content: string, extra: Partial<Feature> = {}): Feature {
+        const write = (ctx: RunContext) => writeRecorded(ctx, id, 'shared.txt', content)
+        return feature(id, {
+            async execute(ctx) {
+                await write(ctx)
+                await writeRecorded(ctx, id, `${id.replace(/:/g, '-')}.txt`, `${id}\n`)
+            },
+            async update(ctx) {
+                await write(ctx)
+                await writeRecorded(ctx, id, `${id.replace(/:/g, '-')}.txt`, `${id}\n`)
+                return { written: [], skipped: [], notes: [] }
+            },
+            ...extra,
+        })
+    }
+
+    async function shellThenOverlay(shell: Partial<Feature> = {}): Promise<Project> {
+        const p = await project(fixtures({}, [writer('add:shell', SHELL, shell), writer('add:overlay', OVERLAY)]))
+        await withCwd(p.dir, () => add('add:shell')(p))
+        await withCwd(p.dir, () => add('add:overlay')(p))
+        expect(await readFile(path.join(p.dir, 'shared.txt'), 'utf8')).toBe(OVERLAY)
+        return p
+    }
+
+    const removeOverlay = (p: Project) =>
+        withCwd(p.dir, () => removeCommand(defaultArgs({ projectName: 'add:overlay', skipInstall: true }), undefined as never, p.registries))
+
+    afterEach(() => {
+        process.exitCode = undefined
+    })
+
+    it('writes the other feature\'s version back and deletes only the unshared files', async () => {
+        const p = await shellThenOverlay()
+
+        await removeOverlay(p)
+
+        expect(await readFile(path.join(p.dir, 'shared.txt'), 'utf8')).toBe(SHELL)
+        expect(await fileExists(p.dir, 'add-overlay.txt')).toBe(false)
+        expect(await fileExists(p.dir, 'add-shell.txt')).toBe(true)
+        const m = await p.manifest()
+        expect(m.features.map((f) => f.id)).not.toContain(`${NS}:add:overlay`)
+        const shell = m.features.find((f) => f.id === `${NS}:add:shell`)!
+        expect(shell.files['shared.txt']).toBe(createHash('sha256').update(SHELL).digest('hex'))
+        expect(process.exitCode).toBeUndefined()
+    })
+
+    it('keeps an edited shared file and stages the other feature\'s version when no merge base is known', async () => {
+        const p = await shellThenOverlay()
+        await writeFile(path.join(p.dir, 'shared.txt'), EDITED)
+
+        await removeOverlay(p)
+
+        expect(await readFile(path.join(p.dir, 'shared.txt'), 'utf8')).toBe(EDITED)
+        expect(await readFile(path.join(p.dir, '.battlestack', 'pull', 'shared.txt.new'), 'utf8')).toBe(SHELL)
+        expect(await readFile(path.join(p.dir, '.battlestack', 'pull', 'REPORT.md'), 'utf8')).toContain('shared.txt')
+        expect(process.exitCode).toBe(2)
+    })
+
+    it('merges an edited shared file against the version git holds', async () => {
+        const p = await shellThenOverlay()
+        const git = (...a: string[]) => execFileSync('git', a, { cwd: p.dir, stdio: 'ignore' })
+        git('init', '-q')
+        git('add', '-A')
+        git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'scaffold')
+        await writeFile(path.join(p.dir, 'shared.txt'), EDITED)
+
+        await removeOverlay(p)
+
+        expect(await readFile(path.join(p.dir, 'shared.txt'), 'utf8')).toBe('edited\nline 2\nline 3\nshell\nline 5\n')
+        expect(process.exitCode).toBeUndefined()
+    })
+
+    it('leaves the file and says so when the other feature cannot write its version', async () => {
+        const p = await shellThenOverlay({ update: undefined })
+
+        const lines = await withCwdCapture(p.dir, () =>
+            removeCommand(defaultArgs({ projectName: 'add:overlay', skipInstall: true }), undefined as never, p.registries))
+
+        expect(await readFile(path.join(p.dir, 'shared.txt'), 'utf8')).toBe(OVERLAY)
+        expect(lines.join('\n')).toContain('no loaded feature can write its own version')
+    })
+
+    it('lists the shared files on a dry run and writes nothing', async () => {
+        const p = await shellThenOverlay()
+        const before = await p.manifest()
+
+        const lines = await withCwdCapture(p.dir, () =>
+            removeCommand(defaultArgs({ projectName: 'add:overlay', dryRun: true }), undefined as never, p.registries))
+
+        expect(lines.join('\n')).toContain(`would hand 1 shared file(s) back to ${NS}:add:shell`)
+        expect(await readFile(path.join(p.dir, 'shared.txt'), 'utf8')).toBe(OVERLAY)
+        expect((await p.manifest()).features).toEqual(before.features)
     })
 })

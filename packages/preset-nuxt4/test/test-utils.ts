@@ -1,5 +1,6 @@
-import { BattlestackRegistries, type Feature, type RunContext, type UpdateReport } from '@battlestack/core'
+import { applyPlugin, BattlestackRegistries, defineBattlestackPlugin, finalizeRegistries, STAGE, type Feature, type RunContext, type UpdateReport } from '@battlestack/core'
 import { versionBelow } from '../src/features/auth.js'
+import presetNuxt4 from '../src/index.js'
 
 /**
  * Test-only `RunContext` factory. Not exported from `@battlestack/core`'s package
@@ -31,4 +32,27 @@ export function mockRunContext(overrides: Partial<RunContext> = {}): RunContext 
 export function breakingFrom(feature: Feature, from: string, report?: UpdateReport): string[] {
     const declared = (feature.breakingChanges ?? []).filter((c) => versionBelow(from, c.since)).map((c) => c.text)
     return [...declared, ...(report?.breaking ?? [])]
+}
+
+/** The real preset plus a plugin whose `acme:nuxt4:blob-storage` provides `nuxt4:storage`, as the loader builds them. */
+export function storageProviderRegistries(): BattlestackRegistries {
+    const acme = defineBattlestackPlugin({
+        name: '@acme/battlestack-plugin-blob',
+        apiVersion: 1,
+        namespace: 'acme',
+        register(battlestack) {
+            battlestack.addFeature({
+                id: 'nuxt4:blob-storage',
+                label: 'Blob storage',
+                version: '1.0.0',
+                stage: STAGE.STORAGE,
+                provides: ['nuxt4:storage'],
+                async execute() {},
+            })
+        },
+    })
+    const registries = new BattlestackRegistries()
+    const extensions = [...applyPlugin(presetNuxt4, 'bundled', registries).extensions, ...applyPlugin(acme, 'plugin', registries).extensions]
+    finalizeRegistries(registries, extensions)
+    return registries
 }

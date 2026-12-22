@@ -290,6 +290,16 @@ also skip every declined path on later updates, under `--force` and
 `emitTemplateUpdate` or `deleteObsoleteFiles` runs, a declined path your feature
 no longer ships drops out of the list. `battlestack restore <path>` takes a path off the list and writes it.
 
+`provides` lists features whose contract yours fulfils in their place, such as
+a drop-in replacement with another backend. Preset code that depends only on
+that contract checks `isProvided(ctx, id)` instead of `isFeatureEnabled`: with
+`provides: ['nuxt4:storage']`, `nuxt4:database` keeps the `avatarKey` column in
+`users.ts`. A provided id also meets `requires`: `battlestack add` accepts a
+feature that needs it, `battlestack remove` of your feature warns about such a
+feature, and `before` and `after` order against your feature.
+`isFeatureEnabled` stays false for it, so output tied to the original backend
+(its compose service, its docs) is not emitted.
+
 ### Failure behaviour
 
 `failureIsNonFatal: true` downgrades a failure in your feature to a warning

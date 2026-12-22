@@ -27,6 +27,19 @@ export function isFeatureEnabled(ctx: RunContext, id: string): boolean {
     return enabledHas(ctx.enabledFeatures, id, ctx.registries)
 }
 
+/** True when `id` is enabled, or an enabled feature lists it in `provides`. */
+export function isProvided(ctx: RunContext, id: string): boolean {
+    if (isFeatureEnabled(ctx, id)) return true
+    const { features } = ctx.registries
+    const fqidOf = (x: string) => (features.has(x) ? features.get(x).fqid : x)
+    const wanted = fqidOf(id)
+    for (const enabled of ctx.enabledFeatures) {
+        if (!features.has(enabled)) continue
+        if (features.get(enabled).provides?.some((p) => fqidOf(p) === wanted)) return true
+    }
+    return false
+}
+
 interface BuildOpts {
     projectDir: string
     manifest: ProjectManifest

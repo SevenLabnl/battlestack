@@ -11,7 +11,7 @@ const origin = { plugin: 'test-plugin', namespace: 'test' }
 const mk = (
     id: string,
     stage: Stage,
-    extras: Partial<Pick<Feature, 'requires' | 'before' | 'after' | 'frameworks'>> = {},
+    extras: Partial<Pick<Feature, 'requires' | 'before' | 'after' | 'frameworks' | 'provides'>> = {},
 ): Feature => ({
     id,
     version: '0.1.0',
@@ -69,6 +69,22 @@ describe('resolveExecutionOrder', () => {
         const depIdx = ordered.indexOf('test:orch-dep')
         const dependentIdx = ordered.indexOf('test:orch-dependent')
         expect(depIdx).toBeLessThan(dependentIdx)
+    })
+
+    it('orders requires, before and after on a provided id against the provider', () => {
+        const registries = setup()
+        registries.features.register(mk('test:orch-provider', 'FINALIZE', { provides: ['test:orch-original'] }), origin)
+        registries.features.register(mk('test:orch-needs', 'SCAFFOLD', { requires: ['test:orch-original'] }), origin)
+        registries.features.register(mk('test:orch-later', 'SCAFFOLD', { after: ['test:orch-original'] }), origin)
+        registries.features.register(mk('test:orch-earlier', 'FINALIZE', { before: ['test:orch-original'] }), origin)
+
+        const ctx = fakeCtx(registries, ['test:orch-provider', 'test:orch-needs', 'test:orch-later', 'test:orch-earlier'])
+        const ordered = resolveExecutionOrder(ctx).map((f) => f.id)
+
+        const at = (id: string) => ordered.indexOf(id)
+        expect(at('test:orch-provider')).toBeLessThan(at('test:orch-needs'))
+        expect(at('test:orch-provider')).toBeLessThan(at('test:orch-later'))
+        expect(at('test:orch-earlier')).toBeLessThan(at('test:orch-provider'))
     })
 
     it('respects `after` hint within a stage', () => {

@@ -74,6 +74,12 @@ export interface Feature {
      * project, files the parent tracked and the project deleted are declined, not restored.
      */
     splitFrom?: string
+    /**
+     * Feature ids whose contract this one fulfils in their place, such as a drop-in replacement
+     * with another backend. They meet `requires`, order `before`/`after`, and count for `isProvided`;
+     * `isFeatureEnabled` stays false, so backend-specific output is not emitted.
+     */
+    provides?: string[]
     /** When true, failures log a warning instead of aborting the run. */
     failureIsNonFatal?: boolean
     /** Whether this feature can be re-applied via `battlestack pull`. Default `true`. */
