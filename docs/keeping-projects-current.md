@@ -69,7 +69,11 @@ holds those versions by content hash. Commit it with the rest of the project so
 everyone's next pull can merge. On a project's first merge, before that directory
 exists, `pull` finds the version in git history instead. When neither has it, the
 file is left as it is and the new version is staged as
-`.battlestack/pull/<path>.new` for you to compare by hand.
+`.battlestack/pull/<path>.new` for you to compare by hand. This is common on a
+project created by an older battlestack version, which did not keep these
+versions yet. Until a staged file is merged, the project may not build: other
+files the pull updated can already rely on its new version. The report names
+the files that import a staged file.
 
 The same rules apply to a feature that is new to the project. If it ships a file
 at a path where you already have your own, yours stays and the feature's version
