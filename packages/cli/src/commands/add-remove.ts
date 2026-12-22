@@ -140,7 +140,7 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
 
     await mergeAndInstallDeps(ctx, newFeature, pm)
 
-    const envDiff = await applyEnv(ctx)
+    const envDiff = await applyEnv(ctx, { appendToExample: true })
 
     const filesFromState
         = (ctx.state[`files:${bareStateId}`] as Record<string, string> | undefined) ?? {}

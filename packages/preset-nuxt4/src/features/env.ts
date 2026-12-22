@@ -17,7 +17,7 @@ import { STAGE, STAGE_ORDER } from '@battlestack/core/constants/stages.js'
  */
 export const envFeature: Feature = {
     id: 'shared:env',
-    version: '1.0.5',
+    version: '1.0.6',
     label: 'Write .env / .env.example',
     stage: STAGE.ENV,
 
@@ -36,6 +36,11 @@ export const envFeature: Feature = {
 export interface ApplyEnvOptions {
     /** Write or refresh `.env.example` too. Default `true`. */
     writeExample?: boolean
+    /**
+     * Only append the keys an existing `.env.example` lacks, leaving its lines as they are.
+     * Without an existing file the full example is written.
+     */
+    appendToExample?: boolean
 }
 
 /** Applies the env policy and returns the diff. */
@@ -53,7 +58,9 @@ export async function applyEnv(ctx: RunContext, opts: ApplyEnvOptions = {}): Pro
     const customEntries = existingExample
         ? extractCustomEntries(existingExample, battlestackKeys)
         : []
-    const exampleContent = mergeExample(renderExample(vars), customEntries)
+    const exampleContent = opts.appendToExample && existingExample !== null
+        ? appendMissingToExample(existingExample, vars)
+        : mergeExample(renderExample(vars), customEntries)
 
     // A single read, never a separate exists()/stat.
     const existingRaw = await readFileOrNull(envPath)
@@ -66,10 +73,7 @@ export async function applyEnv(ctx: RunContext, opts: ApplyEnvOptions = {}): Pro
                 + customEntries.map((c) => c.block).join('\n') + '\n'
         }
         await writeFileEnsured(envPath, envContent)
-        if (writeExample) {
-            await writeFileEnsured(examplePath, exampleContent)
-            recordFile(ctx, 'shared:env', '.env.example', sha256(exampleContent))
-        }
+        if (writeExample) await writeExampleRecorded(ctx, examplePath, exampleContent, existingExample, opts)
         return { newKeys: [], valueChanged: [] }
     }
 
@@ -125,12 +129,24 @@ export async function applyEnv(ctx: RunContext, opts: ApplyEnvOptions = {}): Pro
         await writeFileEnsured(envPath, nextRaw)
     }
 
-    if (writeExample) {
-        await writeFileEnsured(examplePath, exampleContent)
-        recordFile(ctx, 'shared:env', '.env.example', sha256(exampleContent))
-    }
+    if (writeExample) await writeExampleRecorded(ctx, examplePath, exampleContent, existingExample, opts)
 
     return { newKeys, valueChanged, regenerated: [...toRegenerate.keys()] }
+}
+
+async function writeExampleRecorded(
+    ctx: RunContext,
+    examplePath: string,
+    content: string,
+    existing: string | null,
+    opts: ApplyEnvOptions,
+): Promise<void> {
+    if (content !== existing) await writeFileEnsured(examplePath, content)
+    // A hand-edited example keeps its old hash under append, so the edit still shows as drift.
+    const recorded = (ctx.state['files:shared:env'] as Record<string, string> | undefined)?.['.env.example']
+    if (!opts.appendToExample || existing === null || recorded === sha256(existing)) {
+        recordFile(ctx, 'shared:env', '.env.example', sha256(content))
+    }
 }
 
 async function readFileOrNull(p: string): Promise<string | null> {
@@ -250,7 +266,11 @@ const EXAMPLE_HEADER = [
 ].join('\n')
 
 function renderExample(vars: EnvVar[]): string {
-    return EXAMPLE_HEADER + renderGrouped(
+    return EXAMPLE_HEADER + renderExampleEntries(vars)
+}
+
+function renderExampleEntries(vars: EnvVar[]): string {
+    return renderGrouped(
         vars,
         (v) => {
             // Generatable secrets advertise `change-me` in the example.
@@ -296,6 +316,21 @@ function extractCustomEntries(raw: string, battlestackKeys: Set<string>): Custom
         comment = []
     }
     return out
+}
+
+/** `raw` with the vars it lacks appended above the project-specific section, every existing line kept. */
+function appendMissingToExample(raw: string, vars: EnvVar[]): string {
+    const present = parseEnv(raw)
+    const missing = vars.filter((v) => !present.has(v.key))
+    if (missing.length === 0) return raw
+    const block = renderExampleEntries(missing)
+    const lines = raw.split('\n')
+    const customAt = lines.findIndex((l) => l.trim() === EXAMPLE_CUSTOM_HEADER)
+    if (customAt === -1) {
+        const sep = raw === '' || raw.endsWith('\n') ? '' : '\n'
+        return `${raw}${sep}\n${block}`
+    }
+    return [...lines.slice(0, customAt), ...block.split('\n'), ...lines.slice(customAt)].join('\n')
 }
 
 /** battlestack-owned example block + a preserved section for any project-specific keys. */
