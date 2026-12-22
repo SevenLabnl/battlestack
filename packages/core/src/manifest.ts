@@ -135,7 +135,7 @@ export async function writeManifest(
     ctx: RunContext,
     /**
      * `rendered`: every feature just ran under the current name, so a pending `renderedName` is settled.
-     * `failed`: fqids whose update failed; they keep their recorded version so the next pull retries them.
+     * `failed`: fqids this run did not update, or whose update failed; they keep their recorded version, so the next pull still updates them.
      */
     opts: { incomplete?: boolean, cliVersion?: string, rendered?: boolean, failed?: ReadonlySet<string> } = {},
 ): Promise<void> {

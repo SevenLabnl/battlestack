@@ -7,6 +7,7 @@ import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
 import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import { resolveMastraAliases } from '../utils/mastra-aliases.js'
 import { versionBelow } from './auth.js'
+import { migrateExample } from './env.js'
 import { describeGatewayError, fetchGatewayModelsDetailed } from '@battlestack/core/utils/ai-gateway.js'
 import { readDotEnv } from '@battlestack/core/utils/dotenv.js'
 import {
@@ -285,7 +286,7 @@ export const mastraFeature: Feature = {
             ? ['mastra', 'mastra-admin']
             : ['mastra']
         const result = await emitTemplateUpdateMany(ctx, 'nuxt4:mastra', import.meta.url, subtrees, prev)
-        const migrated = await migrateGatewayEnv(ctx.projectDir, mastraFeature.collectEnv?.(ctx) ?? [])
+        const migrated = await migrateExample(ctx, () => migrateGatewayEnv(ctx.projectDir, mastraFeature.collectEnv?.(ctx) ?? []))
         // Deployed environments need the new keys even when the local files were moved already.
         if (migrated || (prev && versionBelow(prev.version, AI_GATEWAY_RENAMED_IN))) {
             result.actions = [...(result.actions ?? []), AI_GATEWAY_ENV_ACTION]

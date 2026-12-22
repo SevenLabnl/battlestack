@@ -34,7 +34,8 @@ import {
 import { applyEnv, collectEnvForFeature, dropRetiredDeps } from '@battlestack/preset-nuxt4'
 import { ui } from '@battlestack/tui'
 import { formatAndReconcile } from './format-project.js'
-import { needsAttention, NEEDS_ATTENTION_EXIT_CODE, renderReport, REPORT_PATH, writeReport, type PullSummary } from './pull-safety.js'
+import { semverLt } from './self-update.js'
+import { needsAttention, NEEDS_ATTENTION_EXIT_CODE, renderReport, REPORT_PATH, updateCommandFor, writeReport, type PullSummary } from './pull-safety.js'
 
 /** Static metadata only. `run` is built per-dispatch in `project.ts`. */
 export const addReservedMeta: Omit<ReservedCommand, 'run'> = {
@@ -105,6 +106,7 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
         )
     }
 
+    const untouched = keepRecordedVersions(manifest, registries)
     const pm = manifest.packageManager as PackageManager
     const fullEnabled = [...manifest.features.map((f) => f.id), fqid]
     const ctx = buildCtx(projectRoot, manifest, fullEnabled, pm, args, registries)
@@ -156,7 +158,7 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
     ctx.state.optedOut = (manifest.optedOut ?? []).filter((id) => id !== fqid)
     const docsBackups = await refreshDocs(ctx, manifest, registries)
     if (args.format) await formatAndReconcile(ctx, manifest, registries)
-    await writeManifest(ctx)
+    await writeManifest(ctx, { failed: untouched })
 
     ui.blank()
     const ledger = updateLedger(ctx)
@@ -399,7 +401,7 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
         ui.warn(`${featureId}: could not undo its config changes: ${(err as Error).message}`)
     }
     const docsBackups = await refreshDocs(ctx, manifest, registries)
-    await writeManifest(ctx)
+    await writeManifest(ctx, { failed: keepRecordedVersions(manifest, registries) })
 
     ui.blank()
     ui.ok(
@@ -431,6 +433,23 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
     ui.blank()
 }
 
+/**
+ * `add` and `remove` update no installed feature, so each keeps its recorded version: a lower one would
+ * let a later pull downgrade it, a higher one would hide its pending update. Warns about the older ones.
+ */
+function keepRecordedVersions(manifest: ProjectManifest, registries: BattlestackRegistries): Set<string> {
+    for (const record of manifest.features) {
+        if (!registries.features.has(record.id)) continue
+        const feature = registries.features.get(record.id)
+        if (!semverLt(feature.version, record.version)) continue
+        ui.warn(
+            `${feature.label}: the project has ${record.version}, but this machine has ${feature.version}. `
+            + `Its record is kept. Run ${updateCommandFor(feature)} to update this machine`,
+        )
+    }
+    return new Set(manifest.features.map((f) => f.id))
+}
+
 // The feature that writes what `collectDocs` contributes; `pull` reaches it only on its own version bump.
 const DOCS_WRITER = 'nuxt4:docs'
 
@@ -440,6 +459,8 @@ async function refreshDocs(ctx: RunContext, manifest: ProjectManifest, registrie
     const writer = registries.features.get(DOCS_WRITER)
     const record = manifest.features.find((f) => f.id === writer.fqid)
     if (!record || !writer.update || writer.upgradable === false) return []
+    // An older writer would downgrade the docs; `keepRecordedVersions` already said to update it.
+    if (semverLt(writer.version, record.version)) return []
     // Orphan records are left out, as `pull` does; `state` stays shared so the writes reach the manifest.
     const docsCtx = { ...ctx, enabledFeatures: new Set([...ctx.enabledFeatures].filter((id) => registries.features.has(id))) }
     const owned = new Set([...(record.ownedByUser ?? []), ...(writer.structuralFiles?.(docsCtx) ?? [])])

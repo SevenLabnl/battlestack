@@ -20,7 +20,9 @@ import {
     trackersOf,
     updateLedger,
     type BattlestackRegistries,
+    type Feature,
     type ProjectManifest,
+    type Registered,
     type RunContext,
 } from '@battlestack/core'
 
@@ -287,6 +289,13 @@ export async function pruneStoredBases(projectDir: string, manifest: ProjectMani
     await pruneBases(projectDir, keep)
 }
 
+
+/** The command that updates whatever ships `feature` on this machine. */
+export function updateCommandFor(feature: Registered<Feature>): string {
+    return feature.origin.plugin.startsWith('@battlestack/')
+        ? '`battlestack self-update`'
+        : `\`battlestack plugin update ${feature.origin.plugin}\``
+}
 
 /** A file a feature split out of `parent` would have restored, recorded as declined on it instead. */
 export interface DeclinedOnSplit {

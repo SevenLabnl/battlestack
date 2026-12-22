@@ -20,6 +20,7 @@ import {
     pruneStoredBases,
     recordedAtStart,
     repairOverwrites,
+    updateCommandFor,
     writeReport,
     type DeclinedOnSplit,
     type PullSummary,
@@ -41,6 +42,7 @@ import {
     toPosixRel,
     trackersOf,
     updateLedger,
+    PULLING_STATE_KEY,
     UPDATING_STATE_KEY,
     writeManifest,
     type BattlestackRegistries,
@@ -170,9 +172,7 @@ function collectAtRiskOwnedFiles(
 
 /** The project was last pulled with a newer release of this feature, so its files and record stay as they are. */
 function refuseDowngrade(feature: Registered<Feature>, record: InstalledFeatureRecord, collected: Collected): void {
-    const fix = feature.origin.plugin.startsWith('@battlestack/')
-        ? '`battlestack self-update`'
-        : `\`battlestack plugin update ${feature.origin.plugin}\``
+    const fix = updateCommandFor(feature)
     console.error(pc.yellow(
         `! ${feature.label}: the project has ${record.version}, but this machine has ${feature.version}. `
         + `Not updated, so nothing is downgraded. Run ${fix}, then pull again.`,
@@ -472,6 +472,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
                 // `--no-skills` skips the skill refresh.
                 skipSkills: !args.skills,
                 [UPDATING_STATE_KEY]: !args.dryRun,
+                [PULLING_STATE_KEY]: true,
             },
         }, registries)
 

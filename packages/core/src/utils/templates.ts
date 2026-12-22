@@ -455,6 +455,9 @@ function setStagedHash(ctx: RunContext, featureId: string, rel: string, hash: st
 
 /** Set by `pull` and `add`: writes into an existing project go through the drift check. */
 export const UPDATING_STATE_KEY = 'updating'
+
+/** Set by `battlestack pull`: every installed feature is updated in the same run. */
+export const PULLING_STATE_KEY = 'pulling'
 const LEDGER_STATE_KEY = 'update:ledger'
 
 function isUpdating(ctx: RunContext): boolean {

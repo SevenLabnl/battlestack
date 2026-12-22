@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createHmac } from 'node:crypto'
+import { migrateExample } from './env.js'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
 import {
@@ -15,6 +16,7 @@ import {
     CLIError,
     ErrorCode,
     isFeatureEnabled,
+    PULLING_STATE_KEY,
     readManifest,
     STAGE,
 } from '@battlestack/core'
@@ -225,7 +227,7 @@ export const authFeature: Feature = {
         const guardActions = await retainedSessionPasswordGuardActions(ctx.projectDir, prev)
         if (guardActions.length > 0) result.actions = [...(result.actions ?? []), ...guardActions]
         await postPatches(ctx.projectDir)
-        const migrated = await migrateToAppSecret(ctx.projectDir)
+        const migrated = await migrateExample(ctx, () => migrateToAppSecret(ctx.projectDir))
         // Deployed environments need the new secret even when the local files were moved already.
         if (migrated || (prev && versionBelow(prev.version, '1.11.0'))) {
             result.actions = [...(result.actions ?? []), APP_SECRET_ACTION]
@@ -338,8 +340,10 @@ export const AUDIT_IN_TX_SINCE = { 'nuxt4:auth': '1.14.0', 'nuxt4:audit-log': '1
 /**
  * `battlestack add` does not update installed features, so a template that needs a newer one would import
  * something that is not there. Throws when an installed feature in `floors` is older than its floor.
+ * `battlestack pull` updates them in the same run, so it is let through.
  */
 export async function assertInstalledAtLeast(ctx: RunContext, dependent: string, floors: Record<string, string>): Promise<void> {
+    if (ctx.state[PULLING_STATE_KEY] === true) return
     const manifest = await readManifest(ctx.projectDir, ctx.registries)
     if (!manifest) return
     for (const [id, floor] of Object.entries(floors)) {

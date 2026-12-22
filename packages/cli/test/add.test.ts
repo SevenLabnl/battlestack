@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     CLIError,
     ErrorCode,
@@ -904,5 +904,40 @@ describe('battlestack add twice into the same report', () => {
         expect(report.match(new RegExp(`^# battlestack add ${NS}:add:opt$`, 'gm'))).toHaveLength(1)
         expect(report.match(/`add-opt\.txt`/g)).toHaveLength(1)
         expect(report).toContain('Run the new database migration')
+    })
+})
+
+describe('battlestack add and remove leave the versions of other features as recorded', () => {
+    async function recordBaseAt(p: Project, version: string): Promise<void> {
+        const manifest = await p.manifest()
+        manifest.features.find((f) => f.id === `${NS}:add:base`)!.version = version
+        await writeFile(path.join(p.dir, MANIFEST_PATH), JSON.stringify(manifest, null, 2))
+    }
+    const baseVersion = async (p: Project) => (await p.manifest()).features.find((f) => f.id === `${NS}:add:base`)!.version
+
+    // 2.0.0: the installed plugin is older than the project. 0.9.0: it has an update that only pull applies.
+    it.each([['2.0.0', true], ['0.9.0', false]])('with add:base recorded at %s and 1.0.0 installed', async (recorded, warns) => {
+        const p = await project()
+        await recordBaseAt(p, recorded)
+        const lines = await withCwdCapture(p.dir, () => add('add:opt')(p))
+        expect(await baseVersion(p)).toBe(recorded)
+        lines.push(...await withCwdCapture(p.dir, () =>
+            removeCommand(defaultArgs({ projectName: 'add:opt', skipInstall: true }), undefined as never, p.registries)))
+        expect(await baseVersion(p)).toBe(recorded)
+        expect(lines.filter((l) => l.includes('the project has 2.0.0, but this machine has 1.0.0'))).toHaveLength(warns ? 2 : 0)
+    })
+
+    it('does not rewrite the docs with a writer older than the project', async () => {
+        const update = vi.fn(async () => ({ written: [], skipped: [], notes: [] }))
+        const p = await project(fixtures({}, [feature('nuxt4:docs', { update })]))
+        await withCwd(p.dir, () => add('nuxt4:docs')(p))
+        update.mockClear()
+        const manifest = await p.manifest()
+        manifest.features.find((f) => f.id === `${NS}:nuxt4:docs`)!.version = '2.0.0'
+        await writeFile(path.join(p.dir, MANIFEST_PATH), JSON.stringify(manifest, null, 2))
+
+        await withCwd(p.dir, () => add('add:opt')(p))
+
+        expect(update).not.toHaveBeenCalled()
     })
 })

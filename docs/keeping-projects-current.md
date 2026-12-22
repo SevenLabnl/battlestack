@@ -76,6 +76,11 @@ versions yet. Until a staged file is merged, the project may not build: other
 files the pull updated can already rely on its new version. The report names
 the files that import a staged file.
 
+`.env.example` is assembled from every enabled feature, so it is not merged. If
+you never edited it, `pull` regenerates it. If you did, `pull` keeps your text,
+appends the keys that are missing, and removes a key no feature uses anymore only
+when you left its entry unchanged. `--force` and `--overwrite` regenerate it.
+
 The same rules apply to a feature that is new to the project. If it ships a file
 at a path where you already have your own, yours stays and the feature's version
 is staged.
