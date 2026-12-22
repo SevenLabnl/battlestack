@@ -1,6 +1,6 @@
 import { defineNuxtModule } from 'nuxt/kit'
 import { resolve } from 'node:path'
-import { parsePromptSources, readPromptDir } from '../../server/utils/prompts/files'
+import { parsePromptSources, readPromptDir } from '../../server/utils/prompts/files.ts'
 
 /** Inlines `server/prompts/*.md` into the Nitro bundle, since a production image ships only `.output`. */
 export default defineNuxtModule({

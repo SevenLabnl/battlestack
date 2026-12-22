@@ -9,7 +9,7 @@ import { checkEnvVars, appSecretFrom } from '#server/utils/health-checks'
  * `session` runtimeConfig means auth is not installed and there is nothing to check.
  */
 export default defineEventHandler((event: H3Event) => {
-    const config = useRuntimeConfig(event)
+    const config = useRuntimeConfig()
     const missingEnv = checkEnvVars(appSecretFrom(config))
     if (missingEnv.length > 0) {
         setResponseStatus(event, 503)

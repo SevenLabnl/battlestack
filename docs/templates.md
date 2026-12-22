@@ -103,6 +103,20 @@ npx battlestack@latest my-app nuxt4-ai --disable nuxt4:storage,nuxt4:rag --yes
 A feature id is namespaced: `nuxt4:*` for Nuxt-specific features, `shared:*` for
 ones that are not tied to the framework. [Features](features.md) lists them all.
 
+## Nuxt 5 preview
+
+Every template also exists for Nuxt 5: `nuxt5-minimal`, `nuxt5-fullstack` and
+`nuxt5-ai`, with the same features as their `nuxt4-*` counterparts. Nuxt 5 is still
+an alpha, so the prompts and `battlestack templates` leave them out. Name one to use it:
+
+```bash
+npx battlestack@latest my-app nuxt5-fullstack
+```
+
+They pin exact Nuxt and Nitro prereleases. Use them to try Nuxt 5, not for a
+project you need to keep: `battlestack pull` does not move a project from one Nuxt
+major to the other yet.
+
 ## What a template cannot do
 
 A template only chooses features, so it cannot change how a feature behaves.

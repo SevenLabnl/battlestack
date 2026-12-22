@@ -6,7 +6,7 @@ export default defineEventHandler((event) => {
     // Set by an earlier middleware for a server-to-server endpoint that authenticates the request itself.
     if (event.context.skipOriginCheck === true) return
 
-    const config = useRuntimeConfig(event)
+    const config = useRuntimeConfig()
     const allowedRaw = (config.allowedOrigins as string | undefined) ?? ''
     const allowed = allowedRaw
         .split(',')

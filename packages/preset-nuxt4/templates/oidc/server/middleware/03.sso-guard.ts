@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
     const userId = session.user?.id
     if (!userId) return
 
-    const result = await ssoSessionAllowed(ssoConfig(event), userId, session.secure?.sessionId ?? null)
+    const result = await ssoSessionAllowed(ssoConfig(), userId, session.secure?.sessionId ?? null)
     if (result) {
         if (result.role !== session.user?.role) {
             await setUserSession(event, { user: { ...session.user, id: userId, email: session.user?.email ?? '', role: result.role } })

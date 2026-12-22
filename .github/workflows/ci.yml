@@ -338,6 +338,58 @@ jobs:
         working-directory: ${{ runner.temp }}/scaffold/theme-app
         run: pnpm run build
 
+  # Nuxt 5 shares its templates with Nuxt 4, so a change to a shared file can break it.
+  # `nuxt5-ai` emits chat and RAG, which have Nuxt 5 specific code.
+  scaffold-nuxt5:
+    name: Scaffold the Nuxt 5 preview and build it
+    runs-on: ubuntu-latest
+    needs: bump-check
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the CLI
+        run: pnpm build
+
+      - name: Scaffold
+        run: |
+          mkdir -p "$RUNNER_TEMP/scaffold"
+          node packages/cli/dist/index.js nuxt5-app nuxt5-ai -y --debug --cwd "$RUNNER_TEMP/scaffold"
+
+      - name: Lint
+        working-directory: ${{ runner.temp }}/scaffold/nuxt5-app
+        run: |
+          pnpm exec nuxi prepare
+          pnpm run lint
+
+      - name: Lint the raw Nuxt 5 templates with the project's config
+        working-directory: ${{ runner.temp }}/scaffold/nuxt5-app
+        run: |
+          cp -r "$GITHUB_WORKSPACE/packages/preset-nuxt4/templates-nuxt5" __templates
+          pnpm exec eslint __templates
+          rm -rf __templates
+
+      - name: Typecheck
+        working-directory: ${{ runner.temp }}/scaffold/nuxt5-app
+        run: pnpm run typecheck
+
+      - name: Build
+        working-directory: ${{ runner.temp }}/scaffold/nuxt5-app
+        run: pnpm run build
+
   # Native Windows is a supported target, not just WSL. Kept as its own job
   # rather than a matrix leg on `verify` so a Windows failure is legible at a
   # glance instead of hidden in a matrix cell.

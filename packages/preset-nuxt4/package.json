@@ -35,7 +35,8 @@
     },
     "files": [
         "dist",
-        "templates"
+        "templates",
+        "templates-nuxt5"
     ],
     "sideEffects": false,
     "publishConfig": {

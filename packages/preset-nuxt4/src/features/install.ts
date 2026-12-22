@@ -11,7 +11,7 @@ import { ui } from '@battlestack/tui'
 /** Aggregates `collectDeps()` into `package.json`, then installs. Runs on `pull` too. */
 export const installFeature: Feature = {
     id: 'shared:install',
-    version: '1.2.5',
+    version: '1.2.6',
     label: 'package.json + install',
     stage: STAGE.FINALIZE,
 

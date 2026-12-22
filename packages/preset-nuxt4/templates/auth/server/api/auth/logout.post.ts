@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
     const hookCtx: { event: typeof event, userId: string | null, sessionId: string | null, redirectTo?: string }
         = { event, userId, sessionId: sessionId ?? null }
     try {
-        await useNitroApp().hooks.callHook('auth:logout', hookCtx)
+        await useNitroApp().hooks?.callHook('auth:logout', hookCtx)
     } catch (err) {
         // A listener failing must not keep the user signed in here.
         console.error('[auth] auth:logout listener failed', err)

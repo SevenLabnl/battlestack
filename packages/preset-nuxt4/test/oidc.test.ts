@@ -62,7 +62,7 @@ describe('nuxt4:oidc', () => {
     it('is opt-in: offered by the templates with auth, enabled by default in none', () => {
         const id = registries.features.get('nuxt4:oidc').fqid
         const offering = registries.templates.all().filter((t) => t.optionalFeatures.includes(id))
-        expect(offering.map((t) => t.id).sort()).toEqual(['nuxt4-ai', 'nuxt4-fullstack'])
+        expect(offering.map((t) => t.id).sort()).toEqual(['nuxt4-ai', 'nuxt4-fullstack', 'nuxt5-ai', 'nuxt5-fullstack'])
         for (const t of registries.templates.all()) {
             expect(t.requiredFeatures).not.toContain(id)
             expect(t.defaultEnabledOptional ?? []).not.toContain(id)

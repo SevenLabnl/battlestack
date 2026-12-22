@@ -1,5 +1,5 @@
 import prompts from 'prompts'
-import { CLIError, ErrorCode, type BattlestackRegistries, type Framework, type PackageManager, type Template } from '@battlestack/core'
+import { CLIError, ErrorCode, listedFrameworks, type BattlestackRegistries, type Framework, type PackageManager, type Template } from '@battlestack/core'
 
 /** Templates registered for a given framework. */
 function templatesForFramework(registries: BattlestackRegistries, frameworkId: string): Template[] {
@@ -25,9 +25,13 @@ export async function promptProjectName(initial?: string, yes = false): Promise<
     return name as string
 }
 
-export async function promptFramework(registries: BattlestackRegistries, initial?: string): Promise<Framework> {
-    const all = registries.frameworks.all()
+/** `templateId` settles the framework when it names a registered template. */
+export async function promptFramework(registries: BattlestackRegistries, initial?: string, templateId?: string): Promise<Framework> {
     if (initial) return registries.frameworks.get(initial)
+    if (templateId && registries.templates.has(templateId)) {
+        return registries.frameworks.get(registries.templates.get(templateId).framework)
+    }
+    const all = listedFrameworks(registries)
     if (all.length === 1) return all[0]!
     const { id } = await prompts(
         {

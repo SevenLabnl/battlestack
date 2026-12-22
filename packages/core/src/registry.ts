@@ -85,3 +85,14 @@ export class BattlestackRegistries {
         this.commands.seal()
     }
 }
+
+/** The frameworks to offer in prompts and listings: every one that is not a preview. */
+export function listedFrameworks(registries: BattlestackRegistries): Registered<Framework>[] {
+    return registries.frameworks.all().filter((f) => !f.preview)
+}
+
+/** The templates to offer in prompts and listings: every one whose framework is not a preview. */
+export function listedTemplates(registries: BattlestackRegistries): Registered<Template>[] {
+    const preview = new Set(registries.frameworks.all().filter((f) => f.preview).map((f) => f.id))
+    return registries.templates.all().filter((t) => !preview.has(t.framework))
+}

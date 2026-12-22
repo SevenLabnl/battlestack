@@ -19,7 +19,7 @@
  * bump the feature that writes the aggregated file, listed in WRITERS.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,7 +45,7 @@ const LEVELS: Level[] = ['patch', 'minor', 'major']
 const ID_RE = /\bid:\s*'([^']+)'/
 const ID_CONST_RE = /\bid:\s*([A-Za-z_$][\w$]*)\s*,/
 const VERSION_RE = /(\n\s*version:\s*')(\d+\.\d+\.\d+)(')/
-const TPL_NAME_RE = /(?:templatesDir\(\s*import\.meta\.url\s*(?:,\s*'\.\.'\s*)*,\s*'templates'\s*,|emitTemplate(?:Update)?(?:Many)?\(\s*ctx\s*,\s*(?:'[^']*'|[\w.]+)\s*,\s*import\.meta\.url\s*,)\s*(\[[^\]]*\]|`[^`]*`|'[^']*')/g
+const TPL_NAME_RE = /(?:templatesDir\(\s*import\.meta\.url\s*(?:,\s*'\.\.'\s*)*,\s*'templates'\s*,|templateLayers\(\s*ctx\s*,\s*import\.meta\.url\s*,|emitTemplate(?:Update)?(?:Many)?\(\s*ctx\s*,\s*(?:'[^']*'|[\w.]+)\s*,\s*import\.meta\.url\s*,)\s*(\[[^\]]*\]|`[^`]*`|'[^']*')/g
 
 /** Aggregating hook -> id of the feature that writes the file it feeds. */
 const WRITERS: Record<string, string> = {
@@ -252,15 +252,18 @@ async function featureDirs(depth = 3, dir = ROOT): Promise<string[]> {
     return out
 }
 
-/** Template dirs a feature references, resolved under `<pkgRoot>/templates`. */
+/** Template dirs a feature references, under `<pkgRoot>/templates` and its per-framework `templates-*` overrides. */
 function templateDirs(pkgRoot: string, raw: string): string[] {
     const dirs = new Set<string>()
+    const roots = readdirSync(pkgRoot).filter((name) => /^templates(-|$)/.test(name))
     const add = (name: string) => {
         // A dynamic segment (`chat/${transport}`) narrows to its static prefix.
         const stat_ = name.split('${')[0]!.split('/').filter(Boolean)
         if (stat_.length === 0) return
-        const d = path.join(pkgRoot, 'templates', ...stat_)
-        if (existsSync(d) && statSync(d).isDirectory()) dirs.add(d)
+        for (const root of roots) {
+            const d = path.join(pkgRoot, root, ...stat_)
+            if (existsSync(d) && statSync(d).isDirectory()) dirs.add(d)
+        }
     }
     for (const m of raw.matchAll(TPL_NAME_RE)) {
         const tok = m[1]!

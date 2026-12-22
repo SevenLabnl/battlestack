@@ -42,6 +42,7 @@ import { promptsFeature } from './features/prompts.js'
 import { chatFeature } from './features/chat.js'
 import { storageFeature } from './features/storage.js'
 import { redisFeature } from './features/redis.js'
+import { NUXT_MAJORS } from './frameworks.js'
 import { registerNuxtTemplates } from './templates.js'
 import { createCommand } from './commands/create.js'
 import { initCommand } from './commands/init.js'
@@ -53,7 +54,54 @@ export { generatePulledMigration, hashSchemaFiles } from './utils/migrations.js'
 export { checkLockfileAgainstReleaseAge, hasReleaseAgePolicy } from './utils/release-age.js'
 export { patchNuxtConfig, takeAddedNuxtConfigKeys, takeSkippedNuxtConfigDefaults } from './utils/nuxt-config.js'
 
-/** The shared cross-cutting features, the Nuxt-framework features, and the three templates. */
+/** Gates `battlestack add`: ids a project may carry, not what this package registers. */
+const SUPPORTED_FEATURES = [
+    'nuxt4:scaffold',
+    'nuxt4:gitignore',
+    'nuxt4:naming',
+    'nuxt4:essentials',
+    'nuxt4:nuxt-ui',
+    'nuxt4:battlestack-theme',
+    'nuxt4:landing-shell',
+    'nuxt4:vitest',
+    'nuxt4:i18n',
+    'nuxt4:database',
+    'nuxt4:auth',
+    'nuxt4:auth-verification',
+    'nuxt4:auth-passkeys',
+    'nuxt4:auth-recovery',
+    'nuxt4:auth-2fa',
+    'nuxt4:oauth',
+    'nuxt4:oidc',
+    'nuxt4:dashboard-shell',
+    'nuxt4:mastra',
+    'nuxt4:chat',
+    'nuxt4:health',
+    'nuxt4:build-info',
+    'nuxt4:pinia',
+    'nuxt4:storage',
+    'nuxt4:redis',
+    'nuxt4:rag',
+    'nuxt4:prompts',
+    'nuxt4:pwa',
+    'nuxt4:fontawesome',
+    'nuxt4:audit-log',
+    'nuxt4:user-admin',
+    'nuxt4:docs',
+    'nuxt4:finalize',
+    'shared:formatting',
+    'shared:package-policy',
+    'shared:docker',
+    'shared:github',
+    'shared:security',
+    'shared:ai-tool-config',
+    'shared:env',
+    'shared:install',
+    'shared:ci',
+    'shared:playwright',
+]
+
+/** The shared cross-cutting features, the Nuxt-framework features, and the three templates per Nuxt major. */
 
 export default defineBattlestackPlugin({
     name: '@battlestack/preset-nuxt4',
@@ -61,58 +109,20 @@ export default defineBattlestackPlugin({
     // Explicit, pinning every fqid to `nuxt4:*` rather than deriving it from the package scope.
     namespace: 'nuxt4',
     register(battlestack) {
-        // Gates `battlestack add`: ids a project may carry, not what this package registers.
-        battlestack.addFramework({
-            id: 'nuxt4',
-            label: 'Nuxt 4',
-            supportedFeatures: [
-                'nuxt4:scaffold',
-                'nuxt4:gitignore',
-                'nuxt4:naming',
-                'nuxt4:essentials',
-                'nuxt4:nuxt-ui',
-                'nuxt4:battlestack-theme',
-                'nuxt4:landing-shell',
-                'nuxt4:vitest',
-                'nuxt4:i18n',
-                'nuxt4:database',
-                'nuxt4:auth',
-                'nuxt4:auth-verification',
-                'nuxt4:auth-passkeys',
-                'nuxt4:auth-recovery',
-                'nuxt4:auth-2fa',
-                'nuxt4:oauth',
-                'nuxt4:oidc',
-                'nuxt4:dashboard-shell',
-                'nuxt4:mastra',
-                'nuxt4:chat',
-                'nuxt4:health',
-                'nuxt4:build-info',
-                'nuxt4:pinia',
-                'nuxt4:storage',
-                'nuxt4:redis',
-                'nuxt4:rag',
-                'nuxt4:prompts',
-                'nuxt4:pwa',
-                'nuxt4:fontawesome',
-                'nuxt4:audit-log',
-                'nuxt4:user-admin',
-                'nuxt4:docs',
-                'nuxt4:finalize',
-                'shared:formatting',
-                'shared:package-policy',
-                'shared:docker',
-                'shared:github',
-                'shared:security',
-                'shared:ai-tool-config',
-                'shared:env',
-                'shared:install',
-                'shared:ci',
-                'shared:playwright',
-            ],
-        })
+        for (const [id, major] of Object.entries(NUXT_MAJORS)) {
+            battlestack.addFramework({
+                id,
+                label: major.label,
+                preview: id === 'nuxt5',
+                supportedFeatures: [...SUPPORTED_FEATURES],
+            })
+        }
 
-        const addFeature = (feature: Feature): void => battlestack.addFeature(withRequirementReasons(feature))
+        // One feature serves every Nuxt major: its id stays `nuxt4:*`, so a project keeps its
+        // recorded features and files when it moves to the next major.
+        const addFeature = (feature: Feature): void => battlestack.addFeature(withRequirementReasons(
+            feature.frameworks?.includes('nuxt4') ? { ...feature, frameworks: Object.keys(NUXT_MAJORS) } : feature,
+        ))
         addFeature(dockerFeature)
         addFeature(envFeature)
         addFeature(formattingFeature)

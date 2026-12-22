@@ -313,6 +313,21 @@ feature that used to need to (the old, single hardcoded-union version of
 if you're adding deploy-target-specific behavior: keep it in the
 target-owning plugin, not in a generic feature.
 
+**One preset serves both Nuxt majors.** `nuxt4` and `nuxt5` are two frameworks
+over the same features and the same files. Feature ids stay `nuxt4:*` on a Nuxt 5
+project, so its manifest keeps matching when a project moves from one to the other.
+
+- `templates/<name>` holds the files both majors get. Write a shared file so that it
+  works on both.
+- `templates-nuxt5/<name>` adds files for Nuxt 5, or replaces the shared file at the
+  same path. Add one only when a single file cannot work on both.
+- `preset-nuxt4/src/frameworks.ts` holds the dependencies and `nuxt.config.ts` keys
+  that differ.
+
+A framework with `preview: true` is left out of prompts and listings, together with
+its templates. Naming one of its templates still scaffolds it. Taking Nuxt 5 out of
+preview means removing that flag and updating the pins in `frameworks.ts`.
+
 ## 6. The two injectable seams
 
 Two small "port" modules exist purely to prevent dependency cycles, and both

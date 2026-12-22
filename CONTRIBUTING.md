@@ -57,6 +57,10 @@ and deps, none of which resolve here, so it's deliberately excluded from
 the copy path never translates line endings, so whatever's committed is
 exactly what a scaffolded project gets.
 
+`templates/` is shared by the Nuxt 4 and Nuxt 5 templates, so a change there has
+to work on both. `templates-nuxt5/` holds the few files that cannot be shared; see
+[docs/architecture.md](docs/architecture.md#5-features-stages-and-execution-order).
+
 ## Package versions are separate from feature versions
 
 The publishable packages share one lockstep version, checked in CI by
@@ -169,6 +173,7 @@ native Windows job type-checks, tests, builds, smoke-tests the CLI binary, and
 then scaffolds a real `nuxt4-fullstack` project and asserts on the result —
 files present, manifest parseable, template payload still LF. Windows is a
 supported target rather than an assumed one, and that last step is what makes
-it a claim rather than a hope. All of it runs on hosted
+it a claim rather than a hope. Another job scaffolds `nuxt5-ai` and runs its lint,
+typecheck and build. All of it runs on hosted
 runners — this is the public repo, so CI has to work unmodified on a
 stranger's fork.

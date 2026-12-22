@@ -1,4 +1,4 @@
-import type { BattlestackPluginContext } from '@battlestack/core'
+import type { BattlestackPluginContext, Template } from '@battlestack/core'
 
 /**
  * No template hardcodes a private deploy feature. A private plugin adds one via `extendTemplate`.
@@ -7,8 +7,8 @@ import type { BattlestackPluginContext } from '@battlestack/core'
  * and `@battlestack/theme` is on npm. It stays optional so a client project can opt out;
  * `nuxt4-minimal` keeps it off, being bare Nuxt UI.
  */
-export function registerNuxtTemplates(battlestack: BattlestackPluginContext): void {
-    battlestack.addTemplate({
+const NUXT4_TEMPLATES: Template[] = [
+    {
         id: 'nuxt4-ai',
         label: 'Nuxt (AI app)',
         description: 'Full stack + Mastra agents + WebSocket streaming chat + Docker. RAG opt-in.',
@@ -74,9 +74,8 @@ export function registerNuxtTemplates(battlestack: BattlestackPluginContext): vo
             'shared:playwright',
             // `nuxt4:redis` is offered but not default-on.
         ],
-    })
-
-    battlestack.addTemplate({
+    },
+    {
         id: 'nuxt4-fullstack',
         label: 'Nuxt (full stack)',
         description: 'Nuxt + UI + i18n + Postgres + Drizzle + custom auth + Mastra + Docker.',
@@ -140,9 +139,8 @@ export function registerNuxtTemplates(battlestack: BattlestackPluginContext): vo
             'shared:playwright',
             // `nuxt4:redis` is offered but not default-on.
         ],
-    })
-
-    battlestack.addTemplate({
+    },
+    {
         id: 'nuxt4-minimal',
         label: 'Nuxt (minimal)',
         description: 'Nuxt 4 + UI v4 + Tailwind v4 only. No backend, no auth.',
@@ -182,5 +180,23 @@ export function registerNuxtTemplates(battlestack: BattlestackPluginContext): vo
             'shared:ci',
             'shared:playwright',
         ],
-    })
+    },
+]
+
+/** The Nuxt 4 template with the same features on Nuxt 5: `nuxt4-ai` becomes `nuxt5-ai`. */
+function forNuxt5(template: Template): Template {
+    return {
+        ...template,
+        id: template.id.replace('nuxt4', 'nuxt5'),
+        label: template.label.replace('Nuxt', 'Nuxt 5 preview'),
+        description: template.description?.replace('Nuxt 4', 'Nuxt 5'),
+        framework: 'nuxt5',
+    }
+}
+
+export function registerNuxtTemplates(battlestack: BattlestackPluginContext): void {
+    for (const template of NUXT4_TEMPLATES) {
+        battlestack.addTemplate(template)
+        battlestack.addTemplate(forNuxt5(template))
+    }
 }

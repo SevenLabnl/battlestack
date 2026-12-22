@@ -12,7 +12,7 @@ type HealthBody = {
 }
 
 export default defineEventHandler(async (event) => {
-    const config = useRuntimeConfig(event)
+    const config = useRuntimeConfig()
     const failOnDegraded = config.health.failOnDegraded !== false
     // Same source as the app's footer (`useBuildInfo()`), so the page and the probe can
     // never disagree about which commit is answering.

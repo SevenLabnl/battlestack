@@ -24,7 +24,7 @@ let apiFailure = ''
 registerEndpoint('/api/auth/signup', {
     method: 'POST',
     handler: async (event) => {
-        requests.push(await readBody<Record<string, unknown>>(event))
+        requests.push(await readBody<Record<string, unknown>>(event) ?? {})
         if (apiFailure) {
             setResponseStatus(event, 400, 'Bad Request')
             return { statusCode: 400, statusMessage: apiFailure }

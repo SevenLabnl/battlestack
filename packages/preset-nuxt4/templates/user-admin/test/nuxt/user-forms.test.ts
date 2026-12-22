@@ -43,7 +43,7 @@ registerEndpoint('/api/users/fixture-user', { method: 'GET', handler: () => fixt
 registerEndpoint('/api/users', {
     method: 'POST',
     handler: async (event) => {
-        creates.push(await readBody<Record<string, unknown>>(event))
+        creates.push(await readBody<Record<string, unknown>>(event) ?? {})
         if (createFailure) {
             setResponseStatus(event, 409, 'Conflict')
             return { statusCode: 409, statusMessage: createFailure }
@@ -54,7 +54,7 @@ registerEndpoint('/api/users', {
 registerEndpoint('/api/users/fixture-user', {
     method: 'PUT',
     handler: async (event) => {
-        updates.push(await readBody<Record<string, unknown>>(event))
+        updates.push(await readBody<Record<string, unknown>>(event) ?? {})
         if (savePolicyFailure) {
             throw createError({
                 statusCode: 400,
