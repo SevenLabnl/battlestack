@@ -17,6 +17,8 @@ interface Prompt {
     name: string
     description: string | null
     content: string
+    defaultContent: string
+    defaultChanged: boolean
     version: number
     updatedAt: string
 }
@@ -90,6 +92,37 @@ describe('e2e: prompts management', () => {
             expect(JSON.stringify(tooLong.data)).toContain('100,000 characters')
         } finally {
             // Not /reset: that would replace a prompt an admin edited on this server with the seed.
+            await apiPut(`/api/prompts/${target.id}`, { content: target.content }, adminCookie)
+        }
+    })
+
+    it.skipIf(!serverUp)('non-admin is forbidden from POST /api/prompts/:id/keep', async () => {
+        const user = await createTestUser()
+        const list = await apiGet<{ rows: Prompt[], total: number }>('/api/prompts', user.cookie)
+        const target = list.data?.rows?.[0]
+        if (!target) return
+        const { status } = await apiPost(`/api/prompts/${target.id}/keep`, {}, user.cookie)
+        expect(status).toBe(403)
+    })
+
+    it.skipIf(!serverUp)('a saved prompt is not flagged, and keep returns it unflagged', async () => {
+        const adminCookie = await loginAsAdmin()
+        const list = await apiGet<{ rows: Prompt[], total: number }>('/api/prompts', adminCookie)
+        const target = list.data?.rows?.[0]
+        if (!target) return
+
+        expect(typeof target.defaultContent).toBe('string')
+        expect(typeof target.defaultChanged).toBe('boolean')
+        try {
+            const saved = await apiPut<Prompt>(`/api/prompts/${target.id}`, { content: 'edited content' }, adminCookie)
+            expect(saved.status).toBe(200)
+            expect(saved.data?.defaultChanged).toBe(false)
+
+            const kept = await apiPost<Prompt>(`/api/prompts/${target.id}/keep`, {}, adminCookie)
+            expect(kept.status).toBe(200)
+            expect(kept.data?.content).toBe('edited content')
+            expect(kept.data?.defaultChanged).toBe(false)
+        } finally {
             await apiPut(`/api/prompts/${target.id}`, { content: target.content }, adminCookie)
         }
     })
