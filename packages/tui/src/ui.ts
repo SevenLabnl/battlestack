@@ -47,21 +47,31 @@ export function hr(): void {
     console.log(pc.dim('─'.repeat(60)))
 }
 
+/** Ends `msg` with a period unless it already ends in punctuation (colors ignored). */
+export function terminate(msg: string): string {
+    return /[.!?:…]$/.test(stripAnsi(msg).trimEnd()) ? msg : `${msg}.`
+}
+
+function stripAnsi(s: string): string {
+    // eslint-disable-next-line no-control-regex
+    return s.replace(/\x1B\[[0-9;]*m/g, '')
+}
+
 /** One-shot status lines. The period is added here. */
 export function ok(msg: string): void {
-    console.log(`${sym.ok} ${msg}.`)
+    console.log(`${sym.ok} ${terminate(msg)}`)
 }
 export function fail(msg: string): void {
-    console.log(`${sym.fail} ${msg}.`)
+    console.log(`${sym.fail} ${terminate(msg)}`)
 }
 export function warn(msg: string): void {
-    console.log(`${sym.warn} ${msg}.`)
+    console.log(`${sym.warn} ${terminate(msg)}`)
 }
 export function info(msg: string): void {
-    console.log(`${sym.info} ${msg}.`)
+    console.log(`${sym.info} ${terminate(msg)}`)
 }
 export function skip(msg: string): void {
-    console.log(`${sym.skip} ${pc.dim(msg + '.')}`)
+    console.log(`${sym.skip} ${pc.dim(terminate(msg))}`)
 }
 export function step(msg: string): void {
     console.log(`${sym.step} ${msg}`)
@@ -94,7 +104,7 @@ export function hint(msg: string): void {
     console.log(`  ${pc.dim('hint:')} ${pc.dim(msg)}`)
 }
 
-/** Debug line, only when --debug. */
+/** Debug line. Callers gate it on `--debug`; core reaches it only through `installUiPort({ debug: true })`. */
 export function debug(msg: string): void {
     console.log(pc.dim(`debug › ${msg}`))
 }
