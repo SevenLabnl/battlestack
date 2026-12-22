@@ -19,6 +19,7 @@ import {
     spawnSyncResolved as safeSpawnSync,
     STAGE_ORDER,
     SUPPORTED_PMS,
+    declinedPaths,
     ownedPaths,
     toPosixRel,
     type BattlestackRegistries,
@@ -44,7 +45,7 @@ interface PreflightCheck {
 
 interface FileStatus {
     rel: string
-    state: 'pristine' | 'drifted' | 'missing' | 'owned' | 'unknown'
+    state: 'pristine' | 'drifted' | 'missing' | 'owned' | 'declined' | 'unknown'
 }
 
 interface FeatureReport {
@@ -88,6 +89,7 @@ export async function doctorCommand(args: ParsedArgs, _loader: Ora, registries: 
     })
 
     const ownedSet = ownedPaths(manifest)
+    const declinedSet = declinedPaths(manifest)
     const reports: FeatureReport[] = []
     for (const record of sortedFeatures) {
         const installed = record.version
@@ -108,7 +110,12 @@ export async function doctorCommand(args: ParsedArgs, _loader: Ora, registries: 
         for (const [rel, recordedHash] of Object.entries(record.files ?? {})) {
             const abs = path.join(projectRoot, rel)
             const state = await classifyFileState(abs, recordedHash, ownedSet.has(toPosixRel(rel)))
-            files.push({ rel, state })
+            // A parent that has not updated since the split still tracks what its successor declined.
+            files.push({ rel, state: state === 'missing' && declinedSet.has(toPosixRel(rel)) ? 'declined' : state })
+        }
+        const tracked = new Set(files.map((f) => toPosixRel(f.rel)))
+        for (const rel of record.declinedFiles ?? []) {
+            if (!tracked.has(toPosixRel(rel))) files.push({ rel, state: 'declined' })
         }
 
         reports.push({ id: record.id, installedVersion: installed, availableVersion: available, status, files })
@@ -370,14 +377,17 @@ function print(reports: FeatureReport[], templateId: string, debug: boolean, dee
     let driftedCount = 0
     let missingCount = 0
     let orphanCount = 0
+    const declinedRels = new Set<string>()
 
     for (const r of reports) {
         const drifted = r.files.filter((f) => f.state === 'drifted').length
         const missing = r.files.filter((f) => f.state === 'missing').length
         const owned = r.files.filter((f) => f.state === 'owned').length
+        const declined = r.files.filter((f) => f.state === 'declined').length
         const pristine = r.files.filter((f) => f.state === 'pristine').length
         driftedCount += drifted
         missingCount += missing
+        for (const f of r.files) if (f.state === 'declined') declinedRels.add(toPosixRel(f.rel))
         if (r.status === 'stale') staleCount++
         if (r.status === 'orphaned') orphanCount++
 
@@ -391,13 +401,14 @@ function print(reports: FeatureReport[], templateId: string, debug: boolean, dee
         if (deep) {
             console.log(
                 pc.dim(
-                    `      pristine ${pristine}  drifted ${drifted}  owned ${owned}  missing ${missing}`,
+                    `      pristine ${pristine}  drifted ${drifted}  owned ${owned}  declined ${declined}  missing ${missing}`,
                 ),
             )
             const buckets: { label: string, state: FileStatus['state'] }[] = [
                 { label: 'pristine', state: 'pristine' },
                 { label: 'drifted', state: 'drifted' },
                 { label: 'owned', state: 'owned' },
+                { label: 'declined', state: 'declined' },
                 { label: 'missing', state: 'missing' },
             ]
             for (const { label, state } of buckets) {
@@ -410,7 +421,7 @@ function print(reports: FeatureReport[], templateId: string, debug: boolean, dee
             }
         } else if (debug || drifted > 0 || missing > 0) {
             for (const f of r.files) {
-                if (f.state === 'pristine' && !debug) continue
+                if ((f.state === 'pristine' || f.state === 'declined') && !debug) continue
                 console.log(pc.dim(`      ${tagChar(f.state)} ${f.rel}`))
             }
         }
@@ -435,6 +446,9 @@ function print(reports: FeatureReport[], templateId: string, debug: boolean, dee
                 `${orphanCount} feature(s) recorded in manifest but no longer in the CLI; manual cleanup needed`,
             )
     }
+    if (declinedRels.size > 0) {
+        ui.info(`${declinedRels.size} file(s) declined, deleted on purpose; \`battlestack restore <path>\` brings one back`)
+    }
     ui.blank()
 }
 
@@ -452,5 +466,6 @@ function tagChar(state: FileStatus['state']): string {
     if (state === 'drifted') return ui.sym.drift
     if (state === 'missing') return ui.sym.missing
     if (state === 'owned') return ui.sym.owned
+    if (state === 'declined') return ui.sym.skip
     return '?'
 }

@@ -88,6 +88,18 @@ describe('manifest', () => {
         expect(manifest.features[0]?.files['foo.txt']).toBe('abc123')
     })
 
+    it('writeManifest persists declinedFiles from ctx.state and keeps them across a later write', async () => {
+        registries.features.register(fakeFeature('test:manifest-declined'), origin)
+        const ctx = makeCtx(['test:manifest-declined'])
+        ctx.state['declined:test:manifest-declined'] = ['app/pages/chat.vue']
+        await writeManifest(ctx)
+        expect((await readManifest(tmpDir))?.features[0]?.declinedFiles).toEqual(['app/pages/chat.vue'])
+
+        // A run that never seeded the key carries the recorded list forward.
+        await writeManifest(makeCtx(['test:manifest-declined']))
+        expect((await readManifest(tmpDir))?.features[0]?.declinedFiles).toEqual(['app/pages/chat.vue'])
+    })
+
     describe('writeManifest: no-op vs. real-change contract', () => {
         // Case 1: createdAt survives every write. A no-op skips writing entirely; a real
         // write explicitly carries `previous.createdAt` forward.
