@@ -4,13 +4,18 @@ import pc from 'picocolors'
 import type { Ora } from 'ora'
 import { confirmOverwriteOwned, ui } from '@battlestack/tui'
 import { formatAndReconcile } from './format-project.js'
+import { semverLt } from './self-update.js'
 import {
+    importersOfStaged,
     isGitRepo,
     lintCleanWhereTouched,
     missingAtStart,
     leftoverArtifacts,
     needsAttention,
+    agentNote,
+    breakingSince,
     unfinishedSteps,
+    unhandledBreaking,
     unmanagedLeft,
     NEEDS_ATTENTION_EXIT_CODE,
     newlyAddedFiles,
@@ -18,8 +23,11 @@ import {
     pruneStoredBases,
     recordedAtStart,
     repairOverwrites,
+    updateCommandFor,
     writeReport,
+    type DeclinedOnSplit,
     type PullSummary,
+    type StartRecords,
 } from './pull-safety.js'
 import {
     acquireProjectLock,
@@ -37,12 +45,14 @@ import {
     toPosixRel,
     trackersOf,
     updateLedger,
+    PULLING_STATE_KEY,
     UPDATING_STATE_KEY,
     writeManifest,
     type BattlestackRegistries,
     type EnvDiff,
     type Feature,
     type InstalledFeatureRecord,
+    type Registered,
     type ParsedArgs,
     type ProjectManifest,
     type ReservedCommand,
@@ -54,6 +64,7 @@ import {
     generatePulledMigration,
     hashSchemaFiles,
     hasReleaseAgePolicy,
+    takeAddedNuxtConfigKeys,
     takeSkippedNuxtConfigDefaults,
 } from '@battlestack/preset-nuxt4'
 
@@ -65,7 +76,7 @@ export const pullReservedMeta: Omit<ReservedCommand, 'run'> = {
     group: 'Sync with upstream',
     helpExtra: [
         ['battlestack pull --force', 'overwrite drifted files (saves `.battlestack/pull/<path>.bak`)'],
-        ['battlestack pull --overwrite', 'overwrite EVERY shipped file, no artefacts (confirms first if any are `own`ed)'],
+        ['battlestack pull --overwrite', 'overwrite EVERY shipped file, no artefacts (confirms first if any are `own`ed; declined files stay deleted)'],
         ['battlestack pull --skills-only', 'refresh ONLY AI-agent skills (skip everything else)'],
         ['battlestack pull --no-skills', 'skip the AI-agent skill refresh'],
         ['battlestack pull --no-format', 'skip the trailing prettier pass'],
@@ -82,7 +93,7 @@ export const upgradeReservedMeta: Omit<ReservedCommand, 'run'> = {
 }
 
 /** Per-feature report lists, gathered for the closing summary and `REPORT.md`. */
-type Collected = Required<Pick<UpdateReport, 'backups' | 'unmanaged' | 'actions' | 'restoredDeleted'>>
+type Collected = Required<Pick<UpdateReport, 'backups' | 'unmanaged' | 'actions' | 'restoredDeleted' | 'breaking'>>
 
 function collect(c: Collected, report: UpdateReport): void {
     c.backups.push(...(report.backups ?? []))
@@ -162,9 +173,22 @@ function collectAtRiskOwnedFiles(
     return atRisk
 }
 
+/** The project was last pulled with a newer release of this feature, so its files and record stay as they are. */
+function refuseDowngrade(feature: Registered<Feature>, record: InstalledFeatureRecord, collected: Collected): void {
+    const fix = updateCommandFor(feature)
+    console.error(pc.yellow(
+        `! ${feature.label}: the project has ${record.version}, but this machine has ${feature.version}. `
+        + `Not updated, so nothing is downgraded. Run ${fix}, then pull again.`,
+    ))
+    collected.actions.push(
+        `\`${feature.fqid}\` was not updated: the project has ${record.version}, newer than the ${feature.version} installed here. `
+        + `Run ${fix}, run \`battlestack pull\` again, then delete this line.`,
+    )
+}
+
 /**
  * Throws on failure unless `failureIsNonFatal` is set. False when the feature could not run:
- * unregistered, or failed, in which case its fqid goes into `failed`.
+ * unregistered, older than the project's record, or failed, in which case its fqid goes into `failed`.
  */
 async function pullOneFeature(
     ctx: RunContext,
@@ -182,6 +206,12 @@ async function pullOneFeature(
         return false
     }
     const feature = registries.features.get(record.id)
+
+    if (semverLt(feature.version, record.version)) {
+        refuseDowngrade(feature, record, collected)
+        failed.add(feature.fqid)
+        return false
+    }
 
     if (feature.upgradable === false) {
         ui.skip(`${feature.label} (install-only)`)
@@ -227,6 +257,7 @@ async function pullOneFeature(
         }
         loader.succeed(`${feature.label} ${arrow}`)
         collect(collected, report)
+        collected.breaking.push(...breakingSince(feature, record.version, report.breaking))
         printReport(ctx, feature.id, report, mark)
     } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)
@@ -276,6 +307,27 @@ async function maybeSwitchTemplate(
     return true
 }
 
+/** What a feature split out of an installed one needs: who tracked which file, and which were gone before the pull. */
+interface SplitContext {
+    startRecorded: StartRecords
+    missingBefore: ReadonlySet<string>
+    /** Collects the files declined on each split feature this run, for the report. */
+    declined: DeclinedOnSplit[]
+}
+
+/** The parent's fqid and the files it tracked that the project had deleted, or null without a resolvable `splitFrom`. */
+function splitCandidates(feature: Feature, split: SplitContext, registries: BattlestackRegistries): { parent: string, rels: string[] } | null {
+    if (!feature.splitFrom) return null
+    let parent: string
+    try {
+        parent = registries.features.get(feature.splitFrom).fqid
+    } catch {
+        return null
+    }
+    const rels = [...split.missingBefore].filter((rel) => split.startRecorded.get(rel)?.has(parent))
+    return { parent, rels }
+}
+
 /** Executes, records and enables any feature in `wanted` missing from `manifest.features`. */
 async function rehydrateMissingFeatures(
     manifest: ProjectManifest,
@@ -284,6 +336,7 @@ async function rehydrateMissingFeatures(
     label: string,
     loader: Ora,
     registries: BattlestackRegistries,
+    split: SplitContext,
 ): Promise<void> {
     const present = new Set(manifest.features.map((f) => f.id))
     const optedOut = new Set(manifest.optedOut ?? [])
@@ -301,6 +354,11 @@ async function rehydrateMissingFeatures(
             continue
         }
         loader.start(`${feature.label} ${feature.version} (${label})`)
+        // Files the project deleted while the parent shipped them are declined before the split feature writes.
+        const candidates = splitCandidates(feature, split, registries)
+        const declinedKey = `declined:${feature.id}`
+        if (candidates?.rels.length) ctx.state[declinedKey] = candidates.rels
+        const declinedMark = updateLedger(ctx).declined.length
         try {
             ctx.enabledFeatures.add(id)
             await feature.execute(ctx)
@@ -311,8 +369,28 @@ async function rehydrateMissingFeatures(
             const msg = error instanceof Error ? error.message : String(error)
             loader.fail(`${feature.label}: ${msg}`)
             if (!feature.failureIsNonFatal) throw error
+        } finally {
+            if (candidates?.rels.length) {
+                // Only the files this feature tried to write are its to decline; the rest stay the parent's.
+                const hit = new Set(updateLedger(ctx).declined.slice(declinedMark))
+                const kept = candidates.rels.filter((rel) => hit.has(rel))
+                ctx.state[declinedKey] = kept
+                for (const rel of kept) {
+                    split.declined.push({ rel, featureId: feature.fqid, parent: candidates.parent })
+                    ui.dim(`  ${feature.label}: not restored, deleted while it belonged to ${candidates.parent}: ${rel}`)
+                }
+            }
         }
     }
+}
+
+/** Printed in full, as whoever runs the pull may never open the report. */
+function printBreaking(breaking: readonly string[]): void {
+    if (breaking.length === 0) return
+    ui.blank()
+    ui.warn(`Breaking changes (${breaking.length}): act on each one before you deploy`)
+    for (const item of breaking) ui.bullet(item.replaceAll('**', ''))
+    ui.blank()
 }
 
 /** Env-aggregator findings. `.env` is never overwritten. */
@@ -382,6 +460,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             ? { git: false, clean: false }
             : await preflight(projectDir, manifest, { allowDirty: args.allowDirty === true, replacing: args.force || args.overwrite })
         const earlierSteps = args.dryRun ? [] : await unfinishedSteps(projectDir)
+        const earlierBreaking = args.dryRun ? [] : await unhandledBreaking(projectDir)
         const earlierUnmanaged = args.dryRun ? [] : await unmanagedLeft(projectDir)
         const startRecorded = recordedAtStart(manifest)
         const ownedAtStart = ownedPaths(manifest)
@@ -407,6 +486,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
                 // `--no-skills` skips the skill refresh.
                 skipSkills: !args.skills,
                 [UPDATING_STATE_KEY]: !args.dryRun,
+                [PULLING_STATE_KEY]: true,
             },
         }, registries)
 
@@ -421,10 +501,12 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             ctx.state[`files:${bare}`] = { ...f.files }
             if (f.ownedByUser) ctx.state[`owned:${bare}`] = [...f.ownedByUser]
             if (f.stagedFiles) ctx.state[`staged:${bare}`] = { ...f.stagedFiles }
+            if (f.declinedFiles) ctx.state[`declined:${bare}`] = [...f.declinedFiles]
         }
         // An orphan's ownership still holds: its plugin may only have failed to load.
         for (const f of orphans) {
             if (f.ownedByUser) ctx.state[`owned:${f.id}`] = [...f.ownedByUser]
+            if (f.declinedFiles) ctx.state[`declined:${f.id}`] = [...f.declinedFiles]
         }
 
         // `--skills-only`: skills only, skipping template updates, dep install and formatting.
@@ -458,11 +540,13 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
 
         // Drops what an earlier command in this process left, so only this pull's skips are reported.
         takeSkippedNuxtConfigDefaults(projectDir)
+        takeAddedNuxtConfigKeys(projectDir)
         // Before anything writes: the schema files this pull changes need a migration.
         const schemaBefore = await hashSchemaFiles(projectDir)
         const hadReleaseAgePolicy = await hasReleaseAgePolicy(projectDir)
 
         // Rehydration runs before the update pass, whose doc aggregator reads enabled features.
+        const split: SplitContext = { startRecorded, missingBefore: new Set(missingBefore), declined: [] }
         await rehydrateMissingFeatures(
             manifest,
             ctx,
@@ -470,11 +554,12 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             'new required',
             loader,
             registries,
+            split,
         )
 
         if (templateSwitched) {
             const defaults = ctx.template.defaultEnabledOptional ?? []
-            await rehydrateMissingFeatures(manifest, ctx, defaults, 'new default-on', loader, registries)
+            await rehydrateMissingFeatures(manifest, ctx, defaults, 'new default-on', loader, registries, split)
         }
 
         const renamedFrom = manifest.renderedName && manifest.renderedName !== ctx.projectName
@@ -483,7 +568,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
         if (renamedFrom) ui.info(`Project renamed ${renamedFrom} → ${ctx.projectName}: re-rendering every feature`)
 
         queueObsoleteDeletions(ctx)
-        const collected: Collected = { backups: [], unmanaged: [], actions: [], restoredDeleted: [] }
+        const collected: Collected = { backups: [], unmanaged: [], actions: [], restoredDeleted: [], breaking: [] }
         // An orphan's files were not re-rendered either, so they still carry the old name.
         let renderedAll = orphans.length === 0
         const failed = new Set<string>()
@@ -493,6 +578,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
         for (const skipped of takeSkippedNuxtConfigDefaults(projectDir)) {
             collected.actions.push(`Add \`${skipped}\` yourself: pull could not, because its parent is not an object literal. Then delete this line.`)
         }
+        for (const key of takeAddedNuxtConfigKeys(projectDir)) updateLedger(ctx).changes.push(`\`nuxt.config.ts\`: added \`${key}\``)
         const obsolete = await removeQueuedObsoleteFiles(ctx)
         for (const rel of obsolete.removed) ui.dim(`  removed obsolete file: ${rel}`)
         for (const rel of obsolete.unmanaged) ui.dim(`  no longer shipped but edited, left in place: ${rel}`)
@@ -511,9 +597,9 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             const lockfileBlocked = !hadReleaseAgePolicy && await checkLockfileAgainstReleaseAge(ctx)
             // `--no-format` skips the format pass and its drift re-baseline.
             if (args.format && !lockfileBlocked) {
-                await formatAndReconcile(ctx, manifest, registries)
+                const conflicted = await formatAndReconcile(ctx, manifest, registries)
                 // Lint debt the project already had would otherwise fail every pull, even a no-op one.
-                if (ctx.state['format:error'] && safety.git && await lintCleanWhereTouched(projectDir, String(ctx.state.packageManager ?? 'pnpm'))) {
+                if (ctx.state['format:error'] && safety.git && await lintCleanWhereTouched(projectDir, String(ctx.state.packageManager ?? 'pnpm'), conflicted)) {
                     delete ctx.state['format:error']
                 }
             }
@@ -558,6 +644,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
 
         printEnvDiff(ctx.state['env:diff'] as EnvDiff | undefined)
         if (ctx.dryRun) {
+            printBreaking(collected.breaking)
             ui.blank()
             ui.ok('Dry run complete. Nothing was written.')
             return
@@ -570,10 +657,12 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
         }
         // What an earlier run left and the user has not finished stays listed, and keeps the exit code.
         const leftover = await leftoverArtifacts(projectDir)
+        const staged = [...new Set([...ledger.staged, ...leftover.staged])]
         const summary: PullSummary = {
             merged: ledger.merged,
             conflicts: ledger.conflicts,
-            staged: [...new Set([...ledger.staged, ...leftover.staged])],
+            staged,
+            stagedImporters: safety.clean ? await importersOfStaged(projectDir, staged) : [],
             backups: [...new Set([...collected.backups, ...leftover.backups])],
             unmanaged: [...new Set([
                 ...collected.unmanaged.map(toPosixRel),
@@ -583,7 +672,10 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             added: safety.git ? newlyAddedFiles(ctx) : [],
             orphans: orphans.map((f) => f.id),
             actions: [...new Set([...collected.actions, ...ledger.actions, ...earlierSteps])],
+            breaking: [...new Set([...collected.breaking, ...earlierBreaking])],
             suggestions: ledger.suggestions,
+            declined: split.declined,
+            changes: [...new Set(ledger.changes)],
             formatError: ctx.state['format:error'] as string | undefined,
             repairs,
         }
@@ -600,7 +692,10 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             [summary.added.length, 'new'],
         ].filter(([n]) => (n as number) > 0).map(([n, label]) => `${n} ${label}`)
         if (tally.length > 0) ui.dim(`  Files: ${tally.join(', ')}.`)
+        printBreaking(summary.breaking ?? [])
         ui.dim(`  Next steps: ${reportPath}`)
+        const note = agentNote(summary)
+        if (note) ui.plain(`  ${note}`)
         if (needsAttention(summary)) process.exitCode = NEEDS_ATTENTION_EXIT_CODE
     } finally {
         await releaseLock()

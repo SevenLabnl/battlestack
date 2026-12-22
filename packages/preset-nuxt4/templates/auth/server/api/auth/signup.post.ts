@@ -5,6 +5,7 @@ import { users } from '#server/database/schema/users'
 import { hashUserPassword } from '#server/utils/password'
 import { rateLimit, RATE_LIMIT_POLICIES } from '#server/utils/rate-limit'
 import { checkPasswordPolicy } from '#shared/utils/password-policy'
+import { isRegistrationOpen } from '#shared/utils/registration'
 import { tryLogAudit } from '#server/utils/audit-bridge'
 import { sendEmail } from '#server/utils/email'
 import { emailContent } from '#server/utils/email-templates'
@@ -15,9 +16,7 @@ const schema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-    // Opt-in via `NUXT_PUBLIC_ALLOW_REGISTRATION=true`. Closed by default so a project ships with only the seed admin.
-    const cfg = useRuntimeConfig(event)
-    if (cfg.public.allowRegistration !== true) {
+    if (!isRegistrationOpen(useRuntimeConfig(event).public)) {
         throw createError({ statusCode: 404, statusMessage: 'Not Found' })
     }
 

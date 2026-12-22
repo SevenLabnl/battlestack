@@ -1,6 +1,6 @@
 import { CLIError, ErrorCode, readManifest, STAGE, type EnvVar, type Feature, type RunContext } from '@battlestack/core'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import { versionBelow } from './auth.js'
 
 const ID = 'nuxt4:oidc'
@@ -10,7 +10,7 @@ export const AUTH_HOOKS_VERSION = '1.12.0'
 /** Single sign-on through an OpenID Connect provider such as Authentik, next to password login. */
 export const oidcFeature: Feature = {
     id: ID,
-    version: '1.0.1',
+    version: '1.1.0',
     label: 'SSO (OpenID Connect)',
     description: 'Single sign-on through an OpenID Connect provider such as Authentik, with roles from provider groups and logout in both directions.',
     frameworks: ['nuxt4'],
@@ -83,6 +83,20 @@ export const oidcFeature: Feature = {
                 group: 'OpenID Connect SSO',
                 description: 'How often a session is re-checked with the provider. Empty means 15.',
             },
+            {
+                key: 'NUXT_SSO_MAX_AGE_SECONDS',
+                value: '',
+                example: '3600',
+                group: 'OpenID Connect SSO',
+                description: 'Sent as `max_age`: the provider asks for credentials again when its own sign-in is older. Empty or 0 means not sent.',
+            },
+            {
+                key: 'NUXT_SSO_PROMPT',
+                value: '',
+                example: 'login',
+                group: 'OpenID Connect SSO',
+                description: 'Sent as `prompt` (`login`, `consent`, `select_account`). `login` asks for credentials on every sign-in. Empty means not sent.',
+            },
         ]
     },
 
@@ -107,6 +121,8 @@ export const oidcFeature: Feature = {
                     '- This also holds when the SSO settings are missing or invalid (a relative URL, for example): SSO-linked accounts are then signed out and cannot sign in at all until the settings are fixed, and the server logs `[sso] SSO is off: ...` once. Keep at least one local admin that is not linked to SSO, so a bad deploy cannot lock everyone out.',
                     '- `battlestack login <email>` also works for an SSO-linked account, in `nuxt dev` only.',
                     '- Roles come from `NUXT_SSO_ROLE_MAP` at every sign-in and every re-check (`NUXT_SSO_REVALIDATE_MINUTES`, default 15) through the refresh token. A user without a mapped group is refused or signed out.',
+                    '- A re-check the provider refuses ends the session at once. One that gets no answer (provider down, error, no reply within 10 seconds) keeps the session, but the third such re-check in a row ends it, so an active user is signed out within three re-check intervals of an outage (45 minutes by default).',
+                    '- Signing out of the app ends the provider session, but an app session that expires does not. On a shared computer the next click on the SSO button can then sign in without credentials. `NUXT_SSO_PROMPT=login` asks for credentials on every sign-in; `NUXT_SSO_MAX_AGE_SECONDS` only when the provider sign-in is older than that, and the sign-in is refused when the ID token\'s `auth_time` shows it is. An invalid value for either turns SSO off like any other invalid setting.',
                     '- Logging out in the app ends the provider session too (end-session endpoint, back to `NUXT_SSO_POST_LOGOUT_REDIRECT_URL`, default `/login`). Logging out at the provider ends the app session through back-channel logout, but Authentik only sends it while the app holds a valid access token for that session (default 1 hour). Set the provider\'s access token validity at least as long as an app session if that matters.',
                     '- The provider tokens are stored sealed with a key derived from `NUXT_SSO_CLIENT_SECRET`; rotating the secret signs SSO users out at their next re-check.',
                     '- The app\'s own two-factor step is skipped after SSO; enforce MFA at the provider.',
@@ -128,6 +144,10 @@ export const oidcFeature: Feature = {
         const result = await emitTemplateUpdate(ctx, ID, import.meta.url, 'oidc', prev)
         await configure(ctx.projectDir)
         return result
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['sso'])
     },
 }
 
@@ -158,6 +178,8 @@ async function configure(projectDir: string): Promise<void> {
                 roleMap: '',
                 revalidateMinutes: 15,
                 linkByEmail: false,
+                maxAgeSeconds: 0,
+                prompt: '',
             },
         })
         c.mergeRuntimePublic({ sso: { enabled: false, label: '' } })

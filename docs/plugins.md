@@ -219,6 +219,7 @@ the feature that owns it.
 | `prompt` | At scaffold, for feature-specific follow-up questions. It **must** bypass itself under `--yes`, or non-interactive runs hang. |
 | `execute` | The initial install, during scaffold. |
 | `update` | `battlestack pull` against an existing project. Must be idempotent. |
+| `remove` | `battlestack remove`, after the feature's tracked files are deleted. Undoes edits to files the feature does not track, such as a flag it set in `nuxt.config.ts`. A failure is reported and the removal still completes. |
 | `preCheck` | Before every project-mode command. For idempotent maintenance. |
 | `structuralFiles` | Declares paths that belong to the user from the start, so `pull` never touches them. |
 
@@ -236,8 +237,58 @@ MASTRA → PWA → ICONS → AI_TOOL_CONFIG → DOCS → ENV → FINALIZE
 Within a stage, `before` and `after` give fine ordering. Stage order wins on
 conflict, so you cannot use `after` to escape your stage.
 
-`requires` is a different thing from ordering: it lists features that must be
-*enabled*, and enabling yours pulls them in.
+`requires` also orders, and lists features that must be *enabled*: `battlestack
+add` refuses yours without them. Scaffolding does not refuse, but warns. Say why
+in `requiresReason`, which is shown to the person:
+
+```ts
+requires: ['nuxt4:auth'],
+requiresReason: { 'nuxt4:auth': 'invoices belong to a user account' },
+```
+
+### Announcing a breaking change
+
+When a version needs action outside the repository, such as a new variable in
+production, declare it on the feature:
+
+```ts
+version: '2.0.0',
+breakingChanges: [
+    { since: '2.0.0', text: 'Invoices moved to a new API. Set `NUXT_INVOICE_URL` in every environment before you deploy; without it `/invoices` returns 500.' },
+],
+```
+
+`pull` shows it to every project recorded below `since`, in the console and at
+the top of the report, and tells an AI agent to pass it on. Say who is affected,
+what to do and what happens otherwise, on one line. For something only the update
+can detect, return it in `breaking` from `update()`.
+
+### Splitting a feature
+
+When you move part of a feature into a new feature, set `splitFrom` on the new
+one to the bare id of the feature it came from:
+
+```ts
+export const chatFeature: Feature = {
+    id: 'acme:chat',
+    splitFrom: 'acme:agent',
+    // ...
+}
+```
+
+Add the new feature to the template's `requiredFeatures` (or
+`defaultEnabledOptional`) so `pull` installs it on existing projects. When it
+does, every file the new feature writes that the old feature tracked and that
+the project had deleted is left deleted. `pull` records those paths in the new
+feature's `declinedFiles` and lists them in the report. Without `splitFrom`,
+those files come back.
+
+This only works when your feature writes through the drift-aware helpers
+(`emitTemplate`, `emitTemplateUpdate`, `writeRecorded`, `writeGuarded`). They
+also skip every declined path on later updates, under `--force` and
+`--overwrite` too, so you do not need to check `declinedFiles` yourself. When
+`emitTemplateUpdate` or `deleteObsoleteFiles` runs, a declined path your feature
+no longer ships drops out of the list. `battlestack restore <path>` takes a path off the list and writes it.
 
 ### Failure behaviour
 

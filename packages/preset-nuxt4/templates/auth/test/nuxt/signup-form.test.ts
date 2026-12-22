@@ -49,11 +49,14 @@ beforeEach(async () => {
     clearNuxtData()
     const previousLocale = unref(i18n.locale)
     const previousRegistration = config.public.allowRegistration
+    const previousUnverified = config.public.allowUnverifiedRegistration
     restoreConfig = async () => {
         config.public.allowRegistration = previousRegistration
+        config.public.allowUnverifiedRegistration = previousUnverified
         await i18n.setLocale(previousLocale)
     }
     config.public.allowRegistration = true
+    config.public.allowUnverifiedRegistration = true
     await i18n.setLocale('nl')
     host = document.createElement('div')
     document.body.appendChild(host)

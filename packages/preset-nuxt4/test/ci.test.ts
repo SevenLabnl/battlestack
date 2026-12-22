@@ -44,6 +44,17 @@ describe('ciFeature', () => {
         expect(content).toContain('pnpm exec')
     })
 
+    it('checks on push, not on commit, with the steps CI runs', async () => {
+        await ciFeature.execute(ctx('pnpm'))
+        const content = await readFile(path.join(projectDir, 'lefthook.yml'), 'utf8')
+        expect(content).toContain('pre-push:')
+        expect(content).not.toContain('pre-commit:')
+        for (const step of ['pnpm exec nuxi prepare', 'pnpm run lint', 'pnpm run typecheck', 'vitest run --project unit --project nuxt']) {
+            expect(content).toContain(step)
+        }
+        expect(content).not.toContain('--project e2e')
+    })
+
     it('renders bunx for bun and npx for npm', async () => {
         await ciFeature.execute(ctx('bun'))
         let content = await readFile(path.join(projectDir, 'lefthook.yml'), 'utf8')

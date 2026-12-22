@@ -255,7 +255,10 @@ async function registerRuntimeConfig(projectDir: string): Promise<void> {
 /** PostgreSQL 18 in Docker, Drizzle ORM, users schema, seed script. */
 export const databaseFeature: Feature = {
     id: 'nuxt4:database',
-    version: '1.7.6',
+    version: '1.7.7',
+    get breakingChanges() {
+        return [{ since: '1.7.7', text: STATEMENT_TIMEOUT_ACTION }]
+    },
     label: 'PostgreSQL + Drizzle ORM (Docker)',
     frameworks: ['nuxt4'],
     stage: STAGE.DATABASE,
@@ -347,7 +350,9 @@ export const databaseFeature: Feature = {
                     '',
                     'Nitro does not await async plugins, so the server listens before migrating finishes.',
                     'The migrator therefore runs as a boot task (`server/utils/boot-tasks.ts`), and',
-                    '`/api/health/ready` answers 503 until it settles, or for good if it failed.',
+                    '`/api/health/ready` answers 503 until it succeeds. A failed migration is logged and retried',
+                    'with backoff (1s doubling to at most 30s), so a database that is briefly unreachable at boot',
+                    'no longer leaves the pod unready until someone restarts it.',
                     '',
                     '### Running several replicas',
                     '',
@@ -370,9 +375,16 @@ export const databaseFeature: Feature = {
                     '  plus one dedicated `LISTEN` connection for the cache bus, and features with their own pool',
                     '  (Mastra storage, the RAG vector store) add theirs. Budget `max_connections` for the',
                     '  replica maximum plus rollout surge.',
+                    '- **Pool timeouts.** The query pool gives up connecting after `NUXT_DATABASE_CONNECT_TIMEOUT_SECONDS`',
+                    '  (default 10), closes connections idle for `NUXT_DATABASE_IDLE_TIMEOUT_SECONDS` (default 60) and',
+                    '  sets `statement_timeout` to `NUXT_DATABASE_STATEMENT_TIMEOUT_MS` (default 30000), so a runaway',
+                    '  query cannot hold a connection indefinitely. `0` disables each one.',
                     '- **Poolers.** `LISTEN` needs a session-mode connection. Behind PgBouncer in transaction',
                     '  mode, cross-replica invalidation silently degrades to the cache TTL; point',
-                    '  `NUXT_DATABASE_URL` at session mode or directly at Postgres.',
+                    '  `NUXT_DATABASE_URL` at session mode or directly at Postgres. PgBouncer also refuses the',
+                    '  `statement_timeout` startup parameter unless it is listed in `ignore_startup_parameters`; either',
+                    '  list it there or set `NUXT_DATABASE_STATEMENT_TIMEOUT_MS=0` and set the timeout on the database',
+                    '  role instead (`ALTER ROLE app SET statement_timeout = \'30s\'`).',
                     '- **Secrets.** `NUXT_APP_SECRET` and any encryption key must be the same value on',
                     '  every replica, delivered from one shared secret.',
                     '',
@@ -648,3 +660,7 @@ export async function storeUsersBase(ctx: RunContext): Promise<void> {
     const base = templatesDir(import.meta.url, '..', '..', 'templates', 'database-users', 'base', 'server', 'database', 'schema', 'users.ts')
     await storeBase(ctx.projectDir, await readFile(base))
 }
+
+export const STATEMENT_TIMEOUT_ACTION = 'The database pool now sets `statement_timeout` (30 seconds) when it connects. PgBouncer refuses that '
+    + 'by default: behind PgBouncer, set `NUXT_DATABASE_STATEMENT_TIMEOUT_MS=0` or add `statement_timeout` to '
+    + '`ignore_startup_parameters` before you deploy.'

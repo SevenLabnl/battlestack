@@ -4,6 +4,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BattlestackRegistries, type Feature } from '@battlestack/core'
 import { dockerFeature } from '../src/features/docker.js'
+import { databaseFeature } from '../src/features/database.js'
+import { mastraFeature } from '../src/features/mastra.js'
 import { mockRunContext } from './test-utils.js'
 
 /**
@@ -170,5 +172,41 @@ describe('shared:docker (base image and runtime stage)', () => {
         expect(runtime).toContain('rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack')
         expect(runtime).toContain('/usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack')
         expect(build).not.toContain('rm -rf /usr/local/lib/node_modules/npm')
+    })
+})
+
+describe('shared:docker (runtime file ownership)', () => {
+    it.each([false, true])('copies every runtime file root-owned and still runs as node (database: %s)', async (db) => {
+        const ctx = mockRunContext({
+            projectDir,
+            enabledFeatures: new Set(db ? ['shared:docker', 'nuxt4:database'] : ['shared:docker']),
+            state: { packageManager: 'pnpm' },
+            registries: registryWith([dockerFeature, databaseFeature]),
+        })
+        await dockerFeature.execute(ctx)
+        const dockerfile = await readFile(path.join(projectDir, 'Dockerfile'), 'utf8')
+        const runtime = dockerfile.split(/^# Runtime stage$/m)[1] ?? ''
+
+        expect(runtime).toContain('COPY --from=build /app/.output/ ./')
+        if (db) expect(runtime).toContain('COPY --from=build /app/dist-tools/migrate.mjs /app/server/migrate.mjs')
+        expect(dockerfile).not.toContain('--chown')
+        expect(runtime.indexOf('USER node')).toBeGreaterThan(runtime.lastIndexOf('COPY --from=build'))
+    })
+
+    it('collectDocs names the tmpfs paths the app needs under a read-only root file system', () => {
+        const plain = mockRunContext({
+            enabledFeatures: new Set(['shared:docker']),
+            registries: registryWith([dockerFeature]),
+        })
+        const plainBody = dockerFeature.collectDocs!(plain)?.[0]?.body ?? ''
+        expect(plainBody).toContain('read-only root file system')
+        expect(plainBody).toContain('`/tmp`')
+        expect(plainBody).not.toContain('/home/node/.cache')
+
+        const withMastra = mockRunContext({
+            enabledFeatures: new Set(['shared:docker', 'nuxt4:mastra']),
+            registries: registryWith([dockerFeature, mastraFeature]),
+        })
+        expect(dockerFeature.collectDocs!(withMastra)?.[0]?.body).toContain('/home/node/.cache')
     })
 })

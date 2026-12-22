@@ -31,8 +31,17 @@ export interface InstalledFeatureRecord {
     ownedByUser?: string[]
     /** Relative path → hash of the upstream version last staged as a `.new` for it and not written since. */
     stagedFiles?: Record<string, string>
+    /** Posix paths the project deleted on purpose; pull does not write them back. */
+    declinedFiles?: string[]
     /** Free-form state recorded by the feature for later migrations. */
     state?: Record<string, unknown>
+}
+
+export interface BreakingChange {
+    /** The feature version that brought the change. */
+    since: string
+    /** What changed, who is affected, what to do and what happens otherwise. One line of Markdown. */
+    text: string
 }
 
 /** A unit of work contributing to the scaffolded project. */
@@ -51,8 +60,20 @@ export interface Feature {
     after?: string[]
     /** Semver. Bump when emitted output changes so upgrade can detect drift. */
     version: string
-    /** Other feature ids that must run before this one. */
+    /** Other feature ids that must run before this one. `battlestack add` refuses this feature without them. */
     requires?: string[]
+    /** Why this feature needs each id in `requires`, shown to the person when one is missing. */
+    requiresReason?: Record<string, string>
+    /**
+     * Changes a person must act on, e.g. in deployed environments. Pull shows each one to a
+     * project whose recorded version is below `since`.
+     */
+    breakingChanges?: BreakingChange[]
+    /**
+     * Bare id of the feature this one was split out of. When pull adds it to an existing
+     * project, files the parent tracked and the project deleted are declined, not restored.
+     */
+    splitFrom?: string
     /** When true, failures log a warning instead of aborting the run. */
     failureIsNonFatal?: boolean
     /** Whether this feature can be re-applied via `battlestack pull`. Default `true`. */
@@ -83,6 +104,11 @@ export interface Feature {
     execute(ctx: RunContext): Promise<void>
     /** Idempotent re-run for an existing project. */
     update?(ctx: RunContext, prev: InstalledFeatureRecord | null): Promise<UpdateReport>
+    /**
+     * Undoes edits `execute` made to files the feature does not track, such as `nuxt.config.ts`.
+     * Runs on `battlestack remove` after the tracked files are deleted.
+     */
+    remove?(ctx: RunContext): Promise<void>
 }
 
 /** Shared state passed through `RunContext.state`. Populates incrementally; all keys optional. */

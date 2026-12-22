@@ -175,7 +175,8 @@ export function mergeLabels(rel: string, featureId: string): { current: string, 
     }
 }
 
-const MERGE_MARKER = new RegExp(String.raw`^(<{7} .* \(${YOURS}\)|>{7} .* \(${UPSTREAM_NOW}, .+\))\r?$`, 'm')
+// Formatters can indent markers, which `^<<<<<<<` and `git diff --check` then miss.
+const MERGE_MARKER = new RegExp(String.raw`^[ \t]*(<{7} .* \(${YOURS}\)|>{7} .* \(${UPSTREAM_NOW}, .+\))\r?$`, 'm')
 
 /** True when the content has a conflict marker one of battlestack's own merges wrote. */
 export function hasMergeMarkers(content: string): boolean {

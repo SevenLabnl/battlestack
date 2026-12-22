@@ -1,5 +1,5 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import type { EnvVar } from '@battlestack/core'
 import type { Feature } from '@battlestack/core'
 import { STAGE, updateLedger } from '@battlestack/core'
@@ -11,7 +11,7 @@ export const OAUTH_NO_EMAIL_LINK_SINCE = '1.1.0'
 /** GitHub + Google OAuth via `nuxt-auth-utils`. */
 export const oauthFeature: Feature = {
     id: 'nuxt4:oauth',
-    version: '1.1.0',
+    version: '1.1.1',
     label: 'OAuth (GitHub + Google)',
     description: 'Social sign-in via GitHub and Google OAuth apps.',
     frameworks: ['nuxt4'],
@@ -87,6 +87,10 @@ export const oauthFeature: Feature = {
             )
         }
         return result
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['oauthProviders'])
     },
 }
 

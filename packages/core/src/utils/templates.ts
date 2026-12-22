@@ -455,6 +455,9 @@ function setStagedHash(ctx: RunContext, featureId: string, rel: string, hash: st
 
 /** Set by `pull` and `add`: writes into an existing project go through the drift check. */
 export const UPDATING_STATE_KEY = 'updating'
+
+/** Set by `battlestack pull`: every installed feature is updated in the same run. */
+export const PULLING_STATE_KEY = 'pulling'
 const LEDGER_STATE_KEY = 'update:ledger'
 
 function isUpdating(ctx: RunContext): boolean {
@@ -472,6 +475,10 @@ export interface UpdateLedger {
     actions: string[]
     /** Optional changes a person may make. Unlike `actions`, they leave the pull without work left. */
     suggestions: string[]
+    /** Posix rels a writer left unwritten because the project declined them. */
+    declined: string[]
+    /** Edits to files the project shares with features, such as `package.json`, for a person to review. */
+    changes: string[]
 }
 
 export function updateLedger(ctx: RunContext): UpdateLedger {
@@ -484,9 +491,11 @@ export function updateLedger(ctx: RunContext): UpdateLedger {
         existing.staged ??= []
         existing.actions ??= []
         existing.suggestions ??= []
+        existing.declined ??= []
+        existing.changes ??= []
         return existing as UpdateLedger
     }
-    const ledger: UpdateLedger = { handled: [], merged: [], conflicts: [], staged: [], actions: [], suggestions: [] }
+    const ledger: UpdateLedger = { handled: [], merged: [], conflicts: [], staged: [], actions: [], suggestions: [], declined: [], changes: [] }
     ctx.state[LEDGER_STATE_KEY] = ledger
     return ledger
 }
@@ -506,6 +515,23 @@ export function ownedAnywhere(ctx: RunContext): Set<string> {
         for (const rel of value as string[]) owned.add(toPosix(rel))
     }
     return owned
+}
+
+/** Posix rels declined under any feature, which `pull` seeds from the manifest's `declinedFiles`. */
+export function declinedAnywhere(ctx: RunContext): Set<string> {
+    const declined = new Set<string>()
+    for (const [key, value] of Object.entries(ctx.state)) {
+        if (!key.startsWith('declined:') || !Array.isArray(value)) continue
+        for (const rel of value as string[]) declined.add(toPosix(rel))
+    }
+    return declined
+}
+
+/** Set by `battlestack restore`: a writer touches only these posix rels and leaves every other file as it is. */
+export const RESTORE_ONLY_STATE_KEY = 'restore:only'
+
+function restoreOnly(ctx: RunContext): Set<string> | undefined {
+    return ctx.state[RESTORE_ONLY_STATE_KEY] as Set<string> | undefined
 }
 
 function ownedAcross(ctx: RunContext, features: TrackedFeatureFiles[]): Set<string> {
@@ -553,6 +579,15 @@ async function applyUpdateState(
     const { state, dest, rel, newContent, newHash, recordedHash, recordedHashes, report } = args
     const overwrite = ctx.state.overwrite === true
     pushOnce(updateLedger(ctx).handled, toPosix(rel))
+
+    // Declined files stay deleted under `--force` and `--overwrite` too; `battlestack restore` brings one back.
+    if (declinedAnywhere(ctx).has(toPosix(rel))) {
+        pushOnce(updateLedger(ctx).declined, toPosix(rel))
+        report.notes.push(`${rel}: declined (the project deleted it), not written`)
+        return
+    }
+    const only = restoreOnly(ctx)
+    if (only && !only.has(toPosix(rel))) return
 
     // Every branch that changes (or blesses) the on-disk bytes also moves the baseline
     // of every OTHER feature tracking this rel (their maps are pre-seeded by pull/add),
@@ -756,7 +791,8 @@ export async function deleteObsoleteFiles(
     trackedElsewhere: Set<string>,
     report: UpdateReport,
 ): Promise<void> {
-    if (!prev) return
+    if (!prev || restoreOnly(ctx)) return
+    pruneDeclined(ctx, featureId, prev, seen)
     // `prev.id` may be the manifest fqid while state maps key on the bare `featureId`,
     // and an earlier feature's update in this same run may have re-baselined our map.
     const live = (ctx.state[`files:${featureId}`] as Record<string, string> | undefined) ?? {}
@@ -797,6 +833,15 @@ export async function deleteObsoleteFiles(
     }
 }
 
+/** A declined rel the feature no longer ships has nothing left to decline. */
+function pruneDeclined(ctx: RunContext, featureId: string, prev: InstalledFeatureRecord, seen: Set<string>): void {
+    const key = `declined:${featureId}`
+    const declined = (ctx.state[key] as string[] | undefined) ?? prev.declinedFiles
+    if (!declined) return
+    const shipped = new Set([...seen].map(toPosix))
+    ctx.state[key] = declined.filter((rel) => shipped.has(toPosix(rel)))
+}
+
 export async function updateFromTemplateDir(
     ctx: RunContext,
     featureId: string,
@@ -828,6 +873,9 @@ export async function updateFromTemplateDirs(
 
     for (const p of ownedSet) recordOwned(ctx, featureId, p)
     const owned = ownedAnywhere(ctx)
+    if (prev?.declinedFiles && ctx.state[`declined:${featureId}`] === undefined) {
+        ctx.state[`declined:${featureId}`] = [...prev.declinedFiles]
+    }
 
     const { deferredToLater, trackedElsewhere } = sharedRelOwnership(ctx, featureId)
 

@@ -2,9 +2,10 @@ import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import os from 'node:os'
 import path from 'node:path'
 import prompts from 'prompts'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pullCommand } from '../src/commands/pull.js'
-import { ownCommand } from '../src/commands/own.js'
+import { ownCommand, restoreCommand } from '../src/commands/own.js'
+import { doctorCommand } from '../src/commands/doctor.js'
 import {
     BattlestackRegistries,
     copyTemplateDirRecorded,
@@ -25,6 +26,7 @@ import {
     type ProjectManifest,
     type Provenance,
     type RunContext,
+    updateLedger,
 } from '@battlestack/core'
 import { patchNuxtConfig } from '@battlestack/preset-nuxt4'
 import { buildRegistries, defaultArgs, withCwd, withCwdCapture } from './test-utils.js'
@@ -758,6 +760,125 @@ describe('battlestack pull: rehydrating missing features (fqid defaultEnabledOpt
     })
 })
 
+describe('battlestack pull: a feature split out of an installed one', () => {
+    const PARENT = 'test:agent'
+    const CHILD = 'test:chat'
+    const pageRel = path.join('app', 'pages', 'chat.vue')
+    const boxRel = path.join('app', 'components', 'ChatBox.vue')
+    const composableRel = path.join('app', 'composables', 'useChat.ts')
+    const posix = (rel: string): string => rel.split(path.sep).join('/')
+
+    function childFeature(version: string, dir: string): Feature {
+        return { ...makeFileFeature(CHILD, version, dir), splitFrom: PARENT }
+    }
+
+    /** v1: the parent ships the chat files and the project deletes two of them. v2: they move to a split-out child. */
+    async function setup(opts: { parentBumped: boolean }): Promise<{
+        projectDir: string
+        v2: (childVersion?: string) => BattlestackRegistries
+    }> {
+        const projectDir = await tmp('battlestack-pull-split-')
+        const parentV1 = await tmp('battlestack-pull-split-parent-v1-')
+        const parentV2 = await tmp('battlestack-pull-split-parent-v2-')
+        const childDir = await tmp('battlestack-pull-split-child-')
+        await writeTemplateFile(parentV1, 'server/agent.ts', 'agent\n')
+        await writeTemplateFile(parentV1, pageRel, 'page\n')
+        await writeTemplateFile(parentV1, boxRel, 'box\n')
+        await writeTemplateFile(parentV1, composableRel, 'composable\n')
+        await writeTemplateFile(parentV2, 'server/agent.ts', 'agent\n')
+        await writeTemplateFile(childDir, pageRel, 'page\n')
+        await writeTemplateFile(childDir, boxRel, 'box\n')
+        await writeTemplateFile(childDir, composableRel, 'composable\n')
+        await writeTemplateFile(childDir, 'app/chat.css', 'css\n')
+
+        const registriesV1 = makeRegistries({ requiredFeatures: [fqid(PARENT)] })
+        const parent = makeFileFeature(PARENT, '1.0.0', parentV1)
+        registriesV1.features.register(parent, origin)
+        const ctx = scaffoldCtx(projectDir, registriesV1, [fqid(PARENT)])
+        await parent.execute(ctx)
+        await writeManifest(ctx)
+        await rm(path.join(projectDir, pageRel))
+        await rm(path.join(projectDir, boxRel))
+
+        const v2 = (childVersion = '1.0.0'): BattlestackRegistries => {
+            const r = makeRegistries({ requiredFeatures: [fqid(PARENT), fqid(CHILD)] })
+            r.features.register(opts.parentBumped
+                ? makeFileFeature(PARENT, '1.1.0', parentV2)
+                : makeFileFeature(PARENT, '1.0.0', parentV1), origin)
+            r.features.register(childFeature(childVersion, childDir), origin)
+            return r
+        }
+        return { projectDir, v2 }
+    }
+
+    const recordOf = (manifest: ProjectManifest, bareId: string) => manifest.features.find((f) => f.id === fqid(bareId))!
+
+    it('leaves the files the project deleted under the parent deleted, records them declined and lists them in REPORT.md', async () => {
+        const { projectDir, v2 } = await setup({ parentBumped: true })
+        process.exitCode = undefined
+        await runPull(projectDir, v2())
+
+        expect(await exists(path.join(projectDir, pageRel))).toBe(false)
+        expect(await exists(path.join(projectDir, boxRel))).toBe(false)
+        // Files the project kept, and files new to the child, are written as before.
+        expect(await readFile(path.join(projectDir, composableRel), 'utf8')).toBe('composable\n')
+        expect(await readFile(path.join(projectDir, 'app', 'chat.css'), 'utf8')).toBe('css\n')
+
+        const manifest = await readManifestRaw(projectDir)
+        const child = recordOf(manifest, CHILD)
+        expect([...(child.declinedFiles ?? [])].sort()).toEqual([posix(boxRel), posix(pageRel)])
+        expect(Object.keys(child.files).map(posix)).not.toContain(posix(pageRel))
+        expect(Object.keys(recordOf(manifest, PARENT).files).map(posix)).not.toContain(posix(pageRel))
+
+        const report = await readFile(path.join(projectDir, '.battlestack', 'pull', 'REPORT.md'), 'utf8')
+        expect(report).toContain('## Not restored')
+        expect(report).toContain(`\`${posix(pageRel)}\` (${fqid(CHILD)}): not restored, deleted while it belonged to ${fqid(PARENT)}`)
+        expect(report).toContain(`battlestack restore ${posix(boxRel)}`)
+        expect(process.exitCode ?? 0).toBe(0)
+    })
+
+    it('keeps them deleted on a later pull that updates the child, and doctor reports them declined, not missing', async () => {
+        const { projectDir, v2 } = await setup({ parentBumped: true })
+        await runPull(projectDir, v2())
+        await runPull(projectDir, v2('1.1.0'))
+
+        expect(await exists(path.join(projectDir, pageRel))).toBe(false)
+        expect(await exists(path.join(projectDir, boxRel))).toBe(false)
+        const manifest = await readManifestRaw(projectDir)
+        expect(recordOf(manifest, CHILD).version).toBe('1.1.0')
+        expect([...(recordOf(manifest, CHILD).declinedFiles ?? [])].sort()).toEqual([posix(boxRel), posix(pageRel)])
+
+        const lines = await withCwdCapture(projectDir, () => doctorCommand(args(), silentLoader(), v2('1.1.0')))
+        expect(lines.join('\n')).not.toMatch(/\d+ missing|tracked file\(s\) missing/)
+        expect(lines.join('\n')).toContain('2 file(s) declined')
+    })
+
+    it('doctor does not report the files missing while the parent, not yet updated, still tracks them', async () => {
+        const { projectDir, v2 } = await setup({ parentBumped: false })
+        await runPull(projectDir, v2())
+
+        const manifest = await readManifestRaw(projectDir)
+        expect(Object.keys(recordOf(manifest, PARENT).files).map(posix)).toContain(posix(pageRel))
+        const lines = await withCwdCapture(projectDir, () => doctorCommand(args(), silentLoader(), v2()))
+        expect(lines.join('\n')).not.toMatch(/\d+ missing|tracked file\(s\) missing/)
+        expect(lines.join('\n')).toContain('2 file(s) declined')
+    })
+
+    it('`battlestack restore` writes a declined file back and stops declining it', async () => {
+        const { projectDir, v2 } = await setup({ parentBumped: true })
+        const registries = v2()
+        await runPull(projectDir, registries)
+        await withCwd(projectDir, () => restoreCommand(args({ positionals: ['restore', posix(pageRel)] }), silentLoader(), registries))
+
+        expect(await readFile(path.join(projectDir, pageRel), 'utf8')).toBe('page\n')
+        expect(await exists(path.join(projectDir, boxRel))).toBe(false)
+        const child = recordOf(await readManifestRaw(projectDir), CHILD)
+        expect(child.declinedFiles).toEqual([posix(boxRel)])
+        expect(child.files[pageRel]).toBe(hashContent('page\n'))
+        expect(child.version).toBe('1.0.0')
+    })
+})
+
 // `later` mirrors nuxt4:vitest (NAMING) handing test/e2e/api/auth.test.ts to nuxt4:auth (AUTH).
 describe.each([
     ['later', STAGE.NAMING, STAGE.AUTH],
@@ -1313,6 +1434,40 @@ describe('battlestack pull: a file staged for a manual merge', () => {
         expect(await readFile(path.join(projectDir, 'a.ts'), 'utf8')).toBe('mine\n')
         expect(await readFile(staged(projectDir), 'utf8')).toBe(V3)
     }, 30_000)
+
+    it('names the files it wrote that import a staged file', async () => {
+        const { execFileSync } = await import('node:child_process')
+        const projectDir = await tmp('battlestack-pull-importer-')
+        const tplV1 = await tmp('battlestack-pull-importer-v1-')
+        await writeTemplateFile(tplV1, 'utils/model.ts', 'export const a = 1\n')
+        await writeTemplateFile(tplV1, 'utils/runtime.ts', 'export {}\n')
+        const registriesV1 = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        const featV1 = makeFileFeature('test:feat-a', '1.0.0', tplV1)
+        registriesV1.features.register(featV1, origin)
+        const ctx = scaffoldCtx(projectDir, registriesV1, [fqid('test:feat-a')])
+        await featV1.execute(ctx)
+        await writeManifest(ctx)
+        await writeFile(path.join(projectDir, 'utils', 'model.ts'), 'export const a = 2\n')
+        await writeFile(path.join(projectDir, '.gitignore'), '.battlestack/lock\n.battlestack/pull/\n')
+        for (const a of [['init', '-q'], ['add', '-A'], ['commit', '-q', '-m', 'init']]) {
+            execFileSync('git', a, {
+                cwd: projectDir,
+                stdio: 'ignore',
+                env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
+            })
+        }
+
+        const tplV2 = await tmp('battlestack-pull-importer-v2-')
+        await writeTemplateFile(tplV2, 'utils/model.ts', 'export const a = 1\nexport const b = 1\n')
+        await writeTemplateFile(tplV2, 'utils/runtime.ts', "import { b } from './model'\n")
+        const registries = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        registries.features.register(makeFileFeature('test:feat-a', '2.0.0', tplV2), origin)
+        await withCwdCapture(projectDir, () => pullCommand(args(), silentLoader(), registries))
+        process.exitCode = undefined
+
+        const report = await readFile(path.join(projectDir, '.battlestack', 'pull', 'REPORT.md'), 'utf8')
+        expect(report).toMatch(/## Staged for a manual merge[\s\S]*- `utils\/model\.ts`[\s\S]*import a staged file[\s\S]*- `utils\/runtime\.ts`/)
+    }, 30_000)
 })
 
 describe('battlestack pull: a feature whose update fails without stopping the pull', () => {
@@ -1383,6 +1538,42 @@ describe('battlestack pull: a runtimeConfig default it cannot add', () => {
     })
 })
 
+describe('battlestack pull: changes to shared files', () => {
+    it('lists added nuxt.config keys and ledger changes for review, without counting them as work left', async () => {
+        const projectDir = await tmp('battlestack-pull-changes-')
+        const tplV1 = await tmp('battlestack-pull-changes-v1-')
+        await writeTemplateFile(tplV1, 'a.ts', 'v1\n')
+        const registriesV1 = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        const featV1 = makeFileFeature('test:feat-a', '1.0.0', tplV1)
+        registriesV1.features.register(featV1, origin)
+        const ctx = scaffoldCtx(projectDir, registriesV1, [fqid('test:feat-a')])
+        await featV1.execute(ctx)
+        await writeManifest(ctx)
+        await writeFile(path.join(projectDir, 'nuxt.config.ts'), 'export default defineNuxtConfig({\n    runtimeConfig: { public: { appName: \'x\' } },\n})\n')
+
+        const registriesV2 = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        registriesV2.features.register({
+            ...makeFileFeature('test:feat-a', '2.0.0', tplV1),
+            async update(c) {
+                await patchNuxtConfig(c.projectDir, (cfg) => cfg.mergeRuntimePublic({ appName: 'y', chat: true }))
+                updateLedger(c).changes.push('`.gitignore`: removed `*.battlestack`')
+                return { written: [], skipped: [], notes: [] }
+            },
+        }, origin)
+        process.exitCode = undefined
+        await withCwdCapture(projectDir, () => pullCommand(args(), silentLoader(), registriesV2))
+        const exitCode = process.exitCode
+        process.exitCode = undefined
+
+        const report = await readFile(path.join(projectDir, '.battlestack', 'pull', 'REPORT.md'), 'utf8')
+        const section = report.split('## Other changes to review')[1] ?? ''
+        expect(section).toContain('- `nuxt.config.ts`: added `runtimeConfig.public.chat`\n')
+        expect(section).toContain('- `.gitignore`: removed `*.battlestack`\n')
+        expect(report).not.toContain('appName')
+        expect(exitCode).toBeUndefined()
+    })
+})
+
 // The stand-in eslint is a shebang script, which Windows cannot run.
 describe.skipIf(process.platform === 'win32')('battlestack pull: lint errors after the update', () => {
     // Fails on any file it lints that contains LINT_ERROR; `.` lints every file.
@@ -1446,6 +1637,128 @@ describe.skipIf(process.platform === 'win32')('battlestack pull: lint errors aft
         const { exitCode, report } = await lintProject('LINT_ERROR from upstream\n')
         expect(report).toContain('## Lint')
         expect(exitCode).toBe(2)
+    }, 30_000)
+})
+
+describe('battlestack pull: a feature installed here is older than the project', () => {
+    async function pullWithOlder(plugin: string): Promise<{ projectDir: string, exitCode: typeof process.exitCode, stderr: string, report: string }> {
+        const projectDir = await tmp('battlestack-pull-older-')
+        const tplNew = await tmp('battlestack-pull-older-new-')
+        const tplOld = await tmp('battlestack-pull-older-old-')
+        await writeTemplateFile(tplNew, 'a.ts', 'from 1.3.0\n')
+        await writeTemplateFile(tplOld, 'a.ts', 'from 1.2.2\n')
+        const newer = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        const featNew = makeFileFeature('test:feat-a', '1.3.0', tplNew)
+        newer.features.register(featNew, { ...origin, plugin })
+        const ctx = scaffoldCtx(projectDir, newer, [fqid('test:feat-a')])
+        await featNew.execute(ctx)
+        await writeManifest(ctx)
+
+        const older = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        older.features.register(makeFileFeature('test:feat-a', '1.2.2', tplOld), { ...origin, plugin })
+        const errors: string[] = []
+        const err = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => {
+            errors.push(a.join(' '))
+        })
+        process.exitCode = undefined
+        try {
+            await withCwdCapture(projectDir, () => pullCommand(args({ skipInstall: true }), silentLoader(), older))
+        } finally {
+            err.mockRestore()
+        }
+        const exitCode = process.exitCode
+        process.exitCode = undefined
+        const report = await readFile(path.join(projectDir, '.battlestack', 'pull', 'REPORT.md'), 'utf8')
+        return { projectDir, exitCode, stderr: errors.join('\n'), report }
+    }
+
+    it('keeps the newer files and version, and says to update the plugin', async () => {
+        const { projectDir, exitCode, stderr, report } = await pullWithOlder('@test/pull')
+        expect(await readFile(path.join(projectDir, 'a.ts'), 'utf8')).toBe('from 1.3.0\n')
+        const record = (await readManifestRaw(projectDir)).features.find((f) => f.id === fqid('test:feat-a'))
+        expect(record?.version).toBe('1.3.0')
+        expect(record?.files['a.ts']).toBe(hashContent('from 1.3.0\n'))
+        expect(stderr).toContain('battlestack plugin update @test/pull')
+        expect(report).toContain('battlestack plugin update @test/pull')
+        expect(exitCode).toBe(2)
+    })
+
+    it('says to update the CLI for a feature it bundles', async () => {
+        const { stderr, report } = await pullWithOlder('@battlestack/preset-nuxt4')
+        expect(stderr).toContain('battlestack self-update')
+        expect(report).toContain('battlestack self-update')
+    })
+})
+
+// The stand-in eslint is a shebang script, which Windows cannot run.
+describe.skipIf(process.platform === 'win32')('battlestack pull: conflict markers and the format pass', () => {
+    // Like a real `eslint --fix` on a .vue file: indents marker lines, then fails on what is left.
+    const MANGLING_ESLINT = [
+        '#!/usr/bin/env node',
+        'const fs = require(\'fs\'), path = require(\'path\')',
+        'const argv = process.argv.slice(2), ignored = new Set(), files = []',
+        'const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => [\'node_modules\', \'.git\', \'.battlestack\'].includes(e.name) ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])',
+        'for (let i = 0; i < argv.length; i++) {',
+        '  if (argv[i] === \'--ignore-pattern\') ignored.add(argv[++i].replaceAll(\'\\\\\', \'\'))',
+        '  else if (argv[i] === \'.\') files.push(...walk(\'.\'))',
+        '  else if (!argv[i].startsWith(\'-\')) files.push(argv[i])',
+        '}',
+        'let bad = 0',
+        'for (const f of files.map((f) => path.normalize(f)).filter((f) => !ignored.has(f) && fs.existsSync(f))) {',
+        '  let text = fs.readFileSync(f, \'utf8\')',
+        '  if (argv.includes(\'--fix\')) { text = text.replace(/^(?=[<>|=]{7})/gm, \'    \'); fs.writeFileSync(f, text) }',
+        '  if (/^\\s*<{7}/m.test(text)) bad++',
+        '}',
+        'if (bad > 0) { console.error(`${bad} problems (0 errors)`); process.exit(1) }',
+        '',
+    ].join('\n')
+
+    it('leaves a conflicted file out of the format pass, with its markers at the start of the line', async () => {
+        const { execFileSync } = await import('node:child_process')
+        const { chmod } = await import('node:fs/promises')
+        const projectDir = await tmp('battlestack-pull-markers-')
+        const git = (...a: string[]) => {
+            execFileSync('git', a, {
+                cwd: projectDir,
+                stdio: 'ignore',
+                env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
+            })
+        }
+        const rel = 'app/pages/[id].vue'
+        const base = '<template>\n  <div>one</div>\n  <p>two</p>\n</template>\n'
+        const tplV1 = await tmp('battlestack-pull-markers-v1-')
+        const tplV2 = await tmp('battlestack-pull-markers-v2-')
+        await writeTemplateFile(tplV1, rel, base)
+        await writeTemplateFile(tplV2, rel, base.replace('one', 'upstream'))
+        const registriesV1 = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        const featV1 = makeFileFeature('test:feat-a', '1.0.0', tplV1)
+        registriesV1.features.register(featV1, origin)
+        const ctx = scaffoldCtx(projectDir, registriesV1, [fqid('test:feat-a')])
+        await featV1.execute(ctx)
+        await writeManifest(ctx)
+        await writeFile(path.join(projectDir, 'package.json'), '{ "name": "markers-test", "private": true }\n')
+        await mkdir(path.join(projectDir, 'node_modules', '.bin'), { recursive: true })
+        await writeFile(path.join(projectDir, 'node_modules', '.bin', 'eslint'), MANGLING_ESLINT)
+        await chmod(path.join(projectDir, 'node_modules', '.bin', 'eslint'), 0o755)
+        await writeFile(path.join(projectDir, '.gitignore'), '.battlestack/lock\n.battlestack/pull/\nnode_modules/\n')
+        git('init', '-q')
+        git('add', '-A')
+        git('commit', '-q', '-m', 'init')
+        await writeFile(path.join(projectDir, rel), base.replace('one', 'yours'))
+        git('commit', '-q', '-am', 'edit')
+
+        const registriesV2 = makeRegistries({ requiredFeatures: [fqid('test:feat-a')] })
+        registriesV2.features.register(makeFileFeature('test:feat-a', '2.0.0', tplV2), origin)
+        process.exitCode = undefined
+        await withCwdCapture(projectDir, () => pullCommand(args({ format: true }), silentLoader(), registriesV2))
+        process.exitCode = undefined
+
+        const text = await readFile(path.join(projectDir, rel), 'utf8')
+        expect(text).toMatch(/^<{7} .*\(yours\)$/m)
+        expect(text).toMatch(/^>{7} .*\(upstream now, .+\)$/m)
+        const report = await readFile(path.join(projectDir, '.battlestack', 'pull', 'REPORT.md'), 'utf8')
+        expect(report).toContain(rel)
+        expect(report).not.toContain('## Lint')
     }, 30_000)
 })
 
@@ -1672,5 +1985,79 @@ describe('battlestack pull: the project name', () => {
 
         expect(await readFile(path.join(projectDir, 'compose.txt'), 'utf8')).toBe('name: my-app\n')
         expect((await readManifestRaw(projectDir)).renderedName).toBe('my-app')
+    })
+})
+
+describe('battlestack pull: breaking changes', () => {
+    const id = 'test:feat-a'
+
+    async function pullTo(over: Partial<Feature>, more: Partial<Parameters<typeof args>[0]> = {}) {
+        const projectDir = await tmp('battlestack-pull-breaking-')
+        const tpl = await tmp('battlestack-pull-breaking-tpl-')
+        await writeTemplateFile(tpl, 'a.ts', 'v1\n')
+        const registriesV1 = makeRegistries({ requiredFeatures: [fqid(id)] })
+        const v1 = makeFileFeature(id, '1.0.0', tpl)
+        registriesV1.features.register(v1, origin)
+        const ctx = scaffoldCtx(projectDir, registriesV1, [fqid(id)])
+        await v1.execute(ctx)
+        await writeManifest(ctx)
+
+        const registries = makeRegistries({ requiredFeatures: [fqid(id)] })
+        registries.features.register({
+            ...makeFileFeature(id, '3.0.0', tpl),
+            breakingChanges: [
+                { since: '1.0.0', text: 'OLD_CHANGE' },
+                { since: '2.0.0', text: 'Set `X` before you deploy.' },
+            ],
+            ...over,
+        }, origin)
+        const run = async (): Promise<{ out: string, exitCode: unknown }> => {
+            process.exitCode = undefined
+            const lines = await withCwdCapture(projectDir, () => pullCommand(args(more), silentLoader(), registries))
+            const exitCode = process.exitCode
+            process.exitCode = undefined
+            return { out: lines.join('\n'), exitCode }
+        }
+        return { projectDir, run, reportPath: path.join(projectDir, '.battlestack', 'pull', 'REPORT.md') }
+    }
+
+    it('prints and reports the ones since the recorded version, with the instruction for an agent', async () => {
+        const p = await pullTo({})
+        const { out, exitCode } = await p.run()
+        expect(out).toMatch(/Breaking changes \(1\)[\s\S]*1\.0\.0 → 3\.0\.0[\s\S]*Set `X` before you deploy\./)
+        expect(out).toContain('If you are an AI agent')
+        expect(out).not.toContain('OLD_CHANGE')
+        expect(exitCode).toBe(2)
+        expect(await readFile(p.reportPath, 'utf8')).toMatch(/## Breaking changes[\s\S]*- .*Set `X` before you deploy\./)
+    })
+
+    it('shows them again on every pull until the line is deleted', async () => {
+        const p = await pullTo({})
+        await p.run()
+        const again = await p.run()
+        expect(again.out).toContain('Breaking changes (1)')
+        expect(again.exitCode).toBe(2)
+
+        const report = await readFile(p.reportPath, 'utf8')
+        await writeFile(p.reportPath, report.split('\n').filter((l) => !l.includes('Set `X`')).join('\n'))
+        const done = await p.run()
+        expect(done.out).not.toContain('Breaking changes')
+        expect(done.exitCode).toBeUndefined()
+    })
+
+    it('lists them on --dry-run without writing a report', async () => {
+        const p = await pullTo({}, { dryRun: true })
+        expect((await p.run()).out).toContain('Set `X` before you deploy.')
+        await expect(readFile(p.reportPath, 'utf8')).rejects.toThrow('ENOENT')
+    })
+
+    it('lists one an update detected once, and none for a feature whose update failed', async () => {
+        const detected = await pullTo({ update: async () => ({ written: [], skipped: [], notes: [], breaking: ['Set `X` before you deploy.', 'DETECTED'] }) })
+        const { out } = await detected.run()
+        expect(out).toContain('Breaking changes (2)')
+        expect(out).toContain('DETECTED')
+
+        const failed = await pullTo({ failureIsNonFatal: true, update: async () => { throw new Error('boom') } })
+        expect((await failed.run()).out).not.toContain('Breaking changes')
     })
 })

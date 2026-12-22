@@ -3,6 +3,7 @@ import type { RequestEvent } from 'nuxt/server'
 import { db } from '#server/database/client'
 import type { Role } from '#server/database/schema/users'
 import { sessions } from '#server/database/schema/sessions'
+import { getClientIP } from '#server/utils/request-ip'
 
 export interface SessionUser {
     id: string
@@ -30,7 +31,8 @@ export async function createDbSession(
     await useNitroApp().hooks.callHook('auth:session-create', { event: toH3Event(event), userId, method: opts.method ?? null })
     const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_MS)
     const userAgent = getRequestHeader(toH3Event(event), 'user-agent') ?? null
-    const ip = getRequestIP(toH3Event(event), { xForwardedFor: true }) ?? null
+    const clientIp = getClientIP(toH3Event(event))
+    const ip = clientIp === 'unknown' ? null : clientIp
     const [row] = await db
         .insert(sessions)
         .values({ userId, expiresAt, userAgent, ip })

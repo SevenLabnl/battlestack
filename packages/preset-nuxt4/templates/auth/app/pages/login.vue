@@ -231,6 +231,7 @@
 
 <script setup lang="ts">
 import { z } from 'zod'
+import { isRegistrationOpen } from '#shared/utils/registration'
 
 definePageMeta({ layout: 'auth' })
 
@@ -269,7 +270,7 @@ const resending = ref(false)
 const { login, completeMfaChallenge } = useAuth()
 const config = useRuntimeConfig()
 const recoveryEnabled = config.public.authRecovery === true
-const registrationEnabled = config.public.allowRegistration === true
+const registrationEnabled = isRegistrationOpen(config.public)
 const passkeysEnabled = (config.public as { authPasskeys?: boolean }).authPasskeys === true
 const oauthRaw = (config.public as { oauthProviders?: Record<string, boolean> }).oauthProviders
 const oauthProviders = {

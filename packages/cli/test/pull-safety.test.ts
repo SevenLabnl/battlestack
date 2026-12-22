@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BattlestackRegistries, exists, ownedAnywhere, ownedPaths, updateLedger, type ProjectManifest, type RunContext } from '@battlestack/core'
 import { parseArgs } from '../src/cli/args.js'
 import {
+    importersOfStaged,
     needsAttention,
     preflight,
     recordedAtStart,
@@ -102,6 +103,12 @@ describe('preflight', () => {
         await write('a.ts', MERGED.replaceAll('\n', '\r\n'))
         await expect(preflight(projectDir, manifestWith({ 'a.ts': sha256('y\n') }), { allowDirty: true }))
             .rejects.toThrow(/a\.ts still has conflict markers/)
+    })
+
+    it('refuses on markers a formatter indented', async () => {
+        await write('a.vue', MERGED.split('\n').map((l) => (/^[<>]{7}/.test(l) ? `        ${l}` : l)).join('\n'))
+        await expect(preflight(projectDir, manifestWith({ 'a.vue': sha256('y\n') }), { allowDirty: true }))
+            .rejects.toThrow(/a\.vue still has conflict markers/)
     })
 
     it('starts over conflict markers battlestack did not write', async () => {
@@ -415,6 +422,16 @@ describe('report', () => {
         expect(needsAttention({ ...EMPTY, unmanaged: ['an edited file no feature ships'] })).toBe(true)
     })
 
+    it('puts breaking changes first and tells an agent to pass them on', () => {
+        const summary = { ...EMPTY, conflicts: ['a.ts'], breaking: ['**`x` 1.0.0 → 2.0.0:** Set `X`.'] }
+        expect(needsAttention({ ...EMPTY, breaking: summary.breaking })).toBe(true)
+        const text = renderReport(summary)
+        expect(text.indexOf('## Breaking changes')).toBeLessThan(text.indexOf('## Conflicts'))
+        expect(text).toMatch(/AI agent[\s\S]*tell them about every breaking change[\s\S]*## Breaking changes[\s\S]*Set `X`/)
+        expect(renderReport({ ...EMPTY, conflicts: ['a.ts'] })).not.toContain('Breaking changes')
+        expect(renderReport({ ...EMPTY, merged: ['a.ts'] })).not.toContain('AI agent')
+    })
+
     it('explains how to resolve each kind of leftover', () => {
         const text = renderReport({ ...EMPTY, conflicts: ['a.ts'], staged: ['b.ts'], actions: ['Set `X`.'] })
         expect(text).toContain('## Conflicts')
@@ -422,6 +439,27 @@ describe('report', () => {
         expect(text).toContain('.battlestack/pull/<path>.new')
         expect(text).toContain('- Set `X`.')
         expect(text).not.toMatch(/—/)
+    })
+
+    it('warns that staged files can break the build and says why they had no earlier version', () => {
+        const text = renderReport({ ...EMPTY, staged: ['b.ts'] })
+        expect(text).toContain('may not build or type-check until these are merged')
+        expect(text).toContain('created by an older version')
+    })
+
+    it('names the files that import a staged file under the staged list', () => {
+        const text = renderReport({ ...EMPTY, staged: ['server/utils/ai-model.ts'], stagedImporters: ['server/utils/agent-runtime.ts'] })
+        expect(text).toMatch(/## Staged for a manual merge[\s\S]*import a staged file[\s\S]*- `server\/utils\/agent-runtime\.ts`/)
+    })
+
+    it('asks for typecheck and tests over cleanly merged files', () => {
+        expect(renderReport({ ...EMPTY, merged: ['a.ts'] })).toMatch(/## Merged cleanly\n\n.*run typecheck and the tests over these files/)
+    })
+
+    it('lists changes to shared files for review without counting them as work left', () => {
+        const summary = { ...EMPTY, changes: ['`package.json`: removed `a` (`^1`) from dependencies'] }
+        expect(needsAttention(summary)).toBe(false)
+        expect(renderReport(summary)).toMatch(/## Other changes to review[\s\S]*- `package.json`: removed `a`/)
     })
 
     it('lists a suggestion under Optional without counting it as work left', () => {
@@ -437,3 +475,33 @@ describe('report', () => {
     })
 })
 
+describe('importersOfStaged', () => {
+    it('names changed and new files that import a staged file, through relative paths and Nuxt aliases', async () => {
+        git('init', '-q')
+        await write('server/utils/ai-model.ts', 'export const a = 1\n')
+        await write('server/utils/agent-runtime.ts', 'export {}\n')
+        await write('server/api/chat.ts', 'export {}\n')
+        await write('server/api/untouched.ts', "import { a } from '../utils/ai-model'\n")
+        await write('app/components/Other.vue', '<script setup lang="ts"></script>\n')
+        await commitAll()
+
+        await write('server/utils/agent-runtime.ts', "import { getActiveReasoningEffort } from './ai-model'\n")
+        await write('server/api/chat.ts', "const m = await import('#server/utils/ai-model.js')\n")
+        await write('app/components/Other.vue', "<script setup lang=\"ts\">\nimport { x } from '~/utils/other'\n</script>\n")
+        await write('server/api/new.ts', "export { a } from '~~/server/utils/ai-model'\n")
+
+        expect(await importersOfStaged(projectDir, ['server/utils/ai-model.ts'])).toEqual([
+            'server/api/chat.ts',
+            'server/api/new.ts',
+            'server/utils/agent-runtime.ts',
+        ])
+    })
+
+    it('finds nothing when no staged file is source code', async () => {
+        git('init', '-q')
+        await write('a.ts', 'export {}\n')
+        await commitAll()
+        await write('a.ts', "import x from './logo.png'\n")
+        expect(await importersOfStaged(projectDir, ['logo.png'])).toEqual([])
+    })
+})

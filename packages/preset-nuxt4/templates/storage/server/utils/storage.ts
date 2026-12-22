@@ -28,6 +28,23 @@ export function usePathStyle(endpoint: string, override?: unknown): boolean {
     return !host.includes('.') || isIP(host) !== 0
 }
 
+/**
+ * The SDK sets no timeouts by default, so a stalled endpoint would hang a request indefinitely.
+ * An idle timeout rather than a total one, so a large upload that keeps moving is never cut off.
+ */
+export function s3RequestHandler(cfg: { s3ConnectionTimeoutMs?: unknown, s3SocketTimeoutMs?: unknown }) {
+    return {
+        connectionTimeout: nonNegativeMs(cfg.s3ConnectionTimeoutMs, 5_000),
+        socketTimeout: nonNegativeMs(cfg.s3SocketTimeoutMs, 30_000),
+    }
+}
+
+function nonNegativeMs(value: unknown, fallback: number): number {
+    if (value === undefined || value === null || String(value).trim() === '') return fallback
+    const n = Number(value)
+    return Number.isFinite(n) && n >= 0 ? n : fallback
+}
+
 export function getClient(): S3Client {
     if (client) return client
     const cfg = useRuntimeConfig()
@@ -39,6 +56,7 @@ export function getClient(): S3Client {
         region: String(cfg.s3Region) || 'us-east-1',
         endpoint,
         forcePathStyle: usePathStyle(endpoint, cfg.s3ForcePathStyle),
+        requestHandler: s3RequestHandler(cfg),
         credentials: {
             accessKeyId: String(cfg.s3AccessKeyId),
             secretAccessKey: String(cfg.s3SecretAccessKey),

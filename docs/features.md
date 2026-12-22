@@ -25,8 +25,15 @@ battlestack remove nuxt4:redis
 
 `add` runs the feature the same way the scaffold would: it writes its files,
 adds its dependencies, extends `.env`, and its commands appear in
-`battlestack --help` from then on. Some features require others, and `add`
-pulls those in rather than failing.
+`battlestack --help` from then on. 
+Some features need others. Single sign-on (`nuxt4:oidc`) signs people in to an
+account that `nuxt4:auth` manages, and `nuxt4:auth` stores users and sessions in
+`nuxt4:database`. That makes none of them usable alone, even in a project that
+only needs single sign-on. `add` refuses a feature when something it needs is
+missing, says why it needs it, and prints the commands to run instead. When the
+project's template does not offer the missing feature, it names the templates that
+do. `battlestack features` lists what each feature needs, and `remove` warns when
+an installed feature needs the one you remove.
 
 A feature is only addable if the project's framework supports it. Adding
 something meaningless for your template is refused rather than half-applied.
@@ -109,7 +116,7 @@ you do not need it to be safe.
 | `nuxt4:mastra` | The Mastra AI runtime: agents, tools, and the server wiring around them. |
 | `nuxt4:chat` | Streaming chat UI at `/chat`, backed by Mastra's `default` agent, exposed through a `useChatAgent()` composable. |
 | `nuxt4:rag` | Retrieval over pgvector: ingest, chunk, embed and query documents through Mastra. |
-| `nuxt4:prompts` | Admin-editable agent prompts, with the shipped registry as defaults. |
+| `nuxt4:prompts` | Admin-editable agent prompts. Defaults are `server/prompts/<key>.md` files, and `pnpm prompts:export` writes prompts tuned in the admin back to them. |
 
 Everything here talks to one OpenAI-compatible AI gateway rather than to model
 providers directly. See [Configuration](configuration.md#ai-gateway).
@@ -143,7 +150,7 @@ the system prompt, model and tools live.
 | `nuxt4:build-info` | Version and commit sha in the footer and on `/api/health`, from the image's build args. |
 | `nuxt4:vitest` | Vitest configuration and scripts. |
 | `shared:playwright` | Playwright MCP for AI browser testing, plus test utilities. |
-| `shared:ci` | Pre-commit ESLint on staged files, via lefthook. |
+| `shared:ci` | Pre-push lint, typecheck and unit tests, via lefthook. |
 | `shared:github` | GitHub Actions workflows. |
 | `shared:docker` | Production Dockerfile plus the `prod:*` command family. |
 | `shared:security` | Security headers, via nuxt-security. |

@@ -26,7 +26,7 @@ conversation history and traces.
 - `@mastra/ai-sdk`: `handleChatStream()` for Nuxt server routes
 - `@mastra/loggers`: `PinoLogger`
 - `@mastra/pg`: `PostgresStore` for threads, `PgVector` for RAG
-- `@mastra/observability`: `Observability` + `DefaultExporter`
+- `@mastra/observability`: `Observability` + `MastraStorageExporter`
 - `@ai-sdk/vue`: `Chat` class for Vue components
 - `@ai-sdk/openai-compatible`: AI gateway transport
 - `ai`: Vercel AI SDK primitives
@@ -78,6 +78,11 @@ prompt). On boot, `server/plugins/10-sync-ai-on-boot.ts` registers a DB row for
 every agent on the Mastra instance: insert-if-missing, never deletes. For a
 fixed system prompt with no admin control, pass an `instructions` string
 instead and leave `promptKey` null in the registry.
+
+A prompt's default text lives in `server/prompts/<key>.md`: frontmatter with
+`name` and `description`, then the prompt as the body. Add a new prompt as a
+new file there. Prompts tuned in the admin come back into these files with
+`pnpm prompts:export` (when `nuxt4:prompts` is installed).
 
 Use `getActiveModelId(key)` directly only for non-agent model lookups (it backs
 `getAgentModelId`).

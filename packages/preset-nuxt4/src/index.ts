@@ -1,4 +1,5 @@
-import { defineBattlestackPlugin } from '@battlestack/core'
+import { defineBattlestackPlugin, type Feature } from '@battlestack/core'
+import { withRequirementReasons } from './requirement-reasons.js'
 import { dockerFeature } from './features/docker.js'
 import { envFeature } from './features/env.js'
 import { formattingFeature } from './features/formatting.js'
@@ -50,7 +51,7 @@ export { applyEnv, collectEnvForFeature } from './features/env.js'
 export { dropRetiredDeps, dropRetiredFromProject, formatProject } from './features/install.js'
 export { generatePulledMigration, hashSchemaFiles } from './utils/migrations.js'
 export { checkLockfileAgainstReleaseAge, hasReleaseAgePolicy } from './utils/release-age.js'
-export { patchNuxtConfig, takeSkippedNuxtConfigDefaults } from './utils/nuxt-config.js'
+export { patchNuxtConfig, takeAddedNuxtConfigKeys, takeSkippedNuxtConfigDefaults } from './utils/nuxt-config.js'
 
 /** The shared cross-cutting features, the Nuxt-framework features, and the three templates. */
 
@@ -76,6 +77,7 @@ export default defineBattlestackPlugin({
                 'nuxt4:i18n',
                 'nuxt4:database',
                 'nuxt4:auth',
+                'nuxt4:auth-verification',
                 'nuxt4:auth-passkeys',
                 'nuxt4:auth-recovery',
                 'nuxt4:auth-2fa',
@@ -110,49 +112,50 @@ export default defineBattlestackPlugin({
             ],
         })
 
-        battlestack.addFeature(dockerFeature)
-        battlestack.addFeature(envFeature)
-        battlestack.addFeature(formattingFeature)
-        battlestack.addFeature(githubFeature)
-        battlestack.addFeature(installFeature)
-        battlestack.addFeature(packagePolicyFeature)
-        battlestack.addFeature(playwrightFeature)
-        battlestack.addFeature(securityFeature)
-        battlestack.addFeature(aiToolConfigFeature)
-        battlestack.addFeature(ciFeature)
+        const addFeature = (feature: Feature): void => battlestack.addFeature(withRequirementReasons(feature))
+        addFeature(dockerFeature)
+        addFeature(envFeature)
+        addFeature(formattingFeature)
+        addFeature(githubFeature)
+        addFeature(installFeature)
+        addFeature(packagePolicyFeature)
+        addFeature(playwrightFeature)
+        addFeature(securityFeature)
+        addFeature(aiToolConfigFeature)
+        addFeature(ciFeature)
         // Nuxt-framework features. Stage order, not registration order, decides execution.
-        battlestack.addFeature(scaffoldFeature)
-        battlestack.addFeature(namingFeature)
-        battlestack.addFeature(gitignoreFeature)
-        battlestack.addFeature(essentialsFeature)
-        battlestack.addFeature(healthFeature)
-        battlestack.addFeature(buildInfoFeature)
-        battlestack.addFeature(databaseFeature)
-        battlestack.addFeature(authFeature)
-        battlestack.addFeature(authVerificationFeature)
-        battlestack.addFeature(authRecoveryFeature)
-        battlestack.addFeature(auth2faFeature)
-        battlestack.addFeature(authPasskeysFeature)
-        battlestack.addFeature(oauthFeature)
-        battlestack.addFeature(oidcFeature)
-        battlestack.addFeature(userAdminFeature)
-        battlestack.addFeature(auditLogFeature)
-        battlestack.addFeature(nuxtUiFeature)
-        battlestack.addFeature(battlestackThemeFeature)
-        battlestack.addFeature(piniaFeature)
-        battlestack.addFeature(landingShellFeature)
-        battlestack.addFeature(dashboardShellFeature)
-        battlestack.addFeature(i18nFeature)
-        battlestack.addFeature(pwaFeature)
-        battlestack.addFeature(vitestFeature)
-        battlestack.addFeature(docsFeature)
-        battlestack.addFeature(mastraFeature)
-        battlestack.addFeature(ragFeature)
-        battlestack.addFeature(promptsFeature)
-        battlestack.addFeature(chatFeature)
-        battlestack.addFeature(storageFeature)
-        battlestack.addFeature(redisFeature)
-        battlestack.addFeature(finalizeFeature)
+        addFeature(scaffoldFeature)
+        addFeature(namingFeature)
+        addFeature(gitignoreFeature)
+        addFeature(essentialsFeature)
+        addFeature(healthFeature)
+        addFeature(buildInfoFeature)
+        addFeature(databaseFeature)
+        addFeature(authFeature)
+        addFeature(authVerificationFeature)
+        addFeature(authRecoveryFeature)
+        addFeature(auth2faFeature)
+        addFeature(authPasskeysFeature)
+        addFeature(oauthFeature)
+        addFeature(oidcFeature)
+        addFeature(userAdminFeature)
+        addFeature(auditLogFeature)
+        addFeature(nuxtUiFeature)
+        addFeature(battlestackThemeFeature)
+        addFeature(piniaFeature)
+        addFeature(landingShellFeature)
+        addFeature(dashboardShellFeature)
+        addFeature(i18nFeature)
+        addFeature(pwaFeature)
+        addFeature(vitestFeature)
+        addFeature(docsFeature)
+        addFeature(mastraFeature)
+        addFeature(ragFeature)
+        addFeature(promptsFeature)
+        addFeature(chatFeature)
+        addFeature(storageFeature)
+        addFeature(redisFeature)
+        addFeature(finalizeFeature)
 
         // Templates carry only public features.
         registerNuxtTemplates(battlestack)

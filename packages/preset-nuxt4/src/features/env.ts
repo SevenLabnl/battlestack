@@ -2,7 +2,10 @@ import path from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { createHash, randomBytes } from 'node:crypto'
 import {
+    readManifest,
     recordFile,
+    saveFeatureState,
+    updateLedger,
     type EnvVar,
     type EnvDiff,
     type Feature,
@@ -17,7 +20,7 @@ import { STAGE, STAGE_ORDER } from '@battlestack/core/constants/stages.js'
  */
 export const envFeature: Feature = {
     id: 'shared:env',
-    version: '1.0.5',
+    version: '1.0.6',
     label: 'Write .env / .env.example',
     stage: STAGE.ENV,
 
@@ -27,15 +30,47 @@ export const envFeature: Feature = {
     },
 
     async update(ctx, _prev) {
-        const diff = await applyEnv(ctx)
+        const diff = await applyEnv(ctx, { appendToExample: await exampleIsEdited(ctx) })
         ctx.state['env:diff'] = diff
         return { written: ['.env', '.env.example'], skipped: [], notes: [] }
     },
+
+    // Under `--force` the example is rewritten in full, so pull has to see the overwrite to back it up.
+    selfMergedFiles: (ctx) => (ctx.state.force === true ? [] : ['.env.example']),
+}
+
+/** Whether the project changed `.env.example` since battlestack wrote it. False under `--force` and `--overwrite`. */
+async function exampleIsEdited(ctx: RunContext): Promise<boolean> {
+    if (ctx.state.force === true || ctx.state.overwrite === true) return false
+    const current = await readFileOrNull(path.join(ctx.projectDir, '.env.example'))
+    return current !== null && !isRecordedExample(ctx, current)
+}
+
+function isRecordedExample(ctx: RunContext, content: string): boolean {
+    const recorded = (ctx.state['files:shared:env'] as Record<string, string> | undefined)?.['.env.example']
+    // `core.autocrlf` checks the file out with CRLF, which is not an edit.
+    return recorded === sha256(content) || recorded === sha256(content.replaceAll('\r\n', '\n'))
+}
+
+/** Runs a migration that rewrites `.env.example`, and keeps an example nobody edited recorded as unedited. */
+export async function migrateExample<T>(ctx: RunContext, migrate: () => Promise<T>): Promise<T> {
+    const target = path.join(ctx.projectDir, '.env.example')
+    const before = await readFileOrNull(target)
+    const unedited = before !== null && isRecordedExample(ctx, before)
+    const result = await migrate()
+    const after = await readFileOrNull(target)
+    if (unedited && after !== null && after !== before) recordFile(ctx, 'shared:env', '.env.example', sha256(after))
+    return result
 }
 
 export interface ApplyEnvOptions {
     /** Write or refresh `.env.example` too. Default `true`. */
     writeExample?: boolean
+    /**
+     * Only append the keys an existing `.env.example` lacks, leaving its lines as they are.
+     * Without an existing file the full example is written.
+     */
+    appendToExample?: boolean
 }
 
 /** Applies the env policy and returns the diff. */
@@ -48,12 +83,28 @@ export async function applyEnv(ctx: RunContext, opts: ApplyEnvOptions = {}): Pro
     const examplePath = path.join(ctx.projectDir, '.env.example')
     const battlestackKeys = new Set(vars.map((v) => v.key))
 
-    // An existing `.env.example` may carry keys battlestack doesn't declare. Those are preserved.
-    const existingExample = await readFileOrNull(examplePath)
+    // An existing `.env.example` may carry keys battlestack doesn't declare. Those are preserved,
+    // except the ones battlestack wrote itself and the project left as they were.
+    const onDiskExample = await readFileOrNull(examplePath)
+    const writtenBefore = writeExample ? await exampleKeysWritten(ctx) : {}
+    const retired = dropRetiredFromExample(onDiskExample, battlestackKeys, writtenBefore)
+    const existingExample = retired.content
     const customEntries = existingExample
         ? extractCustomEntries(existingExample, battlestackKeys)
         : []
-    const exampleContent = mergeExample(renderExample(vars), customEntries)
+    const exampleContent = opts.appendToExample && existingExample !== null
+        ? appendMissingToExample(existingExample, vars)
+        : mergeExample(renderExample(vars), customEntries)
+
+    const finishExample = async (): Promise<void> => {
+        await writeExampleRecorded(ctx, examplePath, exampleContent, onDiskExample, opts)
+        const written = Object.fromEntries(vars.map((v) => [v.key, exampleEntryHash(exampleEntryLines(v))]))
+        // An appended-to example keeps its old entries, so their old hashes still describe them.
+        saveFeatureState(ctx, 'shared:env', EXAMPLE_KEYS_STATE, opts.appendToExample
+            ? { ...written, ...Object.fromEntries(Object.entries(writtenBefore).filter(([k]) => battlestackKeys.has(k))) }
+            : written)
+        updateLedger(ctx).changes.push(...retired.keys.map((k) => `\`.env.example\`: removed \`${k}\`, which no enabled feature uses any more`))
+    }
 
     // A single read, never a separate exists()/stat.
     const existingRaw = await readFileOrNull(envPath)
@@ -66,10 +117,7 @@ export async function applyEnv(ctx: RunContext, opts: ApplyEnvOptions = {}): Pro
                 + customEntries.map((c) => c.block).join('\n') + '\n'
         }
         await writeFileEnsured(envPath, envContent)
-        if (writeExample) {
-            await writeFileEnsured(examplePath, exampleContent)
-            recordFile(ctx, 'shared:env', '.env.example', sha256(exampleContent))
-        }
+        if (writeExample) await finishExample()
         return { newKeys: [], valueChanged: [] }
     }
 
@@ -125,12 +173,74 @@ export async function applyEnv(ctx: RunContext, opts: ApplyEnvOptions = {}): Pro
         await writeFileEnsured(envPath, nextRaw)
     }
 
-    if (writeExample) {
-        await writeFileEnsured(examplePath, exampleContent)
-        recordFile(ctx, 'shared:env', '.env.example', sha256(exampleContent))
-    }
+    if (writeExample) await finishExample()
 
     return { newKeys, valueChanged, regenerated: [...toRegenerate.keys()] }
+}
+
+async function writeExampleRecorded(
+    ctx: RunContext,
+    examplePath: string,
+    content: string,
+    existing: string | null,
+    opts: ApplyEnvOptions,
+): Promise<void> {
+    if (content !== existing) await writeFileEnsured(examplePath, content)
+    // A hand-edited example keeps its old hash under append, so the edit still shows as drift.
+    if (!opts.appendToExample || existing === null || isRecordedExample(ctx, existing)) {
+        recordFile(ctx, 'shared:env', '.env.example', sha256(content))
+    }
+}
+
+const EXAMPLE_KEYS_STATE = 'exampleKeys'
+
+/** Key → hash of the `.env.example` entry battlestack last wrote for it, from the manifest. */
+async function exampleKeysWritten(ctx: RunContext): Promise<Record<string, string>> {
+    const manifest = await readManifest(ctx.projectDir, ctx.registries)
+    const id = ctx.registries.features.has('shared:env') ? ctx.registries.features.get('shared:env').fqid : 'shared:env'
+    const record = manifest?.features.find((f) => f.id === id)
+    return (record?.state?.[EXAMPLE_KEYS_STATE] as Record<string, string> | undefined) ?? {}
+}
+
+/** The comment lines and assignment `.env.example` gets for one var. */
+function exampleEntryLines(v: EnvVar): string[] {
+    return renderExampleEntries([{ ...v, group: undefined }]).trimEnd().split('\n').slice(1)
+}
+
+function exampleEntryHash(lines: string[]): string {
+    return sha256(lines.join('\n')).slice(0, 16)
+}
+
+/** Removes entries battlestack wrote for keys no feature declares any more, as long as the project left them unchanged. */
+function dropRetiredFromExample(
+    raw: string | null,
+    declared: Set<string>,
+    written: Record<string, string>,
+): { content: string | null, keys: string[] } {
+    const gone = Object.keys(written).filter((k) => !declared.has(k))
+    if (raw === null || gone.length === 0) return { content: raw, keys: [] }
+    const lines = raw.split('\n')
+    const bare = (i: number): string => (lines[i] ?? '').replace(/\r$/, '')
+    const keys: string[] = []
+    for (const key of gone) {
+        const at = lines.findIndex((_, i) => bare(i).startsWith(`${key}=`))
+        if (at === -1) continue
+        let from = at
+        while (from > 0 && bare(from - 1).startsWith('#') && exampleEntryHash(linesOf(from, at)) !== written[key]) from--
+        if (exampleEntryHash(linesOf(from, at)) !== written[key]) continue
+        lines.splice(from, at - from + 1)
+        // A group heading with nothing left under it goes too.
+        const heading = from - 1
+        if (heading >= 0 && /^# /.test(bare(heading)) && !bare(from) && (heading === 0 || !bare(heading - 1))) {
+            lines.splice(heading, from < lines.length - 1 ? 2 : 1)
+        }
+        keys.push(key)
+    }
+    return { content: keys.length > 0 ? lines.join('\n') : raw, keys }
+
+    function linesOf(from: number, to: number): string[] {
+        return Array.from({ length: to - from + 1 }, (_, i) => bare(from + i))
+    }
 }
 
 async function readFileOrNull(p: string): Promise<string | null> {
@@ -250,7 +360,11 @@ const EXAMPLE_HEADER = [
 ].join('\n')
 
 function renderExample(vars: EnvVar[]): string {
-    return EXAMPLE_HEADER + renderGrouped(
+    return EXAMPLE_HEADER + renderExampleEntries(vars)
+}
+
+function renderExampleEntries(vars: EnvVar[]): string {
+    return renderGrouped(
         vars,
         (v) => {
             // Generatable secrets advertise `change-me` in the example.
@@ -296,6 +410,22 @@ function extractCustomEntries(raw: string, battlestackKeys: Set<string>): Custom
         comment = []
     }
     return out
+}
+
+/** `raw` with the vars it lacks appended above the project-specific section, every existing line kept. */
+function appendMissingToExample(raw: string, vars: EnvVar[]): string {
+    const present = parseEnv(raw)
+    const missing = vars.filter((v) => !present.has(v.key))
+    if (missing.length === 0) return raw
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n'
+    const block = renderExampleEntries(missing).replaceAll('\n', eol)
+    const lines = raw.split('\n')
+    const customAt = lines.findIndex((l) => l.trim() === EXAMPLE_CUSTOM_HEADER)
+    if (customAt === -1) {
+        const sep = raw === '' || raw.endsWith('\n') ? '' : eol
+        return `${raw}${sep}${eol}${block}`
+    }
+    return [...lines.slice(0, customAt), ...block.split('\n'), ...lines.slice(customAt)].join('\n')
 }
 
 /** battlestack-owned example block + a preserved section for any project-specific keys. */

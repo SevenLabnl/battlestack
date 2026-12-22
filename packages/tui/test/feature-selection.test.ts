@@ -360,3 +360,31 @@ describe('confirmOverwriteOwned', () => {
         expect(await confirmOverwriteOwned(defaultArgs(), atRisk)).toBe(false)
     })
 })
+
+describe('features that need other features', () => {
+    registerOnce(makeFeature('fp:db', 'Database'))
+    registerOnce({ ...makeFeature('fp:auth', 'Auth'), requires: ['fp:db'], requiresReason: { 'fp:db': 'sessions live there' } })
+    const id = (bare: string): string => registries.features.get(bare).fqid
+
+    it('explains why a forced feature does not fit the template and which template does', async () => {
+        const full = makeTemplate({ id: 'fp-needs-full', optionalFeatures: [id('fp:db'), id('fp:auth')] })
+        if (!registries.templates.has(full.id)) registries.templates.register(full, origin)
+        await expect(resolveOptionalFeatures(makeTemplate({ id: 'fp-needs-min', optionalFeatures: [] }), defaultArgs({ yes: true, features: ['fp:auth'] }), registries))
+            .rejects.toThrow(/Auth needs Database .*sessions live there[\s\S]*Use --template with one of: fp-needs-full/)
+    })
+
+    it('warns when a chosen feature scaffolds without the one it needs', async () => {
+        const lines: string[] = []
+        const log = vi.spyOn(console, 'log').mockImplementation((l) => void lines.push(String(l)))
+        const both = [id('fp:db'), id('fp:auth')]
+        const template = makeTemplate({ id: 'fp-needs', optionalFeatures: both, defaultEnabledOptional: both })
+        try {
+            await resolveOptionalFeatures(template, defaultArgs({ yes: true }), registries)
+            expect(lines.join('\n')).not.toContain('needs')
+            await resolveOptionalFeatures(template, defaultArgs({ yes: true, disable: ['fp:db'] }), registries)
+        } finally {
+            log.mockRestore()
+        }
+        expect(lines.join('\n')).toMatch(/Auth needs Database .*sessions live there/)
+    })
+})

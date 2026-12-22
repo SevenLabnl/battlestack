@@ -7,7 +7,7 @@ import type { RunContext } from '@battlestack/core'
 import { ui } from '@battlestack/tui'
 import preset from '../src/index.js'
 import { APP_SECRET_ACTION, authFeature, renameEnvKey } from '../src/features/auth.js'
-import { mockRunContext } from './test-utils.js'
+import { breakingFrom, mockRunContext } from './test-utils.js'
 
 let projectDir: string
 
@@ -108,7 +108,7 @@ describe('pull from nuxt-auth-utils 0.5', () => {
         expect(await read('.env')).toContain(`NUXT_APP_SECRET=${'a'.repeat(64)}`)
         expect(await read('.env')).not.toContain('NUXT_SESSION_PASSWORD')
         expect(await read('.env.example')).toContain('NUXT_APP_SECRET=change-me')
-        expect(report.actions).toContain(APP_SECRET_ACTION)
+        expect(report.breaking).toContain(APP_SECRET_ACTION)
     })
 
     it('removes password and sessionHeader from the session config and keeps the project\'s own keys', async () => {
@@ -119,7 +119,7 @@ describe('pull from nuxt-auth-utils 0.5', () => {
         expect(config).toMatch(/session:\s*\{\s*maxAge: 3600,?\s*\}/)
         expect(config).not.toContain('password')
         expect(config).not.toContain('sessionHeader')
-        expect(report.actions).toContain(APP_SECRET_ACTION)
+        expect(report.breaking).toContain(APP_SECRET_ACTION)
     })
 
     it('drops the nuxt-session cookie name that 0.6 replaces with nuxt-auth-session', async () => {
@@ -146,14 +146,14 @@ describe('pull from nuxt-auth-utils 0.5', () => {
         await write('nuxt.config.ts', 'export default defineNuxtConfig({\n    runtimeConfig: { session: { maxAge: 3600 } },\n})\n')
         await write('.env', `NUXT_APP_SECRET=${'a'.repeat(64)}\n`)
         const report = await pull(context())
-        expect(report.actions).toContain(APP_SECRET_ACTION)
+        expect(breakingFrom(authFeature, '1.10.0', report)).toContain(APP_SECRET_ACTION)
     })
 
     it.each(['1.11.0', '1.12.3', '2.0.0'])('reports nothing when the project was on auth %s already', async (version) => {
         await write('nuxt.config.ts', 'export default defineNuxtConfig({\n    runtimeConfig: { session: { maxAge: 3600 } },\n})\n')
         await write('.env', `NUXT_APP_SECRET=${'a'.repeat(64)}\n`)
         const report = await pull(context(), version)
-        expect(report.actions ?? []).not.toContain(APP_SECRET_ACTION)
+        expect(breakingFrom(authFeature, version, report)).not.toContain(APP_SECRET_ACTION)
     })
 })
 

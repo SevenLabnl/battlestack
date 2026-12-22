@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
     CLIError,
     ErrorCode,
@@ -264,6 +265,149 @@ describe('battlestack add: accepts the ids the CLI itself reports', () => {
         )
 
         expect((await p.manifest()).features.map((f) => f.id)).not.toContain(`${NS}:add:opt`)
+    })
+})
+
+describe('battlestack add: .env.example', () => {
+    const envFx = (): ReturnType<typeof fixtures> => fixtures(
+        { collectEnv: () => [{ key: 'NUXT_BASE_URL', value: 'http://factory', group: 'Base' }] },
+        [],
+        { collectEnv: () => [{ key: 'NUXT_OPT_TOKEN', value: 'opt-default', group: 'Opt' }] },
+    )
+    const edited = [
+        '# Base',
+        'NUXT_BASE_URL=https://gateway.example.test',
+        'NUXT_LOCAL_ONLY=1',
+        '',
+    ].join('\n')
+
+    it('keeps existing keys, values and order, and appends only the added feature\'s keys', async () => {
+        const p = await project(envFx())
+        await writeFile(path.join(p.dir, '.env.example'), edited)
+        await writeFile(path.join(p.dir, '.env'), edited)
+
+        await withCwd(p.dir, () => add('add:opt')(p))
+
+        const example = await readFile(path.join(p.dir, '.env.example'), 'utf8')
+        expect(example.startsWith(edited)).toBe(true)
+        expect(example.slice(edited.length)).toBe('\n# Opt\nNUXT_OPT_TOKEN=opt-default\n')
+    })
+
+    it('puts the new keys above the project-specific section', async () => {
+        const custom = '# Project-specific keys, preserved by battlestack across `battlestack install` (battlestack only manages the keys above).'
+        const p = await project(envFx())
+        const source = `# Base\nNUXT_BASE_URL=https://gateway.example.test\n\n${custom}\nNUXT_LOCAL_ONLY=1\n`
+        await writeFile(path.join(p.dir, '.env.example'), source)
+        await writeFile(path.join(p.dir, '.env'), source)
+
+        await withCwd(p.dir, () => add('add:opt')(p))
+
+        expect(await readFile(path.join(p.dir, '.env.example'), 'utf8')).toBe(
+            `# Base\nNUXT_BASE_URL=https://gateway.example.test\n\n# Opt\nNUXT_OPT_TOKEN=opt-default\n\n${custom}\nNUXT_LOCAL_ONLY=1\n`,
+        )
+    })
+})
+
+describe('battlestack add and remove refresh the generated docs', () => {
+    /** Stands in for the preset's docs feature: writes every enabled feature's `collectDocs` headings. */
+    const docsWriter = feature('nuxt4:docs', {
+        async execute(ctx) {
+            await writeDocs(ctx)
+        },
+        async update(ctx) {
+            await writeDocs(ctx)
+            return { written: ['DOCS.md'], skipped: [], notes: [] }
+        },
+    })
+    async function writeDocs(ctx: RunContext): Promise<void> {
+        const headings = [...ctx.enabledFeatures]
+            .flatMap((id) => ctx.registries.features.get(id).collectDocs?.(ctx) ?? [])
+            .map((d) => `## ${d.heading}`)
+        await writeRecorded(ctx, 'nuxt4:docs', 'DOCS.md', `${headings.join('\n')}\n`)
+    }
+    const docsFx = (): ReturnType<typeof fixtures> => fixtures({}, [docsWriter], {
+        collectDocs: () => [{ heading: 'Opt section', body: 'opt', targets: ['readme'] }],
+    })
+
+    it('adds the added feature\'s section and drops it again on remove', async () => {
+        const p = await project(docsFx())
+        await withCwd(p.dir, () => add('nuxt4:docs')(p))
+        expect(await readFile(path.join(p.dir, 'DOCS.md'), 'utf8')).not.toContain('Opt section')
+
+        await withCwd(p.dir, () => add('add:opt')(p))
+        const added = await readFile(path.join(p.dir, 'DOCS.md'), 'utf8')
+        expect(added).toContain('## Opt section')
+        // The record follows the regenerated file, so it does not read as drift.
+        const record = (await p.manifest()).features.find((f) => f.id === `${NS}:nuxt4:docs`)!
+        expect(record.files['DOCS.md']).toBe(createHash('sha256').update(added).digest('hex'))
+
+        await withCwd(p.dir, () =>
+            removeCommand(defaultArgs({ projectName: 'add:opt', skipInstall: true }), undefined as never, p.registries))
+        expect(await readFile(path.join(p.dir, 'DOCS.md'), 'utf8')).not.toContain('Opt section')
+    })
+
+    it('leaves out a record whose plugin is not loaded, as pull does', async () => {
+        const p = await project(docsFx())
+        await withCwd(p.dir, () => add('nuxt4:docs')(p))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        const manifest = await p.manifest()
+        manifest.features.push({ id: 'gone:feature', version: '1.0.0', files: {} })
+        await writeFile(path.join(p.dir, MANIFEST_PATH), JSON.stringify(manifest, null, 2))
+
+        await withCwd(p.dir, () =>
+            removeCommand(defaultArgs({ projectName: 'add:opt', skipInstall: true }), undefined as never, p.registries))
+
+        expect((await p.manifest()).features.map((f) => f.id)).not.toContain(`${NS}:add:opt`)
+        expect(await readFile(path.join(p.dir, 'DOCS.md'), 'utf8')).not.toContain('Opt section')
+    })
+})
+
+describe('battlestack remove: runs the feature\'s remove hook', () => {
+    const removeOpt = (p: Project): Promise<void> => withCwd(p.dir, () =>
+        removeCommand(defaultArgs({ projectName: 'add:opt', skipInstall: true }), undefined as never, p.registries))
+
+    it('after its files are gone, with the feature no longer enabled', async () => {
+        const seen: Array<{ fileLeft: boolean, enabled: boolean }> = []
+        const p = await project(fixtures({}, [], {
+            async remove(ctx) {
+                seen.push({
+                    fileLeft: await fileExists(ctx.projectDir, 'add-opt.txt'),
+                    enabled: ctx.enabledFeatures.has(`${NS}:add:opt`),
+                })
+            },
+        }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        await removeOpt(p)
+
+        expect(seen).toEqual([{ fileLeft: false, enabled: false }])
+    })
+
+    it('still records the removal when the hook throws', async () => {
+        const p = await project(fixtures({}, [], {
+            async remove() {
+                throw new Error('config is not a literal')
+            },
+        }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        await removeOpt(p)
+
+        const after = await p.manifest()
+        expect(after.features.map((f) => f.id)).not.toContain(`${NS}:add:opt`)
+        expect(after.optedOut).toContain(`${NS}:add:opt`)
+    })
+
+    it('is skipped on --dry-run', async () => {
+        let calls = 0
+        const p = await project(fixtures({}, [], {
+            async remove() {
+                calls++
+            },
+        }))
+        await withCwd(p.dir, () => add('add:opt')(p))
+        await withCwd(p.dir, () =>
+            removeCommand(defaultArgs({ projectName: 'add:opt', skipInstall: true, dryRun: true }), undefined as never, p.registries))
+
+        expect(calls).toBe(0)
     })
 })
 
@@ -760,5 +904,101 @@ describe('battlestack add twice into the same report', () => {
         expect(report.match(new RegExp(`^# battlestack add ${NS}:add:opt$`, 'gm'))).toHaveLength(1)
         expect(report.match(/`add-opt\.txt`/g)).toHaveLength(1)
         expect(report).toContain('Run the new database migration')
+    })
+})
+
+describe('battlestack add and remove leave the versions of other features as recorded', () => {
+    async function recordBaseAt(p: Project, version: string): Promise<void> {
+        const manifest = await p.manifest()
+        manifest.features.find((f) => f.id === `${NS}:add:base`)!.version = version
+        await writeFile(path.join(p.dir, MANIFEST_PATH), JSON.stringify(manifest, null, 2))
+    }
+    const baseVersion = async (p: Project) => (await p.manifest()).features.find((f) => f.id === `${NS}:add:base`)!.version
+
+    // 2.0.0: the installed plugin is older than the project. 0.9.0: it has an update that only pull applies.
+    it.each([['2.0.0', true], ['0.9.0', false]])('with add:base recorded at %s and 1.0.0 installed', async (recorded, warns) => {
+        const p = await project()
+        await recordBaseAt(p, recorded)
+        const lines = await withCwdCapture(p.dir, () => add('add:opt')(p))
+        expect(await baseVersion(p)).toBe(recorded)
+        lines.push(...await withCwdCapture(p.dir, () =>
+            removeCommand(defaultArgs({ projectName: 'add:opt', skipInstall: true }), undefined as never, p.registries)))
+        expect(await baseVersion(p)).toBe(recorded)
+        expect(lines.filter((l) => l.includes('the project has 2.0.0, but this machine has 1.0.0'))).toHaveLength(warns ? 2 : 0)
+    })
+
+    it('does not rewrite the docs with a writer older than the project', async () => {
+        const update = vi.fn(async () => ({ written: [], skipped: [], notes: [] }))
+        const p = await project(fixtures({}, [feature('nuxt4:docs', { update })]))
+        await withCwd(p.dir, () => add('nuxt4:docs')(p))
+        update.mockClear()
+        const manifest = await p.manifest()
+        manifest.features.find((f) => f.id === `${NS}:nuxt4:docs`)!.version = '2.0.0'
+        await writeFile(path.join(p.dir, MANIFEST_PATH), JSON.stringify(manifest, null, 2))
+
+        await withCwd(p.dir, () => add('add:opt')(p))
+
+        expect(update).not.toHaveBeenCalled()
+    })
+})
+
+describe('features that need other features', () => {
+    const chain = (): Feature[] => [
+        feature('add:db', { label: 'Database' }),
+        feature('add:auth', { label: 'Auth', requires: ['add:db'], requiresReason: { 'add:db': 'sessions live there' } }),
+        feature('add:sso', { label: 'SSO', requires: ['add:auth'], requiresReason: { 'add:auth': 'it signs in to an account' } }),
+    ]
+    const error = async (p: Project, id: string): Promise<CLIError> => {
+        const result = await withCwd(p.dir, () => add(id)(p)).then(() => null, (e: unknown) => e)
+        expect(result).toBeInstanceOf(CLIError)
+        return result as CLIError
+    }
+
+    it('refuses with the reason for each one and the commands in the order that works', async () => {
+        const p = await project(fixtures({}, chain()))
+        const before = await p.manifest()
+        const err = await error(p, 'add:sso')
+
+        expect(err.code).toBe(ErrorCode.MISSING_REQUIREMENT)
+        expect(err.message).toContain(`SSO needs Auth (${NS}:add:auth): it signs in to an account`)
+        expect(err.message).toContain(`Auth needs Database (${NS}:add:db): sessions live there`)
+        const commands = err.message.split('\n').filter((l) => l.startsWith('  battlestack add ')).map((l) => l.trim().split(' ').at(-1)!)
+        expect(commands).toEqual([`${NS}:add:db`, `${NS}:add:auth`, `${NS}:add:sso`])
+        expect(await p.manifest()).toEqual(before)
+
+        for (const id of commands) await withCwd(p.dir, () => add(id)(p))
+        expect((await p.manifest()).features.map((f) => f.id)).toEqual(expect.arrayContaining(commands))
+    })
+
+    it('names the templates that have them when this one does not', async () => {
+        const fx = buildRegistries({
+            namespace: NS,
+            frameworks: [{ id: FW, label: FW, supportedFeatures: ['add:base', ...chain().map((f) => f.id)] }],
+            features: [feature('add:base'), ...chain()],
+            templates: [
+                { id: TPL, label: TPL, framework: FW, requiredFeatures: ['add:base'], optionalFeatures: [] },
+                { id: 'full-tpl', label: 'full', framework: FW, requiredFeatures: ['add:base', 'add:db', 'add:auth'], optionalFeatures: ['add:sso'] },
+            ],
+        })
+        const err = await error(await project(fx), 'add:sso')
+        expect(err.message).toContain('These templates do: full-tpl.')
+        expect(err.message).toContain(`battlestack <project-name> full-tpl --features ${NS}:add:sso`)
+        expect(err.message).not.toContain('Add them in this order')
+    })
+
+    it('lists them apart from the addable ones in the help', async () => {
+        const p = await project(fixtures({}, chain()))
+        const out = (await withCwdCapture(p.dir, () => addCommand(defaultArgs({ help: true }), undefined as never, p.registries))).join('\n')
+        const [addable, waiting] = out.split('Need another feature first')
+        expect(addable).toContain(`${NS}:add:db`)
+        expect(addable).not.toContain(`${NS}:add:sso`)
+        expect(waiting).toMatch(new RegExp(`${NS}:add:sso.*needs ${NS}:add:db, ${NS}:add:auth`))
+    })
+
+    it('warns on remove about the installed features that need the removed one', async () => {
+        const p = await project(fixtures({}, chain()))
+        for (const id of ['add:db', 'add:auth']) await withCwd(p.dir, () => add(id)(p))
+        const out = await withCwdCapture(p.dir, () => removeCommand(defaultArgs({ projectName: 'add:db', dryRun: true }), undefined as never, p.registries))
+        expect(out.join('\n')).toMatch(/Auth needs Database .*sessions live there.*battlestack remove addtest:add:auth/)
     })
 })

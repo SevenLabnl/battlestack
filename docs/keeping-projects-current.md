@@ -50,6 +50,7 @@ recorded when battlestack last wrote it, and with the new content.
 | **Missing**: you deleted a tracked file | Restored, and listed in the report. |
 | **Converged**: your edit happens to match the new version | Recorded as up to date. Nothing written. |
 | **Owned**: you claimed it with `battlestack own` | Skipped entirely. |
+| **Declined**: listed in the feature's `declinedFiles` | Left deleted. See below. |
 | **Edited**: you changed it, and upstream changed too | Merged. See below. |
 
 An edited file is merged three ways: the version battlestack last wrote, your
@@ -69,7 +70,16 @@ holds those versions by content hash. Commit it with the rest of the project so
 everyone's next pull can merge. On a project's first merge, before that directory
 exists, `pull` finds the version in git history instead. When neither has it, the
 file is left as it is and the new version is staged as
-`.battlestack/pull/<path>.new` for you to compare by hand.
+`.battlestack/pull/<path>.new` for you to compare by hand. This is common on a
+project created by an older battlestack version, which did not keep these
+versions yet. Until a staged file is merged, the project may not build: other
+files the pull updated can already rely on its new version. The report names
+the files that import a staged file.
+
+`.env.example` is assembled from every enabled feature, so it is not merged. If
+you never edited it, `pull` regenerates it. If you did, `pull` keeps your text,
+appends the keys that are missing, and removes a key no feature uses anymore only
+when you left its entry unchanged. `--force` and `--overwrite` regenerate it.
 
 The same rules apply to a feature that is new to the project. If it ships a file
 at a path where you already have your own, yours stays and the feature's version
@@ -78,11 +88,21 @@ is staged.
 ## After the pull
 
 `pull` writes `.battlestack/pull/REPORT.md` and prints its path. The report
-lists every conflict, staged file, new file and backup, along with steps it
-cannot take for you, such as GitHub variables a deploy workflow now reads. Each
-section says how to handle its files. The command exits with code 2 while there
-is anything in it to do, so CI and scripts can tell "finished with work left"
-from a crash.
+starts with the breaking changes and lists every conflict, staged file, new file
+and backup, along with steps it cannot take for you, such as GitHub variables a
+deploy workflow now reads. Each section says how to handle its files. It also
+lists the edits pull made to files the project shares with features:
+dependencies it removed from `package.json` or gave another range, keys it added
+to `nuxt.config.ts`, and lines it removed from `.gitignore`. The command exits
+with code 2 while there is anything in it to do, so CI and scripts can tell
+"finished with work left" from a crash.
+
+A **breaking change** alters how a deployed app behaves or what it needs, such as
+a new environment variable. `pull` prints each one that is new since the
+project's recorded version, with what to do, and lists it in the report until you
+delete its line. `battlestack pull --dry-run` shows them without changing
+anything. The output also tells an AI agent that runs the pull to pass them on to
+you and not to deploy before you confirm.
 
 Projects get a `battlestack-upgrade` skill that walks an AI agent through the
 report. The short version for people: resolve the conflict markers
@@ -129,7 +149,29 @@ changes file protection, not the feature-version gate; reapplying an already
 recorded version with a deliberate reset requires `--force --overwrite`.
 Neither option automatically ports custom code from a retired file.
 
-## When you want it to just overwrite
+## Files a split-out feature leaves deleted
+
+Sometimes part of a feature moves into a feature of its own, as the chat page
+did when `nuxt4:chat` was split out of `nuxt4:mastra`. `pull` adds the new
+feature to existing projects. If your project had deleted some of those files
+while they still belonged to the old feature, `pull` does not write them back.
+It records them under `declinedFiles` in the new feature's manifest record and
+lists them in `REPORT.md` under "Not restored".
+
+Later pulls leave a declined file deleted, including `--force` and
+`--overwrite`. `battlestack doctor` counts it as declined, not missing. When a
+feature stops shipping a declined path, `pull` drops it from the list.
+
+To get one back:
+
+```bash
+battlestack restore app/pages/chat.vue
+```
+
+This removes the path from `declinedFiles` and writes the shipped version right
+away. If the feature has a newer version waiting, the file arrives with the next
+`battlestack pull` instead.
+
 
 ```bash
 battlestack pull --force
@@ -145,7 +187,8 @@ battlestack pull --overwrite
 
 Overwrites every shipped file, keeping no artefacts at all. This is the blunt
 instrument: "put this project back to exactly what battlestack would generate".
-It confirms first if any files are owned.
+It confirms first if any files are owned. Declined files stay deleted; bring one
+back with `battlestack restore`.
 
 Reach for `--force` when you have read the conflicts and decided upstream is
 right everywhere. Reach for `--overwrite` when you want a clean slate.
@@ -215,6 +258,7 @@ the exit code.
 
 - Feature versions that have moved on since your project was created.
 - Files that drifted from what battlestack wrote.
+- Files the project declined, so you can see what `pull` leaves deleted.
 - Missing or incomplete configuration.
 - Environment readiness: Node, package manager, Docker, git.
 - Ports, and what is holding them.

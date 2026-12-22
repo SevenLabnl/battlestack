@@ -264,6 +264,15 @@
                             t('dashboard.security.backupCodes.none')
                         }}</span>
                     </p>
+                    <UFormField :label="t('dashboard.security.backupCodes.codeLabel')">
+                        <UInput
+                            v-model="backupCodeConfirm"
+                            :placeholder="t('dashboard.security.twoFactor.codePlaceholder')"
+                            maxlength="6"
+                            inputmode="numeric"
+                            class="w-full max-w-xs font-mono"
+                        />
+                    </UFormField>
                     <UButton
                         icon="i-lucide-refresh-cw"
                         variant="soft"
@@ -431,6 +440,7 @@ const qrDataUrl = ref<string>('')
 const disableCode = ref('')
 const backupCodes = ref<{ unused: number }>({ unused: 0 })
 const revealedCodes = ref<string[]>([])
+const backupCodeConfirm = ref('')
 
 interface AuditRow {
     id: string
@@ -646,7 +656,8 @@ async function disableTotp() {
 
 async function onGenerateBackupCodes() {
     try {
-        const res = await twoFa.generateBackupCodes()
+        const res = await twoFa.generateBackupCodes(backupCodeConfirm.value)
+        backupCodeConfirm.value = ''
         revealedCodes.value = res.codes
         backupCodes.value = { unused: res.codes.length }
         toast.add({ title: t('dashboard.security.backupCodes.generated'), color: 'success' })

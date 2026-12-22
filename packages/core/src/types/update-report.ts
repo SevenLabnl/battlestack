@@ -17,4 +17,6 @@ export interface UpdateReport {
     unmanaged?: string[]
     /** Steps a person has to take that the update could not, e.g. in GitHub settings. */
     actions?: string[]
+    /** Breaking changes only the update itself can detect. Prefer `Feature.breakingChanges`. */
+    breaking?: string[]
 }

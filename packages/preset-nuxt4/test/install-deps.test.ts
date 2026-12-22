@@ -1,5 +1,10 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { dropRetiredDeps, keepsHigherFloor, matchesRetired, reconcileDependencyBuckets } from '../src/features/install.js'
+import { BattlestackRegistries, STAGE, updateLedger } from '@battlestack/core'
+import { describeDependencyChanges, dropRetiredDeps, installFeature, keepsHigherFloor, matchesRetired, reconcileDependencyBuckets } from '../src/features/install.js'
+import { mockRunContext } from './test-utils.js'
 
 it('keeps an existing pin when a bare dependency moves buckets', () => {
     const pkg: Record<string, unknown> = { dependencies: { typescript: '^5.9.0' }, devDependencies: {} }
@@ -97,4 +102,51 @@ describe('matchesRetired', () => {
     ])('%s -> %s', (entry, expected) => {
         expect(matchesRetired(entry, retired)).toBe(expected)
     })
+})
+
+describe('describeDependencyChanges', () => {
+    it('lists removed, re-ranged and moved dependencies, not added or unchanged ones', () => {
+        const before = {
+            dependencies: { 'ai-v5': 'npm:ai@5.0.1', zod: 'npm:zod@4.0.69', vue: '^3.5.0', typescript: '^5.9.0' },
+            devDependencies: { eslint: '^9' },
+        }
+        const after = {
+            dependencies: { zod: 'npm:zod@^4', vue: '^3.5.0', nuxt: '^4' },
+            devDependencies: { eslint: '^9', typescript: '^5.9.0' },
+        }
+        expect(describeDependencyChanges(before, after)).toEqual([
+            '`package.json`: removed `ai-v5` (`npm:ai@5.0.1`) from dependencies',
+            '`package.json`: `zod` changed from `npm:zod@4.0.69` to `npm:zod@^4`',
+            '`package.json`: moved `typescript` from dependencies to devDependencies',
+        ])
+    })
+})
+
+it('records the dependencies a pull removed or re-ranged in the update ledger', async () => {
+    const projectDir = await mkdtemp(path.join(os.tmpdir(), 'battlestack-install-changes-'))
+    try {
+        await writeFile(path.join(projectDir, 'package.json'), JSON.stringify({
+            dependencies: { [V5]: 'npm:@ai-sdk/provider-utils@^3.0.5', zod: '4.0.69', vue: '^3.5.0' },
+        }))
+        const registries = new BattlestackRegistries()
+        registries.features.register({
+            id: 'nuxt4:deps',
+            version: '1.0.0',
+            label: 'deps',
+            stage: STAGE.STYLING,
+            async execute() {},
+            collectDeps: () => ({ prod: ['zod@^4'], retired: [`${V5}@${V5_VERSION}`] }),
+        }, { plugin: 'preset-nuxt', namespace: 'nuxt' })
+        const ctx = mockRunContext({ projectDir, registries, enabledFeatures: new Set(['nuxt4:deps']), state: { skipInstall: true } })
+
+        await installFeature.update!(ctx, null)
+
+        expect(JSON.parse(await readFile(path.join(projectDir, 'package.json'), 'utf8')).dependencies).toEqual({ zod: '^4', vue: '^3.5.0' })
+        expect(updateLedger(ctx).changes).toEqual([
+            `\`package.json\`: removed \`${V5}\` (\`npm:@ai-sdk/provider-utils@^3.0.5\`) from dependencies`,
+            '`package.json`: `zod` changed from `4.0.69` to `^4`',
+        ])
+    } finally {
+        await rm(projectDir, { recursive: true, force: true })
+    }
 })

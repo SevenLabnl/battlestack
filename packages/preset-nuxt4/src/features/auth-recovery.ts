@@ -1,12 +1,12 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import type { Feature } from '@battlestack/core'
 import { STAGE } from '@battlestack/core'
 
 /** Forgot-password and reset-password. Tokens sha256-hashed at rest. */
 export const authRecoveryFeature: Feature = {
     id: 'nuxt4:auth-recovery',
-    version: '1.1.4',
+    version: '1.1.5',
     label: 'Password recovery',
     description: 'Forgot-password and reset flows with one-time, hashed tokens.',
     frameworks: ['nuxt4'],
@@ -39,6 +39,10 @@ export const authRecoveryFeature: Feature = {
         const result = await emitTemplateUpdate(ctx, 'nuxt4:auth-recovery', import.meta.url, 'auth-recovery', prev)
         await flagRecoveryEnabled(ctx.projectDir)
         return result
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['authRecovery'])
     },
 }
 

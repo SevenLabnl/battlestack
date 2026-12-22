@@ -158,7 +158,7 @@ list. Currently available:
   append-only security audit log, PWA, i18n (EN + NL), Nuxt UI v4 + Tailwind
   v4, Pinia.
 - **Ops.** Production Dockerfile and compose setup, a `/api/health` endpoint
-  that checks the database and config, GitHub Actions, pre-commit hooks, Vitest,
+  that checks the database and config, GitHub Actions, a pre-push hook, Vitest,
   security headers, and a minimum release age for new dependency versions.
 
 For local development, `battlestack gateway:up` runs a shared Traefik proxy so
