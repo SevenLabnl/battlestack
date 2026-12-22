@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import { STAGE, readJson, writeJson } from '@battlestack/core'
 import type { Feature } from '@battlestack/core'
 
@@ -51,6 +51,10 @@ export const promptsFeature: Feature = {
         await flagPromptMgmt(ctx.projectDir)
         await addExportScript(ctx.projectDir)
         return result
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['promptMgmt'])
     },
 }
 

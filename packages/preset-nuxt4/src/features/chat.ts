@@ -1,5 +1,5 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import { saveFeatureState, STAGE, type Feature, type ChatTransport } from '@battlestack/core'
 
 /** Streaming chat on Mastra's default agent. Transport from `state.chatTransport`. */
@@ -52,6 +52,10 @@ export const chatFeature: Feature = {
         const report = await emitTemplateUpdate(ctx, 'nuxt4:chat', import.meta.url, `chat/${transport}`, prev)
         await exposePublicFlag(ctx.projectDir)
         return report
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['chat'])
     },
 }
 

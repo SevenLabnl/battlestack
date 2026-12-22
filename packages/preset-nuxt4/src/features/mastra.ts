@@ -4,7 +4,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import prompts from 'prompts'
 import { ui } from '@battlestack/tui'
 import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import { resolveMastraAliases } from '../utils/mastra-aliases.js'
 import { versionBelow } from './auth.js'
 import { describeGatewayError, fetchGatewayModelsDetailed } from '@battlestack/core/utils/ai-gateway.js'
@@ -334,6 +334,10 @@ export const mastraFeature: Feature = {
         return {
             'mastra:studio': { label: 'Start Mastra Studio (dev only)', run: studioRun },
         }
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['mastraAdmin'])
     },
 }
 

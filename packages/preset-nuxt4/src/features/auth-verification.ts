@@ -1,5 +1,5 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
-import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import type { EnvVar } from '@battlestack/core'
 import type { Feature } from '@battlestack/core'
 import { STAGE } from '@battlestack/core'
@@ -7,7 +7,7 @@ import { STAGE } from '@battlestack/core'
 /** Email verification: a signup token verified via a one-time link, optionally blocking login. */
 export const authVerificationFeature: Feature = {
     id: 'nuxt4:auth-verification',
-    version: '1.0.4',
+    version: '1.0.5',
     label: 'Email verification',
     frameworks: ['nuxt4'],
     stage: STAGE.AUTH_EXTRAS,
@@ -59,6 +59,10 @@ export const authVerificationFeature: Feature = {
         )
         await flagVerification(ctx.projectDir)
         return result
+    },
+
+    async remove(ctx) {
+        await unsetRuntimePublicFlags(ctx.projectDir, ['authVerification'])
     },
 }
 
