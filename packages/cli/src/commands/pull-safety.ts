@@ -212,15 +212,16 @@ function isExempt(rel: string, exempt: string[]): boolean {
 }
 
 /**
- * Whether eslint passes on every file changed or added since HEAD, so the errors of a failed
+ * Whether eslint passes on every file changed or added since HEAD, apart from `skip`, so the errors of a failed
  * `eslint . --fix` were there before this pull. False when eslint cannot be run.
  */
-export async function lintCleanWhereTouched(projectDir: string, pm: string): Promise<boolean> {
+export async function lintCleanWhereTouched(projectDir: string, pm: string, skip: readonly string[] = []): Promise<boolean> {
     const list = (args: string[]): string[] => git(projectDir, args).out.toString().split('\0').filter(Boolean)
+    const skipped = new Set(skip.map(toPosixRel))
     const touched = [
         ...list(['diff', '--name-only', '-z', '--relative', '--diff-filter=d', 'HEAD']),
         ...list(['ls-files', '--others', '--exclude-standard', '-z']),
-    ]
+    ].filter((rel) => !skipped.has(rel))
     if (touched.length === 0) return true
     const eslint = ['eslint', '--no-warn-ignored', '--', ...touched]
     const args = pm === 'npm' ? ['exec', '--', ...eslint] : pm === 'bun' ? ['x', ...eslint] : ['exec', ...eslint]

@@ -330,25 +330,33 @@ async function runInstallWithBuildApproval(pm: PackageManager, ctx: RunContext):
     await run(pm, installArgs(pm), installOpts)
 }
 
-/** Runs `eslint . --fix` from the orchestrator's `PostRunFormatter` and from `pull`. */
-export async function formatProject(ctx: RunContext): Promise<void> {
+/**
+ * Runs `eslint . --fix` from the orchestrator's `PostRunFormatter` and from `pull`.
+ * `exclude` lists project-relative files eslint must not touch, such as files with conflict markers.
+ */
+export async function formatProject(ctx: RunContext, opts: { exclude?: readonly string[] } = {}): Promise<void> {
     if (ctx.state.skipInstall) return
     if (ctx.dryRun) return
     const pm = String(ctx.state.packageManager ?? 'pnpm') as PackageManager
+    const ignore = (opts.exclude ?? []).flatMap((rel) => ['--ignore-pattern', escapeGlob(rel)])
     try {
-        await run(pm, eslintFixArgs(pm), { cwd: ctx.projectDir, inherit: ctx.debug })
+        await run(pm, [...eslintFixArgs(pm), ...ignore], { cwd: ctx.projectDir, inherit: ctx.debug })
     } catch (err) {
-        const msg = eslintFailureDetail(err)
+        const msg = describeEslintFailure(err instanceof Error ? err.message : String(err))
         ui.warn(`eslint --fix failed (non-fatal): ${msg}`)
         ctx.state['format:error'] = msg
     }
 }
 
-// Exit 1 means errors remain; eslint's last line is then the fixable count, which reads as success.
-function eslintFailureDetail(err: unknown): string {
-    const msg = err instanceof Error ? err.message : String(err)
-    if (/ exited with code 1(?::|$)/.test(msg)) return 'lint errors remain that it cannot fix automatically'
-    return msg.replace(/\.+$/, '')
+/** Nuxt routes like `[id].vue` would otherwise read as glob character classes. */
+export function escapeGlob(rel: string): string {
+    return rel.replaceAll('\\', '/').replaceAll(/[*?[\]{}()!+@]/g, String.raw`\$&`)
+}
+
+/** The last line eslint prints counts only fixable problems, so `0 errors` there reads as a clean run. */
+export function describeEslintFailure(msg: string): string {
+    const m = /exited with code (\d+):\s+\d+ errors? and \d+ warnings? potentially fixable/.exec(msg)
+    return m ? `eslint exited with code ${m[1]} with problems it could not fix. Run eslint in the project to see them` : msg.replace(/\.+$/, '')
 }
 
 function splitSpec(spec: string): [string, string] {
