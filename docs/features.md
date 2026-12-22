@@ -25,8 +25,15 @@ battlestack remove nuxt4:redis
 
 `add` runs the feature the same way the scaffold would: it writes its files,
 adds its dependencies, extends `.env`, and its commands appear in
-`battlestack --help` from then on. Some features require others, and `add`
-pulls those in rather than failing.
+`battlestack --help` from then on. 
+Some features need others. Single sign-on (`nuxt4:oidc`) signs people in to an
+account that `nuxt4:auth` manages, and `nuxt4:auth` stores users and sessions in
+`nuxt4:database`. That makes none of them usable alone, even in a project that
+only needs single sign-on. `add` refuses a feature when something it needs is
+missing, says why it needs it, and prints the commands to run instead. When the
+project's template does not offer the missing feature, it names the templates that
+do. `battlestack features` lists what each feature needs, and `remove` warns when
+an installed feature needs the one you remove.
 
 A feature is only addable if the project's framework supports it. Adding
 something meaningless for your template is refused rather than half-applied.

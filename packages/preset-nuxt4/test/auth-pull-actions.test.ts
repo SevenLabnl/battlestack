@@ -6,7 +6,7 @@ import { applyPlugin, BattlestackRegistries, finalizeRegistries } from '@battles
 import type { RunContext } from '@battlestack/core'
 import preset from '../src/index.js'
 import { authFeature, REGISTRATION_VERIFICATION_ACTION, TRUSTED_PROXY_ACTION } from '../src/features/auth.js'
-import { mockRunContext } from './test-utils.js'
+import { breakingFrom, mockRunContext } from './test-utils.js'
 
 let projectDir: string
 
@@ -43,11 +43,11 @@ describe('trusted proxy addresses', () => {
     })
 
     it('tells a project pulled from an older auth to configure its proxies before deploying', async () => {
-        expect((await pull('1.13.0')).actions).toContain(TRUSTED_PROXY_ACTION)
+        expect(breakingFrom(authFeature, '1.13.0', await pull('1.13.0'))).toContain(TRUSTED_PROXY_ACTION)
     })
 
     it('stays quiet for a project already on the trusted proxy setting', async () => {
-        expect((await pull('1.14.0')).actions ?? []).not.toContain(TRUSTED_PROXY_ACTION)
+        expect(breakingFrom(authFeature, '1.14.0', await pull('1.14.0'))).not.toContain(TRUSTED_PROXY_ACTION)
     })
 
     it('documents both env vars', () => {
@@ -64,7 +64,7 @@ describe('registration gated on e-mail verification', () => {
     })
 
     it('tells a project pulled from an older auth that signup now needs verification', async () => {
-        expect((await pull('1.13.0')).actions).toContain(REGISTRATION_VERIFICATION_ACTION)
-        expect((await pull('1.14.0')).actions ?? []).not.toContain(REGISTRATION_VERIFICATION_ACTION)
+        expect(breakingFrom(authFeature, '1.13.0', await pull('1.13.0'))).toContain(REGISTRATION_VERIFICATION_ACTION)
+        expect(breakingFrom(authFeature, '1.14.0', await pull('1.14.0'))).not.toContain(REGISTRATION_VERIFICATION_ACTION)
     })
 })

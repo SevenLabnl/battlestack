@@ -106,7 +106,8 @@ function printTemplates(result: LoadResult): void {
 function printFeatures(result: LoadResult): void {
     console.log('Available features (fully-qualified id / bare id):')
     for (const f of result.registries.features.all()) {
-        console.log(`  ${f.fqid.padEnd(26)} ${f.label.padEnd(30)} (bare: ${f.id})`)
+        const needs = f.requires?.length ? `  needs: ${f.requires.join(', ')}` : ''
+        console.log(`  ${f.fqid.padEnd(26)} ${f.label.padEnd(30)} (bare: ${f.id})${needs}`)
     }
     console.log('\nDeploy targets:')
     for (const t of result.registries.deployTargets.all()) {

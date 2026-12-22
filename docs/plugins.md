@@ -237,8 +237,31 @@ MASTRA → PWA → ICONS → AI_TOOL_CONFIG → DOCS → ENV → FINALIZE
 Within a stage, `before` and `after` give fine ordering. Stage order wins on
 conflict, so you cannot use `after` to escape your stage.
 
-`requires` is a different thing from ordering: it lists features that must be
-*enabled*, and enabling yours pulls them in.
+`requires` also orders, and lists features that must be *enabled*: `battlestack
+add` refuses yours without them. Scaffolding does not refuse, but warns. Say why
+in `requiresReason`, which is shown to the person:
+
+```ts
+requires: ['nuxt4:auth'],
+requiresReason: { 'nuxt4:auth': 'invoices belong to a user account' },
+```
+
+### Announcing a breaking change
+
+When a version needs action outside the repository, such as a new variable in
+production, declare it on the feature:
+
+```ts
+version: '2.0.0',
+breakingChanges: [
+    { since: '2.0.0', text: 'Invoices moved to a new API. Set `NUXT_INVOICE_URL` in every environment before you deploy; without it `/invoices` returns 500.' },
+],
+```
+
+`pull` shows it to every project recorded below `since`, in the console and at
+the top of the report, and tells an AI agent to pass it on. Say who is affected,
+what to do and what happens otherwise, on one line. For something only the update
+can detect, return it in `breaking` from `update()`.
 
 ### Splitting a feature
 

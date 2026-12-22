@@ -10,5 +10,4 @@
   `NUXT_AI_GATEWAY_*`) in `.env` and `.env.example`, keeping their values. A
   project that already pulled 2.x and has both names gets the old values moved
   into the new keys. Rename them in deployed environments and CI secrets
-  before you deploy; `REPORT.md` lists this under "Steps outside this
-  repository". Until then AI chat and embeddings stop working there.
+  before you deploy; `REPORT.md` lists this under "Breaking changes". Until then AI chat and embeddings stop working there.

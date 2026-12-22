@@ -88,14 +88,21 @@ is staged.
 ## After the pull
 
 `pull` writes `.battlestack/pull/REPORT.md` and prints its path. The report
-lists every conflict, staged file, new file and backup, along with steps it
-cannot take for you, such as GitHub variables a deploy workflow now reads. Each
-section says how to handle its files. It also lists the edits pull made to files
-the project shares with features: dependencies it removed from `package.json` or
-gave another range, keys it added to `nuxt.config.ts`, and lines it removed from
-`.gitignore`. The command exits with code 2 while there
-is anything in it to do, so CI and scripts can tell "finished with work left"
-from a crash.
+starts with the breaking changes and lists every conflict, staged file, new file
+and backup, along with steps it cannot take for you, such as GitHub variables a
+deploy workflow now reads. Each section says how to handle its files. It also
+lists the edits pull made to files the project shares with features:
+dependencies it removed from `package.json` or gave another range, keys it added
+to `nuxt.config.ts`, and lines it removed from `.gitignore`. The command exits
+with code 2 while there is anything in it to do, so CI and scripts can tell
+"finished with work left" from a crash.
+
+A **breaking change** alters how a deployed app behaves or what it needs, such as
+a new environment variable. `pull` prints each one that is new since the
+project's recorded version, with what to do, and lists it in the report until you
+delete its line. `battlestack pull --dry-run` shows them without changing
+anything. The output also tells an AI agent that runs the pull to pass them on to
+you and not to deploy before you confirm.
 
 Projects get a `battlestack-upgrade` skill that walks an AI agent through the
 report. The short version for people: resolve the conflict markers

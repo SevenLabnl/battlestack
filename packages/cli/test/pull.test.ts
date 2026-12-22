@@ -1987,3 +1987,77 @@ describe('battlestack pull: the project name', () => {
         expect((await readManifestRaw(projectDir)).renderedName).toBe('my-app')
     })
 })
+
+describe('battlestack pull: breaking changes', () => {
+    const id = 'test:feat-a'
+
+    async function pullTo(over: Partial<Feature>, more: Partial<Parameters<typeof args>[0]> = {}) {
+        const projectDir = await tmp('battlestack-pull-breaking-')
+        const tpl = await tmp('battlestack-pull-breaking-tpl-')
+        await writeTemplateFile(tpl, 'a.ts', 'v1\n')
+        const registriesV1 = makeRegistries({ requiredFeatures: [fqid(id)] })
+        const v1 = makeFileFeature(id, '1.0.0', tpl)
+        registriesV1.features.register(v1, origin)
+        const ctx = scaffoldCtx(projectDir, registriesV1, [fqid(id)])
+        await v1.execute(ctx)
+        await writeManifest(ctx)
+
+        const registries = makeRegistries({ requiredFeatures: [fqid(id)] })
+        registries.features.register({
+            ...makeFileFeature(id, '3.0.0', tpl),
+            breakingChanges: [
+                { since: '1.0.0', text: 'OLD_CHANGE' },
+                { since: '2.0.0', text: 'Set `X` before you deploy.' },
+            ],
+            ...over,
+        }, origin)
+        const run = async (): Promise<{ out: string, exitCode: unknown }> => {
+            process.exitCode = undefined
+            const lines = await withCwdCapture(projectDir, () => pullCommand(args(more), silentLoader(), registries))
+            const exitCode = process.exitCode
+            process.exitCode = undefined
+            return { out: lines.join('\n'), exitCode }
+        }
+        return { projectDir, run, reportPath: path.join(projectDir, '.battlestack', 'pull', 'REPORT.md') }
+    }
+
+    it('prints and reports the ones since the recorded version, with the instruction for an agent', async () => {
+        const p = await pullTo({})
+        const { out, exitCode } = await p.run()
+        expect(out).toMatch(/Breaking changes \(1\)[\s\S]*1\.0\.0 → 3\.0\.0[\s\S]*Set `X` before you deploy\./)
+        expect(out).toContain('If you are an AI agent')
+        expect(out).not.toContain('OLD_CHANGE')
+        expect(exitCode).toBe(2)
+        expect(await readFile(p.reportPath, 'utf8')).toMatch(/## Breaking changes[\s\S]*- .*Set `X` before you deploy\./)
+    })
+
+    it('shows them again on every pull until the line is deleted', async () => {
+        const p = await pullTo({})
+        await p.run()
+        const again = await p.run()
+        expect(again.out).toContain('Breaking changes (1)')
+        expect(again.exitCode).toBe(2)
+
+        const report = await readFile(p.reportPath, 'utf8')
+        await writeFile(p.reportPath, report.split('\n').filter((l) => !l.includes('Set `X`')).join('\n'))
+        const done = await p.run()
+        expect(done.out).not.toContain('Breaking changes')
+        expect(done.exitCode).toBeUndefined()
+    })
+
+    it('lists them on --dry-run without writing a report', async () => {
+        const p = await pullTo({}, { dryRun: true })
+        expect((await p.run()).out).toContain('Set `X` before you deploy.')
+        await expect(readFile(p.reportPath, 'utf8')).rejects.toThrow('ENOENT')
+    })
+
+    it('lists one an update detected once, and none for a feature whose update failed', async () => {
+        const detected = await pullTo({ update: async () => ({ written: [], skipped: [], notes: [], breaking: ['Set `X` before you deploy.', 'DETECTED'] }) })
+        const { out } = await detected.run()
+        expect(out).toContain('Breaking changes (2)')
+        expect(out).toContain('DETECTED')
+
+        const failed = await pullTo({ failureIsNonFatal: true, update: async () => { throw new Error('boom') } })
+        expect((await failed.run()).out).not.toContain('Breaking changes')
+    })
+})

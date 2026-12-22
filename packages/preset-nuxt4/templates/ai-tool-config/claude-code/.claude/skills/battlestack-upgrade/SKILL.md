@@ -26,7 +26,20 @@ A project without `.battlestack/manifest.json` cannot be pulled. If it was made 
 
 Exit code 0 means nothing needs attention. Exit code 2 means the pull finished and left work, and the console ends with the path to the report. Read the whole report before changing anything. Its sections are ordered by urgency, so work through them top to bottom, and read the console output too: warnings such as a migration that drops a column are printed there.
 
+To see the breaking changes before you change anything, run `battlestack pull --dry-run`.
+
 Files the project claimed with `battlestack own` are never touched by a pull, so they do not appear in the report.
+
+## Breaking changes
+
+A breaking change alters how a deployed app behaves or what it needs, so the project can pass every check here and still fail after the deploy. Pull prints each one in full and lists it first in the report. The person you work for may never read either, so passing them on is your job:
+
+1. Do what can be done in this repository, such as committing the migration the change needs.
+2. Tell the user about every breaking change, also when you think it does not apply: what changed, who it affects, what to set or run in which environment, and what goes wrong without it. Keep variable names and values exactly as written.
+3. Look in the project for what decides whether it applies, such as a proxy in the deploy config or `NUXT_PUBLIC_ALLOW_REGISTRATION`, and say what you found. Do not guess at an environment you cannot see, and do not invent values.
+4. Do not deploy or merge into a branch that deploys until the user confirms the environments are ready. Put the list in the pull request description too.
+
+Leave each line in the report until the user says every environment is done, then delete it.
 
 ## Conflicts
 
@@ -107,7 +120,7 @@ pnpm test
 
 Fix what fails, then commit, including `.battlestack/` and any new migration. A good commit message names the feature upgrades, lists every conflict you resolved by keeping the project's version over upstream, and names each migration.
 
-Then run `battlestack pull` once more. It should report every feature as up to date and exit with code 0 once no `.new` or `.bak` is left in `.battlestack/pull/` and no step or file no longer managed is left in the report. Exit code 2 with only the steps you handed to the user left in the report is expected. Anything else means something is still unfinished.
+Then run `battlestack pull` once more. It should report every feature as up to date and exit with code 0 once no `.new` or `.bak` is left in `.battlestack/pull/` and no step or file no longer managed is left in the report. Exit code 2 with only breaking changes and steps you handed to the user left in the report is expected. Anything else means something is still unfinished.
 
 ## Never
 

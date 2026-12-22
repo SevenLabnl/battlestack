@@ -422,6 +422,16 @@ describe('report', () => {
         expect(needsAttention({ ...EMPTY, unmanaged: ['an edited file no feature ships'] })).toBe(true)
     })
 
+    it('puts breaking changes first and tells an agent to pass them on', () => {
+        const summary = { ...EMPTY, conflicts: ['a.ts'], breaking: ['**`x` 1.0.0 → 2.0.0:** Set `X`.'] }
+        expect(needsAttention({ ...EMPTY, breaking: summary.breaking })).toBe(true)
+        const text = renderReport(summary)
+        expect(text.indexOf('## Breaking changes')).toBeLessThan(text.indexOf('## Conflicts'))
+        expect(text).toMatch(/AI agent[\s\S]*tell them about every breaking change[\s\S]*## Breaking changes[\s\S]*Set `X`/)
+        expect(renderReport({ ...EMPTY, conflicts: ['a.ts'] })).not.toContain('Breaking changes')
+        expect(renderReport({ ...EMPTY, merged: ['a.ts'] })).not.toContain('AI agent')
+    })
+
     it('explains how to resolve each kind of leftover', () => {
         const text = renderReport({ ...EMPTY, conflicts: ['a.ts'], staged: ['b.ts'], actions: ['Set `X`.'] })
         expect(text).toContain('## Conflicts')

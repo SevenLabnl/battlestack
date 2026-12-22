@@ -1,5 +1,14 @@
 import prompts from 'prompts'
-import { CLIError, ErrorCode, type BattlestackRegistries, type ParsedArgs, type Template } from '@battlestack/core'
+import {
+    CLIError,
+    describeRequirements,
+    ErrorCode,
+    templatesOffering,
+    unmetRequirements,
+    type BattlestackRegistries,
+    type ParsedArgs,
+    type Template,
+} from '@battlestack/core'
 import * as ui from './ui.js'
 
 const onCancel = (): never => {
@@ -54,10 +63,12 @@ export async function resolveOptionalFeatures(
         for (const id of promptable) {
             if (defaults.has(id)) out.add(id)
         }
+        warnAboutRequirements(template, out, registries)
         return out
     }
 
-    for (const id of await promptOptionalFeatures(promptable, defaults, registries)) out.add(id)
+    for (const id of await promptOptionalFeatures(template, promptable, defaults, registries)) out.add(id)
+    warnAboutRequirements(template, out, registries)
 
     return out
 }
@@ -74,19 +85,48 @@ function validateForcedFeatures(
         } else if (!template.optionalFeatures.some((f) => idsMatch(f, id, registries))) {
             throw new CLIError(
                 ErrorCode.UNSUPPORTED_FEATURE,
-                `Feature "${id}" is not optional for template "${template.id}"`,
+                notOfferedMessage(id, template, registries),
             )
         }
     }
 }
 
+/** Why the template does not offer `id`: what it builds on that the template lacks, and which templates have it. */
+function notOfferedMessage(id: string, template: Template, registries: BattlestackRegistries): string {
+    const plain = `Feature "${id}" is not optional for template "${template.id}"`
+    if (!registries.features.has(id)) return plain
+    const feature = registries.features.get(id)
+    const unmet = unmetRequirements(feature, new Set([...template.requiredFeatures, ...template.optionalFeatures]), registries)
+    if (unmet.length === 0) return plain
+    const others = templatesOffering([...unmet.map((u) => u.id), feature.fqid], template.framework, registries)
+    return [
+        `${feature.label} (${feature.fqid}) does not work with template "${template.id}", which lacks what it builds on:`,
+        ...describeRequirements(unmet).map((line) => `  - ${line}`),
+        ...(others.length > 0 ? ['', `Use --template with one of: ${others.map((t) => t.id).join(', ')}`] : []),
+    ].join('\n')
+}
+
+/** Names every chosen feature whose requirement was left out, as it scaffolds without it. */
+function warnAboutRequirements(template: Template, chosen: ReadonlySet<string>, registries: BattlestackRegistries): void {
+    const enabled = new Set([...template.requiredFeatures, ...chosen])
+    for (const id of chosen) {
+        if (!registries.features.has(id)) continue
+        const unmet = unmetRequirements(registries.features.get(id), enabled, registries)
+        if (unmet.length === 0) continue
+        for (const line of describeRequirements(unmet)) ui.warn(line)
+        ui.dim(`  Parts of ${id} may not work. Turn on ${unmet.map((u) => u.id).join(', ')} as well, or leave ${id} out.`)
+    }
+}
+
 async function promptOptionalFeatures(
+    template: Template,
     featureIds: string[],
     defaults: ReadonlySet<string>,
     registries: BattlestackRegistries,
 ): Promise<string[]> {
     if (featureIds.length === 0) return []
 
+    const required = new Set(template.requiredFeatures)
     const { enabled } = await prompts(
         {
             type: 'multiselect',
@@ -96,10 +136,11 @@ async function promptOptionalFeatures(
             hint: 'space to toggle, enter to confirm',
             choices: featureIds.map((id) => {
                 const feature = registries.features.get(id)
+                const needs = unmetRequirements(feature, required, registries).map((u) => u.label)
                 return {
                     title: feature.label,
                     value: id,
-                    description: feature.description,
+                    description: [feature.description, needs.length > 0 ? `Needs: ${needs.join(', ')}.` : ''].filter(Boolean).join(' ') || undefined,
                     selected: defaults.has(id),
                 }
             }),

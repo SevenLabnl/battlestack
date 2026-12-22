@@ -5,6 +5,7 @@ import {
     acquireProjectLock,
     classifyFileState,
     CLIError,
+    describeRequirements,
     ErrorCode,
     exists,
     findProjectRoot,
@@ -26,16 +27,20 @@ import {
     type ReservedCommand,
     type RunContext,
     resolveProjectName,
+    templatesOffering,
+    unmetRequirements,
     UPDATING_STATE_KEY,
     updateLedger,
     type InstalledFeatureRecord,
     type ProjectManifest,
+    type Registered,
+    type Template,
 } from '@battlestack/core'
 import { applyEnv, collectEnvForFeature, dropRetiredDeps } from '@battlestack/preset-nuxt4'
 import { ui } from '@battlestack/tui'
 import { formatAndReconcile } from './format-project.js'
 import { semverLt } from './self-update.js'
-import { needsAttention, NEEDS_ATTENTION_EXIT_CODE, renderReport, REPORT_PATH, updateCommandFor, writeReport, type PullSummary } from './pull-safety.js'
+import { agentNote, needsAttention, NEEDS_ATTENTION_EXIT_CODE, renderReport, REPORT_PATH, updateCommandFor, writeReport, type PullSummary } from './pull-safety.js'
 
 /** Static metadata only. `run` is built per-dispatch in `project.ts`. */
 export const addReservedMeta: Omit<ReservedCommand, 'run'> = {
@@ -98,6 +103,8 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
 
     const framework = registries.frameworks.get(manifest.framework)
 
+    const unmet = frameworkBlocker(newFeature, framework) ? null : requirementBlocker(newFeature, manifest, template, registries)
+    if (unmet) throw new CLIError(ErrorCode.MISSING_REQUIREMENT, unmet)
     const blocker = addBlocker(newFeature, template, framework)
     if (blocker) {
         throw new CLIError(
@@ -171,6 +178,8 @@ export async function addCommand(args: ParsedArgs, loader: Ora, registries: Batt
         const files = ledger.conflicts.length + ledger.staged.length
         ui.warn(files > 0 ? `Added ${fqid}, merging into ${files} existing file(s) that need a look` : `Added ${fqid}, with steps left`)
         ui.dim(`  Next steps: ${reportPath}`)
+        const note = agentNote(leftover)
+        if (note) ui.plain(`  ${note}`)
         process.exitCode = NEEDS_ATTENTION_EXIT_CODE
     } else {
         ui.ok(`Added ${fqid}`)
@@ -338,6 +347,12 @@ async function removeLocked(args: ParsedArgs, registries: BattlestackRegistries,
         )
     }
 
+    for (const id of dependentsOf(manifest, featureId, registries)) {
+        const dependent = registries.features.get(id)
+        const [why] = describeRequirements(unmetRequirements(dependent, new Set(manifest.features.map((f) => f.id).filter((f) => f !== featureId)), registries))
+        ui.warn(`${why ?? `${dependent.label} needs ${featureId}`}. It stays installed, but parts of it may stop working. To remove it too: \`battlestack remove ${id}\``)
+    }
+
     if (args.dryRun) {
         ui.info(`dry-run: would delete ${pristine.length} pristine file(s)`)
         for (const rel of pristine) ui.dim(`  ${rel}`)
@@ -485,17 +500,45 @@ function suggestable(
     const ids = template.optionalFeatures.filter((id) =>
         !installed.has(id)
         && registries.features.has(id)
-        && addBlocker(registries.features.get(id), template, framework) === null,
+        && addBlocker(registries.features.get(id), template, framework) === null
+        && unmetRequirements(registries.features.get(id), installed, registries).length === 0,
     )
     return ids.join(', ') || '(none)'
 }
 
-/** The message explaining why `feature` cannot be added here, or `null` if it can. */
-function addBlocker(
-    feature: Feature,
-    template: { id: string, optionalFeatures: string[], requiredFeatures: string[] },
-    framework: { id: string, supportedFeatures: string[] },
+/** Why `feature` cannot be added before the features it needs, and how to get those here; `null` when it has them all. */
+function requirementBlocker(
+    feature: Registered<Feature>,
+    manifest: ProjectManifest,
+    template: Template,
+    registries: BattlestackRegistries,
 ): string | null {
+    const unmet = unmetRequirements(feature, new Set(manifest.features.map((f) => f.id)), registries)
+    if (unmet.length === 0) return null
+    const needed = [...unmet.map((u) => u.id), feature.fqid]
+    const why = [
+        `${feature.label} (${feature.fqid}) cannot be added yet, because this project does not have what it builds on:`,
+        ...describeRequirements(unmet).map((line) => `  - ${line}`),
+        '',
+    ]
+    const offered = new Set([...template.requiredFeatures, ...template.optionalFeatures])
+    if (needed.every((id) => offered.has(id))) {
+        return [...why, 'Add them in this order:', ...needed.map((id) => `  battlestack add ${id}`)].join('\n')
+    }
+    const others = templatesOffering(needed, template.framework, registries).filter((t) => t.id !== template.id)
+    const missing = needed.filter((id) => !offered.has(id)).join(', ')
+    const lead = `The "${template.id}" template this project uses does not offer ${missing}.`
+    if (others.length === 0) return [...why, `${lead} No loaded template does.`].join('\n')
+    return [
+        ...why,
+        `${lead} These templates do: ${others.map((t) => t.id).join(', ')}.`,
+        'Features outside the project\'s own template cannot be added later, so start the project from one that has them:',
+        `  battlestack <project-name> ${others[0]!.id} --features ${feature.fqid}`,
+    ].join('\n')
+}
+
+/** The message explaining why `feature` does not work with `framework`, or `null` if it does. */
+function frameworkBlocker(feature: Feature, framework: { id: string, supportedFeatures: string[] }): string | null {
     const fqid = 'fqid' in feature ? String(feature.fqid) : feature.id
     // `Feature.frameworks` holds bare framework ids.
     if (feature.frameworks && !feature.frameworks.includes(framework.id)) {
@@ -505,6 +548,18 @@ function addBlocker(
         return `Feature "${fqid}" is not advertised by framework "${framework.id}". `
             + `Available: ${framework.supportedFeatures.join(', ') || '(none)'}`
     }
+    return null
+}
+
+/** The message explaining why `feature` cannot be added here, or `null` if it can. */
+function addBlocker(
+    feature: Feature,
+    template: { id: string, optionalFeatures: string[], requiredFeatures: string[] },
+    framework: { id: string, supportedFeatures: string[] },
+): string | null {
+    const blocker = frameworkBlocker(feature, framework)
+    if (blocker) return blocker
+    const fqid = 'fqid' in feature ? String(feature.fqid) : feature.id
     if (!template.optionalFeatures.includes(fqid) && !template.requiredFeatures.includes(fqid)) {
         return `Feature "${fqid}" is not optional for template "${template.id}". `
             + `Optional features: ${template.optionalFeatures.join(', ') || '(none)'}`
@@ -699,18 +754,30 @@ async function printAddHelp(registries: BattlestackRegistries): Promise<void> {
 
     ui.plain(ui.color.title('battlestack add <feature-id>'))
     ui.dim('Install one optional feature into the current project.')
-    if (available.length === 0) {
+    const installed = new Set(manifest.features.map((f) => f.id))
+    const waiting = template.optionalFeatures
+        .filter((id) => !installed.has(id) && !available.includes(id) && registries.features.has(id))
+        .map((id) => [id, unmetRequirements(registries.features.get(id), installed, registries)] as const)
+        .filter(([, unmet]) => unmet.length > 0)
+    if (available.length === 0 && waiting.length === 0) {
         ui.blank()
         ui.dim('No optional features available to add.')
         return
     }
-    ui.blank()
-    ui.plain(ui.color.title('Available optional features'))
-    ui.kv(
-        available.map((id) => {
-            const feature = registries.features.has(id) ? registries.features.get(id) : null
-            return [id, feature?.label ?? id] as [string, string]
-        }),
-    )
+    if (available.length > 0) {
+        ui.blank()
+        ui.plain(ui.color.title('Available optional features'))
+        ui.kv(
+            available.map((id) => {
+                const feature = registries.features.has(id) ? registries.features.get(id) : null
+                return [id, feature?.label ?? id] as [string, string]
+            }),
+        )
+    }
+    if (waiting.length > 0) {
+        ui.blank()
+        ui.plain(ui.color.title('Need another feature first'))
+        ui.kv(waiting.map(([id, unmet]) => [id, `needs ${unmet.map((u) => u.id).join(', ')}`] as [string, string]))
+    }
     ui.blank()
 }

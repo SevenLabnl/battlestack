@@ -1,6 +1,6 @@
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
-import { assertInstalledAtLeast, AUDIT_IN_TX_SINCE, versionBelow } from './auth.js'
+import { assertInstalledAtLeast, AUDIT_IN_TX_SINCE } from './auth.js'
 import type { EnvVar } from '@battlestack/core'
 import type { Feature } from '@battlestack/core'
 import { STAGE } from '@battlestack/core'
@@ -14,6 +14,9 @@ export const auth2faFeature: Feature = {
     frameworks: ['nuxt4'],
     stage: STAGE.AUTH_EXTRAS,
     requires: ['nuxt4:auth'],
+    get breakingChanges() {
+        return [{ since: '1.3.0', text: LAST_USED_STEP_ACTION }]
+    },
     failureIsNonFatal: true,
 
     collectDeps() {
@@ -83,15 +86,12 @@ export const auth2faFeature: Feature = {
     async update(ctx, prev) {
         const result = await emitTemplateUpdate(ctx, 'nuxt4:auth-2fa', import.meta.url, 'auth-2fa', prev)
         await registerRuntimeConfig(ctx.projectDir)
-        if (prev && versionBelow(prev.version, '1.3.0')) {
-            result.actions = [...(result.actions ?? []), LAST_USED_STEP_ACTION]
-        }
         return result
     },
 }
 
 export const LAST_USED_STEP_ACTION = 'Two-factor codes are now single-use, tracked in a new `totp_secrets.last_used_step` column. '
-    + 'Run `battlestack db:generate`, commit the migration, and deploy it; sign-in with a 2FA code fails until the column exists. '
+    + 'Commit the migration that pull generated (run `battlestack db:generate` if there is none) and deploy it with the app; sign-in with a 2FA code fails until the column exists. '
     + '`POST /api/auth/2fa/backup-codes/generate` now requires `{ code }`; update any client of your own that calls it.'
 
 // Declares the keys `NUXT_TOTP_*` binds onto. `totpStrict` defaults to `false` for boolean coercion.

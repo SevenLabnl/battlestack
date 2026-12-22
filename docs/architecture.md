@@ -280,12 +280,12 @@ Two things about that sort are easy to get backwards:
   boundary — a `FINALIZE` feature that a `SCAFFOLD` feature declares `after`
   runs *before* that `SCAFFOLD` feature. `core/test/orchestrator.test.ts`
   pins exactly this behaviour.
-- **`requires` is not blocking, and is not distinct from `after`.** All three
+- **`requires` does not block a scaffold, and orders like `after`.** All three
   edge kinds funnel into the same `addEdge`, which silently drops the edge
-  when either endpoint isn't in the run. A missing or disabled `requires`
-  target never errors — it just contributes no ordering constraint. `before`
-  is the inverse edge of `after`; `requires` is a synonym of `after` that
-  documents intent.
+  when either endpoint isn't in the run. `before` is the inverse edge of
+  `after`. What sets `requires` apart is `core/src/requirements.ts`:
+  `battlestack add` refuses a feature whose requirement is not installed, and
+  the scaffold and `battlestack remove` warn about it.
 
 A genuine cycle in `requires`/`after`/`before` throws before anything
 executes.
@@ -380,10 +380,10 @@ Worth knowing about rather than discovering by surprise:
   doesn't register, `nuxt4:fontawesome` — a feature that moved to a private
   plugin — though that entry is redundant for as long as the plugin extends
   a template of this framework.
-- **The `supportedFeatures` catalog can also drift the other way.**
-  `nuxt4:auth-verification` *is* registered by `preset-nuxt4` but is missing
-  from the catalog, so `battlestack add nuxt4:auth-verification` is rejected
-  for a feature that genuinely exists. Nothing cross-checks the two lists.
+- **The `supportedFeatures` catalog can also drift the other way.** A feature
+  `preset-nuxt4` registers but leaves out of the catalog or of every template
+  is rejected by `battlestack add`. `preset-nuxt4/test/requirements.test.ts`
+  cross-checks the lists; nothing does for a third-party plugin.
 - **Feature ordering edges are not namespace-safe.** `finalizeRegistries`
   canonicalizes every id-bearing field it knows about via a role table, but
   there is no such table for `Feature` — `requires`/`after`/`before` are

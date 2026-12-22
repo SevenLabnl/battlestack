@@ -5,6 +5,7 @@ export enum ErrorCode {
     UNKNOWN_TEMPLATE = 'UNKNOWN_TEMPLATE',
     UNKNOWN_FEATURE = 'UNKNOWN_FEATURE',
     UNSUPPORTED_FEATURE = 'UNSUPPORTED_FEATURE',
+    MISSING_REQUIREMENT = 'MISSING_REQUIREMENT',
     EXEC_FAILED = 'EXEC_FAILED',
     SCAFFOLD_FAILED = 'SCAFFOLD_FAILED',
     USER_ABORTED = 'USER_ABORTED',
@@ -15,7 +16,7 @@ export enum ErrorCode {
 const RECOVERY_HINTS: Partial<Record<ErrorCode, string>> = {
     [ErrorCode.DIRECTORY_EXISTS]: 'Pick a different project name or remove the existing directory.',
     [ErrorCode.UNSUPPORTED_FEATURE]:
-        'This feature is not supported by the chosen framework. Pick a different framework or template.',
+        'Run `battlestack templates` to see which features each template offers.',
     [ErrorCode.EXEC_FAILED]: 'Re-run with --debug to see the full command output.',
     [ErrorCode.PORT_IN_USE]:
         'The app is likely already running in another terminal. Stop that session, '

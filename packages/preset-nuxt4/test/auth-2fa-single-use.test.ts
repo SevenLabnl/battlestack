@@ -7,7 +7,7 @@ import { applyPlugin, BattlestackRegistries, finalizeRegistries } from '@battles
 import type { RunContext } from '@battlestack/core'
 import preset from '../src/index.js'
 import { auth2faFeature, LAST_USED_STEP_ACTION } from '../src/features/auth-2fa.js'
-import { mockRunContext } from './test-utils.js'
+import { breakingFrom, mockRunContext } from './test-utils.js'
 
 const TEMPLATES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'templates', 'auth-2fa')
 let projectDir: string
@@ -57,8 +57,8 @@ describe('single-use TOTP codes', () => {
         }
     })
 
-    it('tells a project pulled from an older version to generate and deploy the migration', async () => {
-        expect((await pull('1.2.7')).actions).toContain(LAST_USED_STEP_ACTION)
-        expect((await pull('1.3.0')).actions ?? []).not.toContain(LAST_USED_STEP_ACTION)
+    it('tells a project pulled from an older version to deploy the migration', async () => {
+        expect(breakingFrom(auth2faFeature, '1.2.7', await pull('1.2.7'))).toContain(LAST_USED_STEP_ACTION)
+        expect(breakingFrom(auth2faFeature, '1.3.0', await pull('1.3.0'))).not.toContain(LAST_USED_STEP_ACTION)
     })
 })

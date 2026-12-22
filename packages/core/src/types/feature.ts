@@ -37,6 +37,13 @@ export interface InstalledFeatureRecord {
     state?: Record<string, unknown>
 }
 
+export interface BreakingChange {
+    /** The feature version that brought the change. */
+    since: string
+    /** What changed, who is affected, what to do and what happens otherwise. One line of Markdown. */
+    text: string
+}
+
 /** A unit of work contributing to the scaffolded project. */
 export interface Feature {
     id: string
@@ -53,8 +60,15 @@ export interface Feature {
     after?: string[]
     /** Semver. Bump when emitted output changes so upgrade can detect drift. */
     version: string
-    /** Other feature ids that must run before this one. */
+    /** Other feature ids that must run before this one. `battlestack add` refuses this feature without them. */
     requires?: string[]
+    /** Why this feature needs each id in `requires`, shown to the person when one is missing. */
+    requiresReason?: Record<string, string>
+    /**
+     * Changes a person must act on, e.g. in deployed environments. Pull shows each one to a
+     * project whose recorded version is below `since`.
+     */
+    breakingChanges?: BreakingChange[]
     /**
      * Bare id of the feature this one was split out of. When pull adds it to an existing
      * project, files the parent tracked and the project deleted are declined, not restored.

@@ -9,6 +9,7 @@ export * from './project-root.js'
 export * from './manifest.js'
 export * from './project-name.js'
 export * from './run-context.js'
+export * from './requirements.js'
 export * from './orchestrator.js'
 
 export * from './utils/errors.js'

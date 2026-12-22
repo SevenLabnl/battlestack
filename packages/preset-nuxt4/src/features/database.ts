@@ -28,7 +28,6 @@ import { applyDbExtensions, waitForPgReady } from '@battlestack/core/utils/db.js
 import { ui } from '@battlestack/tui'
 import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
-import { versionBelow } from './auth.js'
 
 /** Sets `state.seeded` on the `nuxt4:database` manifest record. No-op when already `true`. */
 export async function markDatabaseSeeded(projectDir: string, featureFqid: string): Promise<void> {
@@ -257,6 +256,9 @@ async function registerRuntimeConfig(projectDir: string): Promise<void> {
 export const databaseFeature: Feature = {
     id: 'nuxt4:database',
     version: '1.7.7',
+    get breakingChanges() {
+        return [{ since: '1.7.7', text: STATEMENT_TIMEOUT_ACTION }]
+    },
     label: 'PostgreSQL + Drizzle ORM (Docker)',
     frameworks: ['nuxt4'],
     stage: STAGE.DATABASE,
@@ -478,9 +480,6 @@ export const databaseFeature: Feature = {
         await emitCompose(ctx)
         await registerRuntimeConfig(ctx.projectDir)
         report.written.push(COMPOSE_FILE)
-        if (prev && versionBelow(prev.version, '1.7.7')) {
-            report.actions = [...(report.actions ?? []), STATEMENT_TIMEOUT_ACTION]
-        }
         return report
     },
 

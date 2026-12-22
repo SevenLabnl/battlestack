@@ -8,7 +8,7 @@ import { DEFAULT_EMBEDDING_MODEL } from '@battlestack/core/constants/ai.js'
 import preset from '../src/index.js'
 import { AI_GATEWAY_ENV_ACTION, mastraFeature, renameGatewayEnvKeys } from '../src/features/mastra.js'
 import { applyEnv } from '../src/features/env.js'
-import { mockRunContext } from './test-utils.js'
+import { breakingFrom, mockRunContext } from './test-utils.js'
 
 let projectDir: string
 
@@ -137,13 +137,13 @@ describe('pull from nuxt4:mastra 1.x', () => {
         expect(env.match(/^NUXT_AI_GATEWAY_URL=.*$/m)?.[0]).toBe('NUXT_AI_GATEWAY_URL=https://gateway.example/')
         expect(env.match(/^NUXT_AI_GATEWAY_CHAT_MODEL=.*$/m)?.[0]).toBe('NUXT_AI_GATEWAY_CHAT_MODEL=openai/gpt-chosen')
         expect(await read('.env.example')).not.toContain('NUXT_LITELLM_')
-        expect(report.actions).toContain(AI_GATEWAY_ENV_ACTION)
+        expect(report.breaking).toContain(AI_GATEWAY_ENV_ACTION)
     })
 
     it('reports the deployment step even when .env was already moved by hand', async () => {
         await write('.env', 'NUXT_AI_GATEWAY_URL=https://gateway.example/\n')
         const report = await pull('1.2.0')
-        expect(report.actions).toContain(AI_GATEWAY_ENV_ACTION)
+        expect(breakingFrom(mastraFeature, '1.2.0', report)).toContain(AI_GATEWAY_ENV_ACTION)
     })
 })
 
@@ -161,12 +161,12 @@ describe('pull from nuxt4:mastra 2.x', () => {
         expect(env.match(/^NUXT_AI_GATEWAY_URL=.*$/m)?.[0]).toBe('NUXT_AI_GATEWAY_URL=https://gateway.example/')
         expect(env.match(/^NUXT_AI_GATEWAY_CHAT_MODEL=.*$/m)?.[0]).toBe('NUXT_AI_GATEWAY_CHAT_MODEL=openai/gpt-chosen')
         expect(await read('.env.example')).not.toContain('NUXT_LITELLM_')
-        expect(report.actions).toContain(AI_GATEWAY_ENV_ACTION)
+        expect(report.breaking).toContain(AI_GATEWAY_ENV_ACTION)
     })
 
     it.each(['2.0.0', '2.2.3'])('reports nothing when a project on %s has only the new keys', async (version) => {
         await write('.env', 'NUXT_AI_GATEWAY_URL=https://gateway.example/\n')
         const report = await pull(version)
-        expect(report.actions ?? []).not.toContain(AI_GATEWAY_ENV_ACTION)
+        expect(breakingFrom(mastraFeature, version, report)).not.toContain(AI_GATEWAY_ENV_ACTION)
     })
 })

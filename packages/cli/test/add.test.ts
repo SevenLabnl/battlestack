@@ -941,3 +941,64 @@ describe('battlestack add and remove leave the versions of other features as rec
         expect(update).not.toHaveBeenCalled()
     })
 })
+
+describe('features that need other features', () => {
+    const chain = (): Feature[] => [
+        feature('add:db', { label: 'Database' }),
+        feature('add:auth', { label: 'Auth', requires: ['add:db'], requiresReason: { 'add:db': 'sessions live there' } }),
+        feature('add:sso', { label: 'SSO', requires: ['add:auth'], requiresReason: { 'add:auth': 'it signs in to an account' } }),
+    ]
+    const error = async (p: Project, id: string): Promise<CLIError> => {
+        const result = await withCwd(p.dir, () => add(id)(p)).then(() => null, (e: unknown) => e)
+        expect(result).toBeInstanceOf(CLIError)
+        return result as CLIError
+    }
+
+    it('refuses with the reason for each one and the commands in the order that works', async () => {
+        const p = await project(fixtures({}, chain()))
+        const before = await p.manifest()
+        const err = await error(p, 'add:sso')
+
+        expect(err.code).toBe(ErrorCode.MISSING_REQUIREMENT)
+        expect(err.message).toContain(`SSO needs Auth (${NS}:add:auth): it signs in to an account`)
+        expect(err.message).toContain(`Auth needs Database (${NS}:add:db): sessions live there`)
+        const commands = err.message.split('\n').filter((l) => l.startsWith('  battlestack add ')).map((l) => l.trim().split(' ').at(-1)!)
+        expect(commands).toEqual([`${NS}:add:db`, `${NS}:add:auth`, `${NS}:add:sso`])
+        expect(await p.manifest()).toEqual(before)
+
+        for (const id of commands) await withCwd(p.dir, () => add(id)(p))
+        expect((await p.manifest()).features.map((f) => f.id)).toEqual(expect.arrayContaining(commands))
+    })
+
+    it('names the templates that have them when this one does not', async () => {
+        const fx = buildRegistries({
+            namespace: NS,
+            frameworks: [{ id: FW, label: FW, supportedFeatures: ['add:base', ...chain().map((f) => f.id)] }],
+            features: [feature('add:base'), ...chain()],
+            templates: [
+                { id: TPL, label: TPL, framework: FW, requiredFeatures: ['add:base'], optionalFeatures: [] },
+                { id: 'full-tpl', label: 'full', framework: FW, requiredFeatures: ['add:base', 'add:db', 'add:auth'], optionalFeatures: ['add:sso'] },
+            ],
+        })
+        const err = await error(await project(fx), 'add:sso')
+        expect(err.message).toContain('These templates do: full-tpl.')
+        expect(err.message).toContain(`battlestack <project-name> full-tpl --features ${NS}:add:sso`)
+        expect(err.message).not.toContain('Add them in this order')
+    })
+
+    it('lists them apart from the addable ones in the help', async () => {
+        const p = await project(fixtures({}, chain()))
+        const out = (await withCwdCapture(p.dir, () => addCommand(defaultArgs({ help: true }), undefined as never, p.registries))).join('\n')
+        const [addable, waiting] = out.split('Need another feature first')
+        expect(addable).toContain(`${NS}:add:db`)
+        expect(addable).not.toContain(`${NS}:add:sso`)
+        expect(waiting).toMatch(new RegExp(`${NS}:add:sso.*needs ${NS}:add:db, ${NS}:add:auth`))
+    })
+
+    it('warns on remove about the installed features that need the removed one', async () => {
+        const p = await project(fixtures({}, chain()))
+        for (const id of ['add:db', 'add:auth']) await withCwd(p.dir, () => add(id)(p))
+        const out = await withCwdCapture(p.dir, () => removeCommand(defaultArgs({ projectName: 'add:db', dryRun: true }), undefined as never, p.registries))
+        expect(out.join('\n')).toMatch(/Auth needs Database .*sessions live there.*battlestack remove addtest:add:auth/)
+    })
+})

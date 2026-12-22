@@ -42,6 +42,9 @@ export const mastraFeature: Feature = {
     stage: STAGE.AI_CORE,
     failureIsNonFatal: true,
     requires: ['nuxt4:database'],
+    get breakingChanges() {
+        return [{ since: AI_GATEWAY_RENAMED_IN, text: AI_GATEWAY_ENV_ACTION }]
+    },
 
     collectDeps(ctx) {
         const aliases = resolveMastraAliases(ctx.projectDir)
@@ -287,10 +290,7 @@ export const mastraFeature: Feature = {
             : ['mastra']
         const result = await emitTemplateUpdateMany(ctx, 'nuxt4:mastra', import.meta.url, subtrees, prev)
         const migrated = await migrateExample(ctx, () => migrateGatewayEnv(ctx.projectDir, mastraFeature.collectEnv?.(ctx) ?? []))
-        // Deployed environments need the new keys even when the local files were moved already.
-        if (migrated || (prev && versionBelow(prev.version, AI_GATEWAY_RENAMED_IN))) {
-            result.actions = [...(result.actions ?? []), AI_GATEWAY_ENV_ACTION]
-        }
+        if (migrated) result.breaking = [AI_GATEWAY_ENV_ACTION]
         if (prev && versionBelow(prev.version, PROMPT_FILES_SINCE)) {
             updateLedger(ctx).suggestions.push(
                 'Prompt defaults now live in `server/prompts/<key>.md`, one file per prompt. Entries you added to '

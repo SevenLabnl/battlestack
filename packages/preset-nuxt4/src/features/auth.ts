@@ -40,6 +40,13 @@ export const authFeature: Feature = {
     frameworks: ['nuxt4'],
     stage: STAGE.AUTH,
     requires: ['nuxt4:database'],
+    get breakingChanges() {
+        return [
+            { since: '1.11.0', text: APP_SECRET_ACTION },
+            { since: '1.14.0', text: TRUSTED_PROXY_ACTION },
+            { since: '1.14.0', text: REGISTRATION_VERIFICATION_ACTION },
+        ]
+    },
 
     collectModules() {
         return ['nuxt-auth-utils']
@@ -228,13 +235,7 @@ export const authFeature: Feature = {
         if (guardActions.length > 0) result.actions = [...(result.actions ?? []), ...guardActions]
         await postPatches(ctx.projectDir)
         const migrated = await migrateExample(ctx, () => migrateToAppSecret(ctx.projectDir))
-        // Deployed environments need the new secret even when the local files were moved already.
-        if (migrated || (prev && versionBelow(prev.version, '1.11.0'))) {
-            result.actions = [...(result.actions ?? []), APP_SECRET_ACTION]
-        }
-        if (prev && versionBelow(prev.version, '1.14.0')) {
-            result.actions = [...(result.actions ?? []), TRUSTED_PROXY_ACTION, REGISTRATION_VERIFICATION_ACTION]
-        }
+        if (migrated) result.breaking = [APP_SECRET_ACTION]
         await emitRecoveryHookStub(ctx)
         await emitAuditStub(ctx)
         return result
@@ -321,7 +322,7 @@ export const TRUSTED_PROXY_ACTION = 'The client address no longer comes from `cf
     + 'login rate-limit bucket.'
 
 export const REGISTRATION_VERIFICATION_ACTION = 'Self-service signup now stays closed unless e-mail verification is enforced. '
-    + 'If a deployed environment sets `NUXT_PUBLIC_ALLOW_REGISTRATION=true`, either install `nuxt4:auth-verification` and set '
+    + 'If a deployed environment sets `NUXT_PUBLIC_ALLOW_REGISTRATION=true`, either run `battlestack add nuxt4:auth-verification` and set '
     + '`NUXT_PUBLIC_REQUIRE_EMAIL_VERIFICATION=true`, or set `NUXT_PUBLIC_ALLOW_UNVERIFIED_REGISTRATION=true` to keep accepting '
     + 'unverified addresses. Otherwise `/signup` returns 404 after the deploy.'
 

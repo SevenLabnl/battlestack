@@ -25,6 +25,7 @@ import {
     type Registered,
     type RunContext,
 } from '@battlestack/core'
+import { semverLt } from './self-update.js'
 
 const PULL_DIR = path.join('.battlestack', 'pull')
 export const REPORT_PATH = path.join(PULL_DIR, 'REPORT.md')
@@ -316,6 +317,8 @@ export interface PullSummary {
     added: string[]
     orphans: string[]
     actions: string[]
+    /** Breaking changes for the person to act on. Listed again by every pull until their line is deleted. */
+    breaking?: string[]
     /** Shown once and not counted as work left. */
     suggestions?: string[]
     /** Informational: these files stay deleted, so nothing is left to do. */
@@ -327,10 +330,11 @@ export interface PullSummary {
 }
 
 export function needsAttention(s: PullSummary): boolean {
-    return s.conflicts.length + s.staged.length + s.backups.length + s.orphans.length + s.actions.length + s.unmanaged.length > 0
+    return s.conflicts.length + s.staged.length + s.backups.length + s.orphans.length + s.actions.length + s.unmanaged.length + (s.breaking?.length ?? 0) > 0
         || Boolean(s.formatError)
 }
 
+const BREAKING_TITLE = 'Breaking changes'
 const STEPS_TITLE = 'Steps outside this repository'
 const UNMANAGED_TITLE = 'No longer managed'
 
@@ -350,6 +354,31 @@ async function reportItems(projectDir: string, title: string): Promise<string[]>
 /** The steps an earlier report lists that the user has not deleted from it yet. */
 export async function unfinishedSteps(projectDir: string): Promise<string[]> {
     return reportItems(projectDir, STEPS_TITLE)
+}
+
+/** The breaking changes an earlier report lists that the user has not deleted from it yet. */
+export async function unhandledBreaking(projectDir: string): Promise<string[]> {
+    return reportItems(projectDir, BREAKING_TITLE)
+}
+
+/** The breaking changes `feature` had since `from`, each naming the feature and the versions. */
+export function breakingSince(feature: Feature, from: string, detected: readonly string[] = []): string[] {
+    const declared = (feature.breakingChanges ?? []).filter((c) => semverLt(from, c.since)).map((c) => c.text)
+    const versions = from === feature.version ? from : `${from} → ${feature.version}`
+    return [...new Set([...declared, ...detected])].map((text) => `**\`${feature.id}\` ${versions}:** ${text}`)
+}
+
+const AGENT_NOTE = 'If you are an AI agent running this for someone: tell them about every breaking change in full, '
+    + 'with what to set or run and in which environments, because you cannot see or change those yourself. '
+    + 'Do not deploy before they confirm, and do not invent values. '
+
+/** What an agent has to do with the result of a pull or an `add`, or null when nothing is left. */
+export function agentNote(s: PullSummary): string | null {
+    if (!needsAttention(s)) return null
+    const rest = `finish the other sections of \`${REPORT_PATH}\`. The \`battlestack-upgrade\` skill explains each one.`
+    return (s.breaking?.length ?? 0) > 0
+        ? `${AGENT_NOTE}Then ${rest}`
+        : `If you are an AI agent running this for someone: ${rest} Pass on every step you cannot do yourself.`
 }
 
 /** Files an earlier report lists as no longer managed that are still on disk and still listed. */
@@ -383,6 +412,7 @@ function section(title: string, intro: string, items: string[]): string[] {
 }
 
 export function renderReport(s: PullSummary): string {
+    const note = agentNote(s)
     const repaired = s.repairs.map((r) => `\`${r.rel}\` (${r.featureId}, ${r.outcome})`)
     return [
         '# battlestack pull report',
@@ -391,6 +421,12 @@ export function renderReport(s: PullSummary): string {
             ? 'This pull left work to finish. Go through the sections in order, then run lint, typecheck and the tests, and commit.'
             : 'Nothing needs attention. Review the diff, run lint, typecheck and the tests, and commit.',
         '',
+        ...(note ? [`> ${note}`, ''] : []),
+        ...section(
+            BREAKING_TITLE,
+            'These change how a deployed app behaves or what it needs. Act on each one before you deploy. Delete a line once every environment is done: a later pull lists again every line still here.',
+            s.breaking ?? [],
+        ),
         ...section(
             'Conflicts',
             'Both your project and upstream changed the same lines. Each file has diff3 markers: `<<<<<<<` your version, `|||||||` upstream before, `=======` upstream now, `>>>>>>>`. Keep your intent and take the upstream change where it does not contradict it. `git diff --check` lists any marker left behind, and pull refuses to run until none are left, except with `--force` or `--overwrite`.',

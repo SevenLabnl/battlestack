@@ -12,7 +12,10 @@ import {
     missingAtStart,
     leftoverArtifacts,
     needsAttention,
+    agentNote,
+    breakingSince,
     unfinishedSteps,
+    unhandledBreaking,
     unmanagedLeft,
     NEEDS_ATTENTION_EXIT_CODE,
     newlyAddedFiles,
@@ -90,7 +93,7 @@ export const upgradeReservedMeta: Omit<ReservedCommand, 'run'> = {
 }
 
 /** Per-feature report lists, gathered for the closing summary and `REPORT.md`. */
-type Collected = Required<Pick<UpdateReport, 'backups' | 'unmanaged' | 'actions' | 'restoredDeleted'>>
+type Collected = Required<Pick<UpdateReport, 'backups' | 'unmanaged' | 'actions' | 'restoredDeleted' | 'breaking'>>
 
 function collect(c: Collected, report: UpdateReport): void {
     c.backups.push(...(report.backups ?? []))
@@ -254,6 +257,7 @@ async function pullOneFeature(
         }
         loader.succeed(`${feature.label} ${arrow}`)
         collect(collected, report)
+        collected.breaking.push(...breakingSince(feature, record.version, report.breaking))
         printReport(ctx, feature.id, report, mark)
     } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)
@@ -380,6 +384,15 @@ async function rehydrateMissingFeatures(
     }
 }
 
+/** Printed in full, as whoever runs the pull may never open the report. */
+function printBreaking(breaking: readonly string[]): void {
+    if (breaking.length === 0) return
+    ui.blank()
+    ui.warn(`Breaking changes (${breaking.length}): act on each one before you deploy`)
+    for (const item of breaking) ui.bullet(item.replaceAll('**', ''))
+    ui.blank()
+}
+
 /** Env-aggregator findings. `.env` is never overwritten. */
 function printEnvDiff(envDiff: EnvDiff | undefined): void {
     if (!envDiff) return
@@ -447,6 +460,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             ? { git: false, clean: false }
             : await preflight(projectDir, manifest, { allowDirty: args.allowDirty === true, replacing: args.force || args.overwrite })
         const earlierSteps = args.dryRun ? [] : await unfinishedSteps(projectDir)
+        const earlierBreaking = args.dryRun ? [] : await unhandledBreaking(projectDir)
         const earlierUnmanaged = args.dryRun ? [] : await unmanagedLeft(projectDir)
         const startRecorded = recordedAtStart(manifest)
         const ownedAtStart = ownedPaths(manifest)
@@ -554,7 +568,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
         if (renamedFrom) ui.info(`Project renamed ${renamedFrom} → ${ctx.projectName}: re-rendering every feature`)
 
         queueObsoleteDeletions(ctx)
-        const collected: Collected = { backups: [], unmanaged: [], actions: [], restoredDeleted: [] }
+        const collected: Collected = { backups: [], unmanaged: [], actions: [], restoredDeleted: [], breaking: [] }
         // An orphan's files were not re-rendered either, so they still carry the old name.
         let renderedAll = orphans.length === 0
         const failed = new Set<string>()
@@ -630,6 +644,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
 
         printEnvDiff(ctx.state['env:diff'] as EnvDiff | undefined)
         if (ctx.dryRun) {
+            printBreaking(collected.breaking)
             ui.blank()
             ui.ok('Dry run complete. Nothing was written.')
             return
@@ -657,6 +672,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             added: safety.git ? newlyAddedFiles(ctx) : [],
             orphans: orphans.map((f) => f.id),
             actions: [...new Set([...collected.actions, ...ledger.actions, ...earlierSteps])],
+            breaking: [...new Set([...collected.breaking, ...earlierBreaking])],
             suggestions: ledger.suggestions,
             declined: split.declined,
             changes: [...new Set(ledger.changes)],
@@ -676,7 +692,10 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             [summary.added.length, 'new'],
         ].filter(([n]) => (n as number) > 0).map(([n, label]) => `${n} ${label}`)
         if (tally.length > 0) ui.dim(`  Files: ${tally.join(', ')}.`)
+        printBreaking(summary.breaking ?? [])
         ui.dim(`  Next steps: ${reportPath}`)
+        const note = agentNote(summary)
+        if (note) ui.plain(`  ${note}`)
         if (needsAttention(summary)) process.exitCode = NEEDS_ATTENTION_EXIT_CODE
     } finally {
         await releaseLock()
