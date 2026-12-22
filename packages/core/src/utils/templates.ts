@@ -474,6 +474,8 @@ export interface UpdateLedger {
     suggestions: string[]
     /** Posix rels a writer left unwritten because the project declined them. */
     declined: string[]
+    /** Edits to files the project shares with features, such as `package.json`, for a person to review. */
+    changes: string[]
 }
 
 export function updateLedger(ctx: RunContext): UpdateLedger {
@@ -487,9 +489,10 @@ export function updateLedger(ctx: RunContext): UpdateLedger {
         existing.actions ??= []
         existing.suggestions ??= []
         existing.declined ??= []
+        existing.changes ??= []
         return existing as UpdateLedger
     }
-    const ledger: UpdateLedger = { handled: [], merged: [], conflicts: [], staged: [], actions: [], suggestions: [], declined: [] }
+    const ledger: UpdateLedger = { handled: [], merged: [], conflicts: [], staged: [], actions: [], suggestions: [], declined: [], changes: [] }
     ctx.state[LEDGER_STATE_KEY] = ledger
     return ledger
 }

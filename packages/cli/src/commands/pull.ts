@@ -59,6 +59,7 @@ import {
     generatePulledMigration,
     hashSchemaFiles,
     hasReleaseAgePolicy,
+    takeAddedNuxtConfigKeys,
     takeSkippedNuxtConfigDefaults,
 } from '@battlestack/preset-nuxt4'
 
@@ -524,6 +525,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
 
         // Drops what an earlier command in this process left, so only this pull's skips are reported.
         takeSkippedNuxtConfigDefaults(projectDir)
+        takeAddedNuxtConfigKeys(projectDir)
         // Before anything writes: the schema files this pull changes need a migration.
         const schemaBefore = await hashSchemaFiles(projectDir)
         const hadReleaseAgePolicy = await hasReleaseAgePolicy(projectDir)
@@ -561,6 +563,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
         for (const skipped of takeSkippedNuxtConfigDefaults(projectDir)) {
             collected.actions.push(`Add \`${skipped}\` yourself: pull could not, because its parent is not an object literal. Then delete this line.`)
         }
+        for (const key of takeAddedNuxtConfigKeys(projectDir)) updateLedger(ctx).changes.push(`\`nuxt.config.ts\`: added \`${key}\``)
         const obsolete = await removeQueuedObsoleteFiles(ctx)
         for (const rel of obsolete.removed) ui.dim(`  removed obsolete file: ${rel}`)
         for (const rel of obsolete.unmanaged) ui.dim(`  no longer shipped but edited, left in place: ${rel}`)
@@ -655,6 +658,7 @@ export async function pullCommand(args: ParsedArgs, loader: Ora, registries: Bat
             actions: [...new Set([...collected.actions, ...ledger.actions, ...earlierSteps])],
             suggestions: ledger.suggestions,
             declined: split.declined,
+            changes: [...new Set(ledger.changes)],
             formatError: ctx.state['format:error'] as string | undefined,
             repairs,
         }

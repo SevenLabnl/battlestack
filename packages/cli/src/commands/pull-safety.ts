@@ -311,6 +311,8 @@ export interface PullSummary {
     suggestions?: string[]
     /** Informational: these files stay deleted, so nothing is left to do. */
     declined?: DeclinedOnSplit[]
+    /** Edits to shared files such as `package.json`, listed for review and not counted as work left. */
+    changes?: string[]
     formatError?: string
     repairs: OverwriteRepair[]
 }
@@ -430,6 +432,11 @@ export function renderReport(s: PullSummary): string {
             'Not restored',
             'A feature this pull added ships these files, but the project deleted them while they belonged to the feature it was split out of. Pull left them deleted and records them as declined, so later pulls leave them deleted too.',
             (s.declined ?? []).map((d) => `\`${d.rel}\` (${d.featureId}): not restored, deleted while it belonged to ${d.parent}; run \`battlestack restore ${d.rel}\` to get it back`),
+        ),
+        ...section(
+            'Other changes to review',
+            'Pull also made these changes to files the project shares with features. Check that each one is what you want, and put back anything the project needs.',
+            s.changes ?? [],
         ),
         ...section(
             'Merged cleanly',
