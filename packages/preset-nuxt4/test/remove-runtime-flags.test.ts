@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -92,5 +92,34 @@ describe('unsetRuntimePublicFlags', () => {
 
     it('does nothing without a nuxt.config.ts', async () => {
         await expect(unsetRuntimePublicFlags(dir, ['chat'])).resolves.toBeUndefined()
+    })
+})
+
+describe('removing nuxt4:audit-log', () => {
+    const auditPath = (): string => path.join(dir, 'server/utils/audit.ts')
+    const remove = (...enabled: string[]): Promise<void> =>
+        auditLogFeature.remove!(mockRunContext({ projectDir: dir, enabledFeatures: new Set(enabled) }))
+
+    beforeEach(async () => {
+        await writeFile(configPath(), BASE, 'utf8')
+    })
+
+    it('leaves the no-op module that the auth audit bridge imports', async () => {
+        await remove('nuxt4:auth')
+        const stub = await readFile(auditPath(), 'utf8')
+        expect(stub).toContain('export async function logAuditEvent(')
+        expect(stub).toContain('export async function logRequiredAudit(')
+    })
+
+    it('keeps an edited audit.ts that was left on disk', async () => {
+        await mkdir(path.dirname(auditPath()), { recursive: true })
+        await writeFile(auditPath(), '// mine\n', 'utf8')
+        await remove('nuxt4:auth')
+        expect(await readFile(auditPath(), 'utf8')).toBe('// mine\n')
+    })
+
+    it('writes nothing when auth is not installed', async () => {
+        await remove()
+        await expect(readFile(auditPath(), 'utf8')).rejects.toThrow('ENOENT')
     })
 })

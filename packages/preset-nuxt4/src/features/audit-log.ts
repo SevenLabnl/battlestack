@@ -1,7 +1,9 @@
+import path from 'node:path'
+import { emitAuditStub } from './auth.js'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig, unsetRuntimePublicFlags } from '../utils/nuxt-config.js'
 import type { Feature } from '@battlestack/core'
-import { STAGE } from '@battlestack/core'
+import { exists, isFeatureEnabled, STAGE } from '@battlestack/core'
 
 /** Append-only audit trail. */
 export const auditLogFeature: Feature = {
@@ -46,6 +48,9 @@ export const auditLogFeature: Feature = {
 
     async remove(ctx) {
         await unsetRuntimePublicFlags(ctx.projectDir, ['auditLog'])
+        // `audit-bridge.ts` from `nuxt4:auth` imports this path; an edited copy stays.
+        const kept = await exists(path.join(ctx.projectDir, 'server/utils/audit.ts'))
+        if (isFeatureEnabled(ctx, 'nuxt4:auth') && !kept) await emitAuditStub(ctx)
     },
 }
 

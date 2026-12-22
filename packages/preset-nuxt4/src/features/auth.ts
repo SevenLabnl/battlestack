@@ -457,7 +457,7 @@ async function emitRecoveryHookStub(ctx: RunContext): Promise<void> {
 }
 
 /** No-op stub at `server/utils/audit.ts` when `nuxt4:audit-log` is off. */
-async function emitAuditStub(ctx: RunContext): Promise<void> {
+export async function emitAuditStub(ctx: RunContext): Promise<void> {
     if (isFeatureEnabled(ctx, 'nuxt4:audit-log')) return
     const rel = 'server/utils/audit.ts'
     const body = [
