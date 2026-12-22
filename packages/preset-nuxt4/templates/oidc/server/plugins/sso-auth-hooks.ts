@@ -23,7 +23,7 @@ export default defineNitroPlugin((nitroApp) => {
 
     // Runs before the session row is deleted: the sign-in it looks up goes with it.
     nitroApp.hooks.hook('auth:logout', async (ctx) => {
-        const cfg = ssoConfig(ctx.event)
+        const cfg = ssoConfig()
         if (!cfg || !ctx.sessionId) return
         const url = await ssoEndSessionUrl(cfg, ctx.sessionId)
         if (url) ctx.redirectTo = url

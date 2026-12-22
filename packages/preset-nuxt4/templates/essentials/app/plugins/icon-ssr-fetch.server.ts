@@ -20,6 +20,6 @@ export default defineNuxtPlugin({
         if (!event || typeof requestFetch.native === 'function') return
         // Iconify only ever passes string URLs; `event.fetch` declares a narrower request type.
         _api.setFetch(((input: string | URL | Request, init?: RequestInit) =>
-            event.fetch(input as string, init)) as typeof fetch)
+            (event as unknown as { fetch: typeof fetch }).fetch(input as string, init)) as typeof fetch)
     },
 })

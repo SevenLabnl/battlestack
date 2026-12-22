@@ -1,12 +1,11 @@
 import { STAGE, isFeatureEnabled, type Feature } from '@battlestack/core'
-import { templatesDir, updateFromTemplateDirs } from '@battlestack/core/utils/templates.js'
-import { emitTemplate } from '../utils/emit-template.js'
+import { emitTemplate, emitTemplateUpdateMany } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
 
 /** @nuxtjs/i18n with per-locale namespace JSONs under `i18n/locales/<lang>/<ns>.json`. */
 export const i18nFeature: Feature = {
     id: 'nuxt4:i18n',
-    version: '1.1.2',
+    version: '1.1.3',
     label: 'i18n (Dutch + English)',
     frameworks: ['nuxt4'],
     stage: STAGE.I18N,
@@ -45,11 +44,7 @@ export const i18nFeature: Feature = {
         const subtrees = isFeatureEnabled(ctx, 'nuxt4:auth')
             ? ['i18n', 'i18n-auth']
             : ['i18n']
-        // Two levels up, mirroring ../utils/emit-template.js.
-        const srcDirs = subtrees.map((name) =>
-            templatesDir(import.meta.url, '..', '..', 'templates', name),
-        )
-        const report = await updateFromTemplateDirs(ctx, 'nuxt4:i18n', srcDirs, prev)
+        const report = await emitTemplateUpdateMany(ctx, 'nuxt4:i18n', import.meta.url, subtrees, prev)
         await registerI18nConfig(ctx.projectDir)
         return report
     },

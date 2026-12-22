@@ -143,13 +143,13 @@ export async function checkRateLimit(key: string, windowMs: number, max: number)
 export async function rateLimit(event: H3Event, opts: RateLimitOptions): Promise<void> {
     // `NUXT_RATE_LIMIT_DISABLED=true` keeps e2e runs, which all share one loopback IP, from exhausting the bucket. Never set it in
     // production; it removes brute-force protection. Read via `runtimeConfig`, not `process.env`, so a misspelled key is actually caught.
-    const config = useRuntimeConfig(event)
+    const config = useRuntimeConfig()
     if (config.rateLimitDisabled === true) return
 
     const who = opts.key ?? getClientIP(event)
     const result = await checkRateLimit(`${opts.name}:${who}`, opts.windowMs, opts.max)
     if (!result.allowed) {
-        setResponseHeader(event, 'Retry-After', result.retryAfterSec)
+        setResponseHeader(event, 'Retry-After' as string, String(result.retryAfterSec))
         throw createError({ statusCode: 429, statusMessage: 'Too Many Requests' })
     }
 }

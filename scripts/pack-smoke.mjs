@@ -66,11 +66,11 @@ for (const pkg of PACKAGES) {
 // --- 2. verify templates shipped in the preset tarball ----------------------
 {
     const listing = run('tar', ['tzf', tarballs['@battlestack/preset-nuxt4']])
-    const templateFiles = listing.split('\n').filter((l) => l.startsWith('package/templates/'))
-    if (templateFiles.length === 0) {
-        throw new Error('preset-nuxt4 tarball has no package/templates/* entries')
+    for (const dir of ['templates', 'templates-nuxt5']) {
+        const count = listing.split('\n').filter((l) => l.startsWith(`package/${dir}/`)).length
+        if (count === 0) throw new Error(`preset-nuxt4 tarball has no package/${dir}/* entries`)
+        log(`preset-nuxt4 tarball contains ${count} files in ${dir}`)
     }
-    log(`preset-nuxt4 tarball contains ${templateFiles.length} template files`)
 }
 
 // --- 2b. verify the theme tarball ships its exports --------------------------

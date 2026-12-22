@@ -8,7 +8,7 @@ import { sessions } from '#server/database/schema/sessions'
  * `requireUserSession`, so the row is checked here on every request that carries a session cookie.
  */
 export default defineEventHandler(async (event) => {
-    const { name } = useRuntimeConfig(event).session as { name?: string }
+    const { name } = useRuntimeConfig().session as { name?: string }
     // nuxt-auth-utils 0.6 swaps a 'nuxt-session' name for its own cookie, so checking the configured name would skip revocation.
     const cookieName = !name || name === 'nuxt-session' ? 'nuxt-auth-session' : name
     if (!getCookie(event, cookieName)) return

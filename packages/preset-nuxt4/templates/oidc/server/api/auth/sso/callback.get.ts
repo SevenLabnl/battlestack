@@ -3,7 +3,7 @@ import { createDbSession } from '#server/utils/auth'
 import { tryLogAudit } from '#server/utils/audit-bridge'
 
 export default defineEventHandler(async (event) => {
-    const cfg = ssoConfig(event)
+    const cfg = ssoConfig()
     if (!cfg) throw createError({ statusCode: 404, statusMessage: 'Not Found' })
 
     const query = getQuery(event)

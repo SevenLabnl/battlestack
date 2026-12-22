@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
     }
 
     // The raw secret, not a `deriveSecret` key: `battlestack login` signs with NUXT_APP_SECRET from `.env`.
-    const secret = String(useRuntimeConfig(event).appSecret ?? '')
+    const secret = String(useRuntimeConfig().appSecret ?? '')
     if (!secret) {
         throw createError({
             statusCode: 500,

@@ -20,6 +20,9 @@ npm install @battlestack/preset-nuxt4
 | `nuxt4-fullstack` | Nuxt + UI + i18n + Postgres + Drizzle + custom auth + Mastra + Docker. |
 | `nuxt4-ai` | Full stack + Mastra agents + WebSocket streaming chat via an OpenAI-compatible AI gateway ([sluis.ai](https://sluis.ai) preset, 50k free tokens) + Docker. RAG opt-in. |
 
+The same three exist as `nuxt5-*`, a preview on the Nuxt 5 alpha that is not listed
+in the prompts. Name one to use it.
+
 Plus the optional features those templates offer — storage, PWA, CI
 workflows, passkeys, and more.
 
@@ -29,9 +32,9 @@ package rather than being fetched at scaffold time.
 
 ## Why the version is in the name
 
-Nuxt-major coexistence. A future `@battlestack/preset-nuxt5` registers
-alongside this one rather than replacing it, so a single CLI install can
-scaffold either.
+It is the Nuxt major the preset started with. The package now also carries the
+Nuxt 5 preview: both majors share one `templates/` tree, and `templates-nuxt5/` holds
+only the files that differ.
 
 ## License
 

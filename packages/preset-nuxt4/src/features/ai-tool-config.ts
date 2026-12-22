@@ -8,16 +8,17 @@ import {
     type RunContext,
     type AiTool,
 } from '@battlestack/core'
-import { copyTemplateDirRecorded, templatesDir, updateFromTemplateDir } from '@battlestack/core/utils/templates.js'
+import { copyTemplateDirRecorded, templatesDir, updateFromTemplateDirs } from '@battlestack/core/utils/templates.js'
 import { writeFileEnsured } from '@battlestack/core/utils/fs.js'
 import { STAGE } from '@battlestack/core/constants/stages.js'
+import { templateLayers } from '../utils/emit-template.js'
 
 const SUPPORTED: AiTool[] = ['claude-code', 'gemini-cli', 'cursor', 'codex']
 
 /** AI coding tool rules + MCP server scaffolding. Selection via `state.aiTool` (default: `claude-code`). */
 export const aiToolConfigFeature: Feature = {
     id: 'shared:ai-tool-config',
-    version: '1.3.3',
+    version: '1.3.4',
     label: 'AI coding tool config',
     stage: STAGE.AI_TOOL_CONFIG,
 
@@ -55,15 +56,15 @@ export const aiToolConfigFeature: Feature = {
     async execute(ctx) {
         const tool = pickTool(ctx.state.aiTool)
         ctx.state.aiTool = tool
-        const src = templatesDir(import.meta.url, '..', '..', 'templates', 'ai-tool-config', tool)
+        const src = templateLayers(ctx, import.meta.url, `ai-tool-config/${tool}`)
         await copyTemplateDirRecorded(ctx, 'shared:ai-tool-config', src, { exclude: gatedSubtrees(ctx) })
         await emitMcpJson(ctx)
     },
 
     async update(ctx, prev) {
         const tool = pickTool(prev?.state?.aiTool ?? ctx.state.aiTool)
-        const src = templatesDir(import.meta.url, '..', '..', 'templates', 'ai-tool-config', tool)
-        const report = await updateFromTemplateDir(ctx, 'shared:ai-tool-config', src, prev, { exclude: gatedSubtrees(ctx) })
+        const src = templateLayers(ctx, import.meta.url, `ai-tool-config/${tool}`)
+        const report = await updateFromTemplateDirs(ctx, 'shared:ai-tool-config', src, prev, [], { exclude: gatedSubtrees(ctx) })
         await emitMcpJson(ctx)
         report.written.push('.mcp.json')
         return report
@@ -92,7 +93,7 @@ async function emitMcpJson(ctx: RunContext): Promise<void> {
     const pinned = await mcpServerPins()
     const mcpServers: Record<string, McpEntry> = {}
 
-    if (ctx.framework.id === 'nuxt4') {
+    if (ctx.framework.id === 'nuxt4' || ctx.framework.id === 'nuxt5') {
         mcpServers.nuxt = {
             command: 'npx',
             args: [pinned('mcp-remote'), 'https://nuxt.com/mcp'],

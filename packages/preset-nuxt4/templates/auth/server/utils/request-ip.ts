@@ -7,12 +7,12 @@ let warnedUntrustedHeader = false
 
 /** The client address: the socket peer, or the forwarded header when that peer is listed in `NUXT_TRUSTED_PROXY_ADDRESSES`. */
 export function getClientIP(event: H3Event): string {
-    const config = useRuntimeConfig(event)
+    const config = useRuntimeConfig()
     const list = String(config.trustedProxyAddresses ?? '')
     if (!parsed || parsed.list !== list) parsed = { list, trusted: parseTrustedProxies(list) }
     const { trusted } = parsed
 
-    const peer = event.node.req.socket?.remoteAddress
+    const peer = event.node?.req.socket?.remoteAddress
     if (!peer) return 'unknown'
     const header = String(config.clientIpHeader || 'x-forwarded-for').toLowerCase()
     const forwarded = getRequestHeader(event, header)

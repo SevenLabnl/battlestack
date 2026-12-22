@@ -10,6 +10,7 @@ import {
     removeQueuedObsoleteFiles,
     snapshotTrackedHashes,
     updateFromTemplateDir,
+    updateFromTemplateDirs,
     updateLedger,
     UPDATING_STATE_KEY,
     writeGuarded,
@@ -114,6 +115,45 @@ describe('copyTemplateDirRecorded', () => {
         expect(await exists(path.join(projectDir, 'a.ts'))).toBe(true)
         expect(await exists(path.join(projectDir, 'a.ts.battlestack.new'))).toBe(false)
         expect(await exists(path.join(projectDir, 'email-templates.ts.battlestack'))).toBe(false)
+    })
+})
+
+describe('a template split over several directories', () => {
+    let sharedDir: string
+    let overrideDir: string
+
+    beforeEach(async () => {
+        overrideDir = path.join(templateDir, 'override')
+        sharedDir = path.join(templateDir, 'shared')
+        await mkdir(sharedDir, { recursive: true })
+        await mkdir(overrideDir, { recursive: true })
+        await writeFile(path.join(sharedDir, 'both.ts'), 'shared\n')
+        await writeFile(path.join(sharedDir, 'shared-only.ts'), 'shared\n')
+        await writeFile(path.join(overrideDir, 'both.ts'), 'override\n')
+        await writeFile(path.join(overrideDir, 'override-only.ts'), 'override\n')
+    })
+
+    const onDisk = async () => Object.fromEntries(await Promise.all(['both.ts', 'shared-only.ts', 'override-only.ts']
+        .map(async (rel) => [rel, await readFile(path.join(projectDir, rel), 'utf8')])))
+    const EXPECTED = { 'both.ts': 'override\n', 'shared-only.ts': 'shared\n', 'override-only.ts': 'override\n' }
+
+    it('copies every file once, the last directory winning', async () => {
+        const ctx = makeCtx()
+        await copyTemplateDirRecorded(ctx, 'test:layers', [sharedDir, overrideDir])
+        expect(await onDisk()).toEqual(EXPECTED)
+        const hash = createHash('sha256').update('override\n').digest('hex')
+        expect((ctx.state['files:test:layers'] as Record<string, string>)['both.ts']).toBe(hash)
+    })
+
+    it('updates from the winning file, without conflicts or a second write', async () => {
+        const hash = createHash('sha256').update('shared\n').digest('hex')
+        await writeFile(path.join(projectDir, 'both.ts'), 'shared\n')
+        const prev: InstalledFeatureRecord = { id: 'test:layers-update', version: '0.1.0', files: { 'both.ts': hash } }
+
+        const report = await updateFromTemplateDirs(makeCtx(), 'test:layers-update', [sharedDir, overrideDir], prev)
+        expect(await onDisk()).toEqual(EXPECTED)
+        expect(report.written.filter((rel) => rel === 'both.ts')).toHaveLength(1)
+        expect(report.skipped).toEqual([])
     })
 })
 

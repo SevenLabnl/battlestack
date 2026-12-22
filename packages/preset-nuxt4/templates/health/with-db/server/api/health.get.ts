@@ -15,7 +15,7 @@ type HealthBody = {
 }
 
 export default defineEventHandler(async (event) => {
-    const config = useRuntimeConfig(event)
+    const config = useRuntimeConfig()
     const failOnDegraded = config.health.failOnDegraded !== false
     const dbTimeoutMs = Number(config.health.dbTimeoutMs ?? 1000)
     // Same source as the app's footer (`useBuildInfo()`), so the page and the probe can

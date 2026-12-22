@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { H3Event } from 'h3'
 import { and, eq, inArray, lt, ne, sql } from 'drizzle-orm'
 import { createRemoteJWKSet } from 'jose'
+import { $fetch } from 'ofetch'
 import { db } from '#server/database/client'
 import { users, Role } from '#server/database/schema/users'
 import { ssoIdentities, ssoLogins, ssoLogoutTokens } from '#server/database/schema/sso-identities'
@@ -49,9 +50,9 @@ const PROVIDER_TIMEOUT_MS = 10_000
 let warnedInvalidConfig = false
 
 /** The SSO settings from `NUXT_SSO_*`, or null when SSO is not configured or a value is unusable. */
-export function ssoConfig(event?: H3Event): SsoConfig | null {
+export function ssoConfig(): SsoConfig | null {
     try {
-        return parseSsoConfig(useRuntimeConfig(event).sso as Record<string, unknown> | undefined)
+        return parseSsoConfig(useRuntimeConfig().sso as Record<string, unknown> | undefined)
     } catch (err) {
         if (!warnedInvalidConfig) {
             warnedInvalidConfig = true

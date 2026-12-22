@@ -8,6 +8,7 @@ import {
     discoverPlugins,
     ErrorCode,
     findProjectRoot,
+    listedTemplates,
     loadPlugins,
     notifyIfOutdated,
     setHostServices,
@@ -96,7 +97,7 @@ function printPlugins(result: LoadResult): void {
 
 function printTemplates(result: LoadResult): void {
     console.log('Templates (resolved feature lists):')
-    for (const t of result.registries.templates.all()) {
+    for (const t of listedTemplates(result.registries)) {
         console.log(`  ${t.fqid}  (${t.label})`)
         for (const fid of t.requiredFeatures) console.log(`      - ${fid} (required)`)
         for (const fid of t.optionalFeatures) console.log(`      - ${fid} (optional)`)

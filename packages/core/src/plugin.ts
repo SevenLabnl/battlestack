@@ -116,6 +116,7 @@ const FRAMEWORK_ID_ROLES = {
     id: 'opaque',
     label: 'opaque',
     description: 'opaque',
+    preview: 'opaque',
     supportedFeatures: 'featureIdCatalog',
 } satisfies IdRoleTable<Framework>
 

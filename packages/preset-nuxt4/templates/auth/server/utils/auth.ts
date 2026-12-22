@@ -28,7 +28,7 @@ export async function createDbSession(
     event: H3Event | RequestEvent,
     opts: { method?: string } = {},
 ): Promise<string> {
-    await useNitroApp().hooks.callHook('auth:session-create', { event: toH3Event(event), userId, method: opts.method ?? null })
+    await useNitroApp().hooks?.callHook('auth:session-create', { event: toH3Event(event), userId, method: opts.method ?? null })
     const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_MS)
     const userAgent = getRequestHeader(toH3Event(event), 'user-agent') ?? null
     const clientIp = getClientIP(toH3Event(event))

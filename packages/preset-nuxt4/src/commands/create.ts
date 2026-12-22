@@ -6,6 +6,8 @@ import {
     CLIError,
     enabledHas,
     ErrorCode,
+    listedFrameworks,
+    listedTemplates,
     probeAndFreezePorts,
     projectPorts,
     resolvePackageManager,
@@ -114,9 +116,10 @@ export async function createCommand(context: CommandContext): Promise<void> {
     if (args.debug) ui.debug(`scaffolding into ${projectDir}`)
     if (args.cwd && args.verbose) ui.debug(`using --cwd ${baseDir}`)
 
-    const framework = await promptFramework(registries, args.framework)
     // `--template` wins over the `<template>` positional.
-    const template = await promptTemplate(registries, framework, args.template ?? args.secondPositional)
+    const requestedTemplate = args.template ?? args.secondPositional
+    const framework = await promptFramework(registries, args.framework, requestedTemplate)
+    const template = await promptTemplate(registries, framework, requestedTemplate)
 
     if (template.framework !== framework.id) {
         throw new CLIError(
@@ -359,8 +362,7 @@ function printNextSteps(
 function validateEarlyArgs(args: ParsedArgs, registries: BattlestackRegistries): void {
     if (args.template) {
         if (!registries.templates.all().some((t) => t.id === args.template)) {
-            const known = registries.templates
-                .all()
+            const known = listedTemplates(registries)
                 .map((t) => t.id)
                 .join(', ')
             throw new CLIError(
@@ -371,8 +373,7 @@ function validateEarlyArgs(args: ParsedArgs, registries: BattlestackRegistries):
     }
     if (args.framework) {
         if (!registries.frameworks.all().some((f) => f.id === args.framework)) {
-            const known = registries.frameworks
-                .all()
+            const known = listedFrameworks(registries)
                 .map((f) => f.id)
                 .join(', ')
             throw new CLIError(

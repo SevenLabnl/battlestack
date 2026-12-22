@@ -43,7 +43,7 @@ async function isSessionLive(sessionId: string, userId: string): Promise<boolean
     if (!row) return false
     // Server middleware never runs for a WebSocket, so checks a feature adds there are asked here.
     const ctx = { userId, sessionId, live: true }
-    await useNitroApp().hooks.callHook('auth:session-live', ctx)
+    await useNitroApp().hooks?.callHook('auth:session-live', ctx)
     return ctx.live
 }
 
@@ -58,8 +58,9 @@ export default defineWebSocketHandler({
         if (!userId || !sessionId || !(await isSessionLive(sessionId, userId))) {
             return new Response('Unauthorized', { status: 401 })
         }
-        request.context.userId = userId
-        request.context.sessionId = sessionId
+        // Nuxt 4 reads the identity from the request's context, Nuxt 5 from the returned one.
+        const context = Object.assign(request.context ?? {}, { userId, sessionId })
+        return { headers: {}, context }
     },
 
     async message(peer, message) {

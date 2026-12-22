@@ -37,10 +37,10 @@ export async function initCommand(context: CommandContext): Promise<void> {
     ui.section('battlestack init')
     ui.dim(`Adopting ${projectDir} into project mode (writes ${MANIFEST_PATH}).`)
 
-    const framework = await promptFramework(registries, args.framework)
+    const requestedTemplate = args.template ?? args.secondPositional
+    const framework = await promptFramework(registries, args.framework, requestedTemplate)
 
     // A non-interactive run cannot answer the template picker.
-    const requestedTemplate = args.template ?? args.secondPositional
     const templatesForFramework = registries.templates.all().filter((t) => t.framework === framework.id)
     if (!requestedTemplate && isNonInteractive(args) && templatesForFramework.length > 1) {
         throw new CLIError(

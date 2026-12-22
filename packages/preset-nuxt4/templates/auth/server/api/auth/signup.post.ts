@@ -16,7 +16,7 @@ const schema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-    if (!isRegistrationOpen(useRuntimeConfig(event).public)) {
+    if (!isRegistrationOpen(useRuntimeConfig().public)) {
         throw createError({ statusCode: 404, statusMessage: 'Not Found' })
     }
 
@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
 
     // A hook, not an import: `nuxt:auth-verification` may be absent, and importing
     // `#server/utils/email-verification` would fail the Nitro build with ENOENT when it is.
-    await useNitroApp().hooks.callHook('auth:user-registered', {
+    await useNitroApp().hooks?.callHook('auth:user-registered', {
         id: created.id,
         email: created.email,
         locale: created.locale,

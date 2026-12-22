@@ -4,6 +4,7 @@ import { ui } from '@battlestack/tui'
 import { readJson, writeJson, STAGE, type Feature, type RunContext } from '@battlestack/core'
 import { emitTemplate, emitTemplateUpdate } from '../utils/emit-template.js'
 import { patchNuxtConfig } from '../utils/nuxt-config.js'
+import { NUXT_MAJORS, type NuxtFramework } from '../frameworks.js'
 
 /** Navy plate from the battlestack icon pack. Matches `pwa.manifest.theme_color`. */
 const BRAND_NAVY = '#0D1520'
@@ -18,7 +19,7 @@ const ICON_FILES = [
 /** Always-on Nuxt essentials: `@nuxt/eslint`, `@nuxt/fonts`, `@nuxt/image`, datepicker, `@iconify/vue`. */
 export const essentialsFeature: Feature = {
     id: 'nuxt4:essentials',
-    version: '1.2.5',
+    version: '1.2.6',
     label: 'Nuxt essentials (eslint, fonts, image, iconify, datepicker, nodemailer)',
     frameworks: ['nuxt4'],
     stage: STAGE.BASE_CONFIG,
@@ -27,10 +28,10 @@ export const essentialsFeature: Feature = {
         return ['@nuxt/eslint', '@nuxt/fonts', '@nuxt/image']
     },
 
-    collectDeps() {
+    collectDeps(ctx) {
         return {
             // The Nuxt floor lives here, not in auth: `remove` strips a dep that only the removed feature declares.
-            prod: ['@vuepic/vue-datepicker', '@iconify/vue', 'h3@^1', 'nuxt@^4.6.0'],
+            prod: ['@vuepic/vue-datepicker', '@iconify/vue', ...nuxtMajor(ctx).prod],
             // `@iconify-json/lucide` is a local icon bundle. eslint/typescript/vue-tsc are explicit.
             // TypeScript stays on 6 until vue-tsc and typescript-eslint support the TS 7 API.
             // `@nuxt/cli` 4.0.1 crashes `nuxt dev` on Nuxt 4.6.4; install's dedupe moves nuxt's own copy up.
@@ -91,6 +92,7 @@ export const essentialsFeature: Feature = {
     async execute(ctx) {
         await emitTemplate(ctx, 'nuxt4:essentials', import.meta.url, 'essentials')
         await wireScripts(ctx)
+        await wireNuxtMajor(ctx)
         const note = await wireIcons(ctx)
         if (note) ui.dim(note)
     },
@@ -98,10 +100,24 @@ export const essentialsFeature: Feature = {
     async update(ctx, prev) {
         const report = await emitTemplateUpdate(ctx, 'nuxt4:essentials', import.meta.url, 'essentials', prev)
         await wireScripts(ctx)
+        await wireNuxtMajor(ctx)
         const note = await wireIcons(ctx)
         if (note) report.notes.push(note)
         return report
     },
+}
+
+function nuxtMajor(ctx: RunContext): (typeof NUXT_MAJORS)[NuxtFramework] {
+    return NUXT_MAJORS[ctx.framework.id === 'nuxt5' ? 'nuxt5' : 'nuxt4']
+}
+
+/** Adds the config keys this Nuxt major needs. A value the project already set stays. */
+async function wireNuxtMajor(ctx: RunContext): Promise<void> {
+    const entries = Object.entries(nuxtMajor(ctx).config)
+    if (entries.length === 0) return
+    await patchNuxtConfig(ctx.projectDir, (c) => c.mutate((config) => {
+        for (const [key, value] of entries) config[key] ??= value
+    }))
 }
 
 async function wireScripts(ctx: RunContext): Promise<void> {

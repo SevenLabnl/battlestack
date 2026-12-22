@@ -14,7 +14,7 @@ import { bootState } from '#server/utils/boot-tasks'
  * serves before async plugins finish, so without this a new pod joins the Service mid-migration.
  */
 export default defineEventHandler(async (event: H3Event) => {
-    const config = useRuntimeConfig(event)
+    const config = useRuntimeConfig()
     const dbTimeoutMs = Number(config.health.dbTimeoutMs ?? 1000)
 
     const databaseUrl = String((config as Record<string, unknown>).databaseUrl ?? '')

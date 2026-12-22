@@ -3,7 +3,7 @@ import { SsoLogoutTokenError } from '#server/utils/sso-jwt'
 
 /** OIDC Back-Channel Logout 1.0: the provider POSTs a `logout_token` when a sign-in ends there. */
 export default defineEventHandler(async (event) => {
-    const cfg = ssoConfig(event)
+    const cfg = ssoConfig()
     if (!cfg) throw createError({ statusCode: 404, statusMessage: 'Not Found' })
     setResponseHeader(event, 'Cache-Control', 'no-store')
 

@@ -206,21 +206,31 @@ async function* walkTemplateFiles(
     }
 }
 
+/** Files across `srcDirs`, one per rel: a later directory replaces the same file from an earlier one. */
+async function templateFiles(srcDirs: string[], exclude?: (rel: string) => boolean): Promise<Map<string, string>> {
+    const files = new Map<string, string>()
+    for (const srcDir of srcDirs) {
+        for await (const { src, rel } of walkTemplateFiles(srcDir)) {
+            if (!exclude?.(rel)) files.set(rel, src)
+        }
+    }
+    return files
+}
+
 /** Feature-gated subtrees inside one template dir: an excluded rel is not emitted,
  *  and on update it is treated as no-longer-shipped (pristine copies get removed). */
 export interface TemplateDirOptions {
     exclude?: (rel: string) => boolean
 }
 
-/** Records each emitted file's hash in `ctx.state`. */
+/** Records each emitted file's hash in `ctx.state`. With several directories, a later one wins per file. */
 export async function copyTemplateDirRecorded(
     ctx: RunContext,
     featureId: string,
-    srcDir: string,
+    srcDir: string | string[],
     opts: TemplateDirOptions = {},
 ): Promise<void> {
-    for await (const { src, rel } of walkTemplateFiles(srcDir)) {
-        if (opts.exclude?.(rel)) continue
+    for (const [rel, src] of await templateFiles([srcDir].flat(), opts.exclude)) {
         const dest = path.join(ctx.projectDir, rel)
         if (isUpdating(ctx)) {
             await writeGuarded(ctx, featureId, rel, await readFile(src))
@@ -852,7 +862,7 @@ export async function updateFromTemplateDir(
     return updateFromTemplateDirs(ctx, featureId, [srcDir], prev, [], opts)
 }
 
-/** Aggregates `seen` across every subtree before the obsolete-file pass. */
+/** Aggregates `seen` across every subtree before the obsolete-file pass. A later directory wins per file. */
 export async function updateFromTemplateDirs(
     ctx: RunContext,
     featureId: string,
@@ -879,62 +889,59 @@ export async function updateFromTemplateDirs(
 
     const { deferredToLater, trackedElsewhere } = sharedRelOwnership(ctx, featureId)
 
-    for (const srcDir of srcDirs) {
-        for await (const { src, rel } of walkTemplateFiles(srcDir)) {
-            // Not added to `seen`: a previously-installed copy is now obsolete and
-            // the deleteObsoleteFiles pass below removes it (if still pristine).
-            if (opts.exclude?.(rel)) continue
-            seen.add(rel)
-            // A rel a later-ordered feature also ships (landing-shell over nuxt-ui's app
-            // shell): the bytes on disk are that feature's, so emitting ours here would
-            // silently replace them.
-            const laterOwner = deferredToLater.get(toPosix(rel))
-            if (laterOwner !== undefined) {
-                // Repair an already-stale baseline while deferring: when disk matches the
-                // later owner's own baseline (pristine from its perspective), the stale
-                // hashes other features carry (from before shared-rel re-baselining
-                // existed, or where neither feature is bumped this release) can safely
-                // move to the on-disk bytes, and stale merge artifacts go with them.
-                // User-drifted bytes are left for the later owner's update to classify.
-                const dest = path.join(ctx.projectDir, rel)
-                if (await exists(dest)) {
-                    const diskHash = await hashFile(dest)
-                    const ownerMap = ctx.state[`files:${laterOwner}`] as Record<string, string> | undefined
-                    const ownerHash = Object.entries(ownerMap ?? {})
-                        .find(([r]) => toPosix(r) === toPosix(rel))?.[1]
-                    if (ownerHash === diskHash) {
-                        rebaselineRecordedFile(ctx, rel, diskHash)
-                        await clearArtifacts(ctx, dest, rel)
-                    }
-                }
-                const deferred = ctx.state[DEFERRED_QUEUE_KEY] as DeferredWrite[] | undefined
-                deferred?.push({ featureId, rel, content: await readFile(src) })
-                report.notes.push(`${rel}: also shipped by ${laterOwner} (which runs later), left unchanged`)
-                continue
-            }
+    // An excluded rel is not in `seen`: a previously-installed copy is now obsolete and
+    // the deleteObsoleteFiles pass below removes it (if still pristine).
+    for (const [rel, src] of await templateFiles(srcDirs, opts.exclude)) {
+        seen.add(rel)
+        // A rel a later-ordered feature also ships (landing-shell over nuxt-ui's app
+        // shell): the bytes on disk are that feature's, so emitting ours here would
+        // silently replace them.
+        const laterOwner = deferredToLater.get(toPosix(rel))
+        if (laterOwner !== undefined) {
+            // Repair an already-stale baseline while deferring: when disk matches the
+            // later owner's own baseline (pristine from its perspective), the stale
+            // hashes other features carry (from before shared-rel re-baselining
+            // existed, or where neither feature is bumped this release) can safely
+            // move to the on-disk bytes, and stale merge artifacts go with them.
+            // User-drifted bytes are left for the later owner's update to classify.
             const dest = path.join(ctx.projectDir, rel)
-            const recordedHash = prev?.files[rel]
-            const recordedHashes = recordedHashesFor(ctx, rel, recordedHash)
-            const newContent = await readFile(src)
-            const { state, newHash } = await classifyForUpdate(
-                dest,
-                rel,
-                newContent,
-                owned.has(toPosix(rel)),
-                recordedHashes,
-                stagedHashesFor(ctx, rel),
-            )
-            await applyUpdateState(ctx, featureId, {
-                state,
-                dest,
-                rel,
-                newContent,
-                newHash,
-                recordedHash,
-                recordedHashes,
-                report,
-            })
+            if (await exists(dest)) {
+                const diskHash = await hashFile(dest)
+                const ownerMap = ctx.state[`files:${laterOwner}`] as Record<string, string> | undefined
+                const ownerHash = Object.entries(ownerMap ?? {})
+                    .find(([r]) => toPosix(r) === toPosix(rel))?.[1]
+                if (ownerHash === diskHash) {
+                    rebaselineRecordedFile(ctx, rel, diskHash)
+                    await clearArtifacts(ctx, dest, rel)
+                }
+            }
+            const deferred = ctx.state[DEFERRED_QUEUE_KEY] as DeferredWrite[] | undefined
+            deferred?.push({ featureId, rel, content: await readFile(src) })
+            report.notes.push(`${rel}: also shipped by ${laterOwner} (which runs later), left unchanged`)
+            continue
         }
+        const dest = path.join(ctx.projectDir, rel)
+        const recordedHash = prev?.files[rel]
+        const recordedHashes = recordedHashesFor(ctx, rel, recordedHash)
+        const newContent = await readFile(src)
+        const { state, newHash } = await classifyForUpdate(
+            dest,
+            rel,
+            newContent,
+            owned.has(toPosix(rel)),
+            recordedHashes,
+            stagedHashesFor(ctx, rel),
+        )
+        await applyUpdateState(ctx, featureId, {
+            state,
+            dest,
+            rel,
+            newContent,
+            newHash,
+            recordedHash,
+            recordedHashes,
+            report,
+        })
     }
 
     await deleteObsoleteFiles(ctx, featureId, prev, seen, ownedSet, trackedElsewhere, report)
