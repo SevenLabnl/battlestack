@@ -31,6 +31,17 @@ describe('e2e: ai model admin', () => {
         expect(status).toBe(403)
     })
 
+    it.skipIf(!serverUp)('model list requires a session', async () => {
+        const { status } = await apiGet('/api/ai/models')
+        expect(status).toBe(401)
+    })
+
+    it.skipIf(!serverUp)('non-admin is forbidden from /api/ai/models', async () => {
+        const user = await createTestUser()
+        const { status } = await apiGet('/api/ai/models', user.cookie)
+        expect(status).toBe(403)
+    })
+
     it.skipIf(!serverUp)('admin can list seeded configs', async () => {
         const adminCookie = await loginAsAdmin()
         const { status, data } = await apiGet<ModelConfig[]>('/api/ai/configs', adminCookie)
