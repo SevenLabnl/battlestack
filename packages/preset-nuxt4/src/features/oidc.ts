@@ -10,7 +10,7 @@ export const AUTH_HOOKS_VERSION = '1.12.0'
 /** Single sign-on through an OpenID Connect provider such as Authentik, next to password login. */
 export const oidcFeature: Feature = {
     id: ID,
-    version: '1.1.0',
+    version: '1.2.0',
     label: 'SSO (OpenID Connect)',
     description: 'Single sign-on through an OpenID Connect provider such as Authentik, with roles from provider groups and logout in both directions.',
     frameworks: ['nuxt4'],
@@ -61,6 +61,12 @@ export const oidcFeature: Feature = {
                 example: 'Authentik',
                 group: 'OpenID Connect SSO',
                 description: 'Name on the button ("Sign in with <label>"). Empty shows "SSO".',
+            },
+            {
+                key: 'NUXT_PUBLIC_SSO_AUTO_LOGIN',
+                value: 'false',
+                group: 'OpenID Connect SSO',
+                description: 'Sign visitors in automatically when they are already signed in at the provider. Others still get /login. Needs NUXT_PUBLIC_SSO_ENABLED=true.',
             },
             {
                 key: 'NUXT_SSO_POST_LOGOUT_REDIRECT_URL',
@@ -123,6 +129,8 @@ export const oidcFeature: Feature = {
                     '- Roles come from `NUXT_SSO_ROLE_MAP` at every sign-in and every re-check (`NUXT_SSO_REVALIDATE_MINUTES`, default 15) through the refresh token. A user without a mapped group is refused or signed out.',
                     '- A re-check the provider refuses ends the session at once. One that gets no answer (provider down, error, no reply within 10 seconds) keeps the session, but the third such re-check in a row ends it, so an active user is signed out within three re-check intervals of an outage (45 minutes by default).',
                     '- Signing out of the app ends the provider session, but an app session that expires does not. On a shared computer the next click on the SSO button can then sign in without credentials. `NUXT_SSO_PROMPT=login` asks for credentials on every sign-in; `NUXT_SSO_MAX_AGE_SECONDS` only when the provider sign-in is older than that, and the sign-in is refused when the ID token\'s `auth_time` shows it is. An invalid value for either turns SSO off like any other invalid setting.',
+                    '- `NUXT_PUBLIC_SSO_AUTO_LOGIN=true` skips the login page for visitors who are already signed in at the provider: a signed-out visit to a protected page goes to the provider with `prompt=none` and comes back signed in, on the page they asked for. Without a provider session, or when the provider cannot be reached, `/login` shows as usual. `/login` itself never redirects, so logging out and local accounts keep working. It does nothing while `NUXT_SSO_PROMPT` is set, and it makes signing in without credentials on a shared computer automatic. In Authentik, give the provider an implicit-consent authorization flow; with explicit consent the visitor can end up on `/login`.',
+                    '- To open the app signed in from a portal, link to `<app url>/api/auth/sso/login` (in Authentik: the application\'s launch URL). Add `?to=/some/page` to open a specific page. This also works without automatic sign-in, and asks for credentials at the provider when needed.',
                     '- Logging out in the app ends the provider session too (end-session endpoint, back to `NUXT_SSO_POST_LOGOUT_REDIRECT_URL`, default `/login`). Logging out at the provider ends the app session through back-channel logout, but Authentik only sends it while the app holds a valid access token for that session (default 1 hour). Set the provider\'s access token validity at least as long as an app session if that matters.',
                     '- The provider tokens are stored sealed with a key derived from `NUXT_SSO_CLIENT_SECRET`; rotating the secret signs SSO users out at their next re-check.',
                     '- The app\'s own two-factor step is skipped after SSO; enforce MFA at the provider.',
@@ -182,6 +190,6 @@ async function configure(projectDir: string): Promise<void> {
                 prompt: '',
             },
         })
-        c.mergeRuntimePublic({ sso: { enabled: false, label: '' } })
+        c.mergeRuntimePublic({ sso: { enabled: false, label: '', autoLogin: false } })
     })
 }

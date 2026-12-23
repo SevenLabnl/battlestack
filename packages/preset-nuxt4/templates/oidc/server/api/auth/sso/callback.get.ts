@@ -1,4 +1,5 @@
 import { consumeSsoState, recordSsoLogin, ssoCompleteSignIn, ssoConfig, SsoError, ssoRoleFor, upsertSsoUser } from '#server/utils/sso'
+import { ssoNeedsInteraction } from '#server/utils/sso-policy'
 import { createDbSession } from '#server/utils/auth'
 import { tryLogAudit } from '#server/utils/audit-bridge'
 
@@ -14,6 +15,7 @@ export default defineEventHandler(async (event) => {
         return sendRedirect(event, `/login?sso_error=${code}`)
     }
 
+    if (saved?.silent && ssoNeedsInteraction(query.error)) return sendRedirect(event, '/login')
     if (query.error || typeof query.code !== 'string') return refuse('provider_error')
     if (!saved) return refuse('invalid_state')
 
@@ -36,7 +38,7 @@ export default defineEventHandler(async (event) => {
             account: outcome,
             ...(previousRole !== role ? { roleChanged: { from: previousRole, to: role } } : {}),
         })
-        return sendRedirect(event, '/dashboard')
+        return sendRedirect(event, saved.returnTo)
     } catch (err) {
         if (err instanceof SsoError) return refuse(err.code, email)
         console.error('[sso] callback failed', err)

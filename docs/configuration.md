@@ -157,6 +157,7 @@ Only the variables for features you enabled appear in your `.env`.
 | `NUXT_OAUTH_LINK_BY_EMAIL` | Default `false`: a first GitHub or Google sign-in whose email matches an existing local account is refused. `true` links it when the provider confirms the email. A first sign-in with an unverified email is refused either way. |
 | `NUXT_SSO_LINK_BY_EMAIL` | Default `false`: a first SSO sign-in whose email matches an existing local account is refused. `true` links it; only safe when users cannot change their own email at the provider. |
 | `NUXT_PUBLIC_SSO_ENABLED`, `NUXT_PUBLIC_SSO_LABEL` | Show the sign-in button on `/login`, and its label. |
+| `NUXT_PUBLIC_SSO_AUTO_LOGIN` | Default `false`. `true` signs visitors in without the login page when they already have a session at the provider; others still get `/login`. Has no effect while `NUXT_SSO_PROMPT` is set. |
 | `NUXT_SSO_POST_LOGOUT_REDIRECT_URL`, `NUXT_SSO_REVALIDATE_MINUTES` | Optional. Where the provider sends the browser after logout (default `<app url>/login`), and how often a session is re-checked (default 15). |
 | `NUXT_SSO_SCOPES` | Optional, default `openid email profile offline_access`. The provider must send `email_verified: true`; Authentik's default email mapping sends `false`. |
 

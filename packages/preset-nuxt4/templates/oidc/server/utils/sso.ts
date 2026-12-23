@@ -9,7 +9,7 @@ import { sessions } from '#server/database/schema/sessions'
 import { parseSsoRoleMap, resolveSsoRole, ssoGroupsClaim } from '#server/utils/sso-roles'
 import { openSsoToken, sealSsoToken } from '#server/utils/sso-tokens'
 import { sameString, SsoLogoutTokenError, verifySsoIdToken, verifySsoLogoutToken } from '#server/utils/sso-jwt'
-import { failedCheckEndsSession, parseSsoConfig, refreshFailureEndsSession, ssoAccountDecision, ssoSessionDecision, type SsoConfig } from '#server/utils/sso-policy'
+import { failedCheckEndsSession, parseSsoConfig, refreshFailureEndsSession, ssoAccountDecision, ssoReturnPath, ssoSessionDecision, type SsoConfig } from '#server/utils/sso-policy'
 
 interface Discovery {
     issuer: string
@@ -41,6 +41,8 @@ export interface SsoSignIn {
 }
 
 export const SSO_STATE_COOKIE = 'sso_state'
+const SSO_SILENT_COOKIE = 'sso_silent'
+const SILENT_RETRY_SECONDS = 30
 const STATE_COOKIE_PATH = '/api/auth/sso'
 const DISCOVERY_TTL_MS = 10 * 60_000
 // The re-check runs inside request middleware, so a stalled provider must not hold the request.
@@ -79,14 +81,38 @@ function base64url(buf: Buffer): string {
     return buf.toString('base64url')
 }
 
+/** Whether this browser started a silent sign-in moments ago; marks it as tried. Stops a redirect loop when no session sticks. */
+export function markSsoSilentAttempt(event: H3Event, cfg: SsoConfig): boolean {
+    const tried = getCookie(event, SSO_SILENT_COOKIE) !== undefined
+    if (!tried) {
+        setCookie(event, SSO_SILENT_COOKIE, '1', {
+            httpOnly: true,
+            secure: cfg.redirectUrl.startsWith('https://'),
+            sameSite: 'lax',
+            path: STATE_COOKIE_PATH,
+            maxAge: SILENT_RETRY_SECONDS,
+        })
+    }
+    return tried
+}
+
+export interface SsoAttempt {
+    /** Ask the provider not to show anything (`prompt=none`). */
+    silent: boolean
+    /** Where to go after sign-in, already checked by `ssoReturnPath`. */
+    returnTo: string
+}
+
 /** Start the authorization-code flow (state, nonce, PKCE S256) and return the provider URL to redirect to. */
-export async function ssoAuthorizeUrl(event: H3Event, cfg: SsoConfig): Promise<string> {
+export async function ssoAuthorizeUrl(event: H3Event, cfg: SsoConfig, attempt: SsoAttempt): Promise<string> {
     const { doc } = await discover(cfg)
     const state = base64url(randomBytes(32))
     const nonce = base64url(randomBytes(32))
     const verifier = base64url(randomBytes(48))
     const challenge = base64url(createHash('sha256').update(verifier).digest())
-    setCookie(event, SSO_STATE_COOKIE, [state, nonce, verifier].join('.'), {
+    const prompt = attempt.silent ? 'none' : cfg.prompt
+    const saved = [state, nonce, verifier, attempt.silent ? '1' : '0', base64url(Buffer.from(attempt.returnTo))]
+    setCookie(event, SSO_STATE_COOKIE, saved.join('.'), {
         httpOnly: true,
         secure: cfg.redirectUrl.startsWith('https://'),
         sameSite: 'lax',
@@ -104,19 +130,20 @@ export async function ssoAuthorizeUrl(event: H3Event, cfg: SsoConfig): Promise<s
         code_challenge: challenge,
         code_challenge_method: 'S256',
         ...(cfg.maxAgeSeconds ? { max_age: String(cfg.maxAgeSeconds) } : {}),
-        ...(cfg.prompt ? { prompt: cfg.prompt } : {}),
+        ...(prompt ? { prompt } : {}),
     }).toString()
     return url.toString()
 }
 
-/** Read and drop the state cookie; return the nonce and PKCE verifier when `state` matches, else null. */
-export function consumeSsoState(event: H3Event, state: unknown): { nonce: string, verifier: string } | null {
+/** Read and drop the state cookie; return what the attempt saved when `state` matches, else null. */
+export function consumeSsoState(event: H3Event, state: unknown): SsoAttempt & { nonce: string, verifier: string } | null {
     const raw = getCookie(event, SSO_STATE_COOKIE)
     deleteCookie(event, SSO_STATE_COOKIE, { path: STATE_COOKIE_PATH })
     if (!raw || typeof state !== 'string') return null
-    const [saved, nonce, verifier] = raw.split('.')
+    const [saved, nonce, verifier, silent, returnTo = ''] = raw.split('.')
     if (!saved || !nonce || !verifier) return null
-    return sameString(saved, state) ? { nonce, verifier } : null
+    if (!sameString(saved, state)) return null
+    return { nonce, verifier, silent: silent === '1', returnTo: ssoReturnPath(Buffer.from(returnTo, 'base64url').toString()) }
 }
 
 function basicAuth(cfg: SsoConfig): string {

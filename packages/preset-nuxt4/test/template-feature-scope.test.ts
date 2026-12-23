@@ -40,6 +40,8 @@ const OPTIONAL_CALLS = new Set([
     'auth/app/pages/login.vue -> nuxt4:oauth',
     // The SSO button renders only while runtimeConfig.public.sso.enabled is on, which nuxt4:oidc adds.
     'auth/app/pages/login.vue -> nuxt4:oidc',
+    // Redirects there only while runtimeConfig.public.sso.enabled and autoLogin are on, which nuxt4:oidc adds.
+    'auth/app/middleware/auth.global.ts -> nuxt4:oidc',
     // Only after login answers EMAIL_NOT_VERIFIED, which needs nuxt4:auth-verification's table.
     'auth/app/pages/login.vue -> nuxt4:auth-verification',
     // Only after login answers requiresMfa, which needs an enabled totp_secrets row.

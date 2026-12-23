@@ -85,6 +85,7 @@ describe('nuxt4:oidc', () => {
         const config = await readFile(path.join(projectDir, 'nuxt.config.ts'), 'utf8')
         expect(config).toMatch(/sso:\s*\{[^}]*issuer: ''/)
         expect(config).toMatch(/sso:\s*\{\s*enabled: false/)
+        expect(config).toMatch(/autoLogin: false/)
         expect(config).toMatch(/linkByEmail: false/)
         await expect(access(path.join(projectDir, 'server/api/auth/oauth/github.get.ts'))).rejects.toThrow()
     })

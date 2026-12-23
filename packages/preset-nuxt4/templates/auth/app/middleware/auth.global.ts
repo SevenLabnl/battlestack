@@ -16,5 +16,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
     if (PUBLIC_ROUTES.includes(to.path)) return
 
     const { loggedIn } = useUserSession()
-    if (!loggedIn.value) return navigateTo('/login')
+    if (loggedIn.value) return
+
+    const { sso } = useRuntimeConfig().public as { sso?: { enabled?: boolean, autoLogin?: boolean } }
+    if (sso?.enabled === true && sso.autoLogin === true) {
+        return navigateTo(`/api/auth/sso/login?silent=1&to=${encodeURIComponent(to.fullPath)}`, { external: true })
+    }
+    return navigateTo('/login')
 })

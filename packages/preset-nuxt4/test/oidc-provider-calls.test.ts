@@ -22,7 +22,7 @@ describe('nuxt4:oidc provider calls', () => {
     it('sends max_age and prompt when set and checks auth_time at sign-in', async () => {
         const src = await readFile(SSO, 'utf8')
         expect(src).toMatch(/cfg\.maxAgeSeconds \? \{ max_age: String\(cfg\.maxAgeSeconds\) \}/)
-        expect(src).toMatch(/cfg\.prompt \? \{ prompt: cfg\.prompt \}/)
+        expect(src).toMatch(/const prompt = attempt\.silent \? 'none' : cfg\.prompt[\s\S]*prompt \? \{ prompt \}/)
         expect(src).toMatch(/verifySsoIdToken\([\s\S]*?maxAge: cfg\.maxAgeSeconds/)
     })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { failedCheckEndsSession, parseSsoConfig, refreshFailureEndsSession, SSO_MAX_FAILED_CHECKS, ssoAccountDecision, ssoSessionDecision } from '../../server/utils/sso-policy.js'
+import { failedCheckEndsSession, parseSsoConfig, refreshFailureEndsSession, SSO_MAX_FAILED_CHECKS, ssoAccountDecision, ssoNeedsInteraction, ssoReturnPath, ssoSessionDecision, ssoSilentAllowed } from '../../server/utils/sso-policy.js'
 
 const BASE = {
     issuer: 'https://auth.example.test/application/o/app/',
@@ -132,5 +132,46 @@ describe('ssoAccountDecision', () => {
 
     it('never links an account that already has another identity at this provider', () => {
         expect(ssoAccountDecision({ ...facts, emailTaken: true, linkByEmail: true, emailAccountHasIdentity: true })).toBe('account_conflict')
+    })
+})
+
+describe('ssoReturnPath', () => {
+    it('keeps a page in the app, with its query and hash', () => {
+        expect(ssoReturnPath('/orders/12?tab=notes#last')).toBe('/orders/12?tab=notes#last')
+        expect(ssoReturnPath('/apiary')).toBe('/apiary')
+    })
+
+    it.each([
+        'https://evil.test/',
+        '//evil.test',
+        '/\\evil.test',
+        '/\t/evil.test',
+        '/..//evil.test',
+        '/%2e%2e//evil.test',
+        'javascript:alert(1)',
+    ])('never leaves the app: %j', (raw) => {
+        expect(ssoReturnPath(raw)).toBe('/dashboard')
+    })
+
+    it.each([undefined, ['/a', '/b'], '', '/', '/login', '/x/../login?a=1', '/api/auth/logout', `/${'a'.repeat(2000)}`])(
+        'uses the default for what is not a page to return to',
+        (raw) => {
+            expect(ssoReturnPath(raw)).toBe('/dashboard')
+        },
+    )
+})
+
+describe('silent sign-in', () => {
+    it('is skipped right after an attempt, and when a prompt is configured', () => {
+        expect(ssoSilentAllowed({ prompt: '' }, false)).toBe(true)
+        expect(ssoSilentAllowed({ prompt: '' }, true)).toBe(false)
+        expect(ssoSilentAllowed({ prompt: 'login' }, false)).toBe(false)
+    })
+
+    it('tells a missing provider session from a real failure', () => {
+        expect(ssoNeedsInteraction('login_required')).toBe(true)
+        expect(ssoNeedsInteraction('consent_required')).toBe(true)
+        expect(ssoNeedsInteraction('access_denied')).toBe(false)
+        expect(ssoNeedsInteraction(undefined)).toBe(false)
     })
 })

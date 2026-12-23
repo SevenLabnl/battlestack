@@ -125,3 +125,34 @@ export function ssoAccountDecision(facts: {
     if (!facts.linkByEmail) return 'email_in_use'
     return facts.emailAccountHasIdentity ? 'account_conflict' : 'link'
 }
+
+export const SSO_DEFAULT_RETURN_PATH = '/dashboard'
+const MAX_RETURN_PATH_LENGTH = 1024
+
+/** The in-app path to open after sign-in; anything that could leave the app, or is not a page, gives the default. */
+export function ssoReturnPath(raw: unknown): string {
+    if (typeof raw !== 'string' || !raw.startsWith('/') || raw.length > MAX_RETURN_PATH_LENGTH) return SSO_DEFAULT_RETURN_PATH
+    const base = 'http://app.invalid'
+    let url: URL
+    try {
+        url = new URL(raw, base)
+    } catch {
+        return SSO_DEFAULT_RETURN_PATH
+    }
+    // The parser turns `/..//host` into `//host`, so check its output and not only the input.
+    if (url.origin !== base || url.pathname.startsWith('//')) return SSO_DEFAULT_RETURN_PATH
+    if (url.pathname === '/' || /^\/(?:api|login)(?:\/|$)/i.test(url.pathname)) return SSO_DEFAULT_RETURN_PATH
+    return `${url.pathname}${url.search}${url.hash}`
+}
+
+/** Whether to try a sign-in without user interaction. A configured `prompt` requires interaction, so it rules that out. */
+export function ssoSilentAllowed(cfg: Pick<SsoConfig, 'prompt'>, triedRecently: boolean): boolean {
+    return !cfg.prompt && !triedRecently
+}
+
+const INTERACTION_ERRORS = new Set(['login_required', 'consent_required', 'interaction_required', 'account_selection_required'])
+
+/** The provider's answer to `prompt=none` when the user has to do something first (OpenID Connect Core 3.1.2.6). */
+export function ssoNeedsInteraction(error: unknown): boolean {
+    return typeof error === 'string' && INTERACTION_ERRORS.has(error)
+}
