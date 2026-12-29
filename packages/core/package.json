@@ -56,7 +56,7 @@
         "access": "public"
     },
     "dependencies": {
-        "diff": "^9.0.0",
+        "diff": "^10.0.1",
         "magicast": "^0.5.5",
         "ora": "^10.0.0"
     }
